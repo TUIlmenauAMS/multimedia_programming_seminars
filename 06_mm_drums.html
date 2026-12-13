@@ -11,9 +11,13 @@
   chapter:   Chapter 06: MediaPipe
   institute: TU Ilmenau AMS
 
-  3D drum kit. The index finger touches a part of the kit and it plays a General MIDI drum sound.
+  3D drum kit. The index finger (camera) or the right mouse button plays the part under it.
   Sounds: General MIDI drum samples from a public CDN soundfont (played with Web Audio).
   The kit is tama_drum_kit.glb, next to this page or chosen by the student.
+
+  Parts are marked by the student in Calibration mode, either with a paint bucket (click a surface,
+  its connected area is taken) or with a lasso (draw a loop around the visible part). The marking is
+  saved to a small JSON file and can be loaded again.
 -->
 
 <script type="importmap">
@@ -91,23 +95,33 @@ body {
 .btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.small { width: auto; padding: 5px 10px; font-size: 11px; }
+.btn-pair { display: flex; gap: 6px; margin-top: 6px; }
+.btn-pair .btn { margin-top: 0; width: auto; flex: 1; }
 .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; }
-.row > label.lbl { width: 100px; flex-shrink: 0; color: var(--text-2); }
+.row > label.lbl { width: 84px; flex-shrink: 0; color: var(--text-2); }
 .row input[type=range] { flex: 1; accent-color: var(--accent); }
+.row select {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-radius: 6px;
+  background: #0d0d14; color: var(--text); border: 1px solid var(--border);
+}
 .val { width: 54px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chk { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; margin-bottom: 6px; }
 .chk input { accent-color: var(--accent); }
-.hint { font-size: 11.5px; color: var(--text-2); line-height: 1.5; }
+.hint { font-size: 11.5px; color: var(--text-2); line-height: 1.5; margin-top: 4px; }
 .part { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
 .part .num { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10.5px; color: #0a0a0e; font-weight: 500; flex-shrink: 0; }
-.part .meta { width: 78px; flex-shrink: 0; font-family: var(--mono); font-size: 10px; color: var(--text-2); }
+.part .meta { width: 64px; flex-shrink: 0; font-family: var(--mono); font-size: 10px; color: var(--text-2); }
 .part select {
   flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-radius: 6px;
   background: #0d0d14; color: var(--text); border: 1px solid var(--border);
 }
+.part .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
+.part .del:hover { color: var(--warm); }
 #fileBox { display: none; }
 #fileBox.show { display: block; }
 #fileBox input { font-family: var(--mono); font-size: 11px; color: var(--text); }
+#calFile { display: none; }
+#edgeRow { display: flex; }
 </style>
 </head>
 <body>
@@ -129,7 +143,7 @@ body {
 <aside id="panel">
   <div class="head">
     <h1>3D Drum Kit</h1>
-    <p>Touch a part of the kit with your index finger. It plays a drum sound. Drag the kit to turn it, and scroll to zoom.</p>
+    <p>Touch a part with your index finger, or right click a part with the mouse. Left drag turns the kit, Shift + left drag or middle drag moves it, and the wheel zooms.</p>
   </div>
 
   <section>
@@ -140,39 +154,73 @@ body {
       <input type="file" id="glbFile" accept=".glb">
     </div>
     <button class="btn" id="startBtn" disabled>Start Drums</button>
-    <button class="btn small" id="testBtn" disabled style="margin-top:6px;" title="Plays a kick, to check the sound">Test sound</button>
-    <button class="btn small" id="resetBtn" style="margin-top:6px;" title="Return the kit to its starting view">Reset view</button>
+    <div class="btn-pair">
+      <button class="btn small" id="testBtn" disabled title="Plays a kick, to check the sound">Test sound</button>
+      <button class="btn small" id="resetBtn" title="Return the kit to its starting view">Reset view</button>
+    </div>
   </section>
 
   <section>
     <div class="plabel">Playing</div>
     <div class="row"><label class="lbl" for="rngLock">Re-hit lockout</label>
-      <input type="range" id="rngLock" min="40" max="300" step="5" value="120" title="Time after a hit before the same part can sound again.">
+      <input type="range" id="rngLock" min="40" max="300" step="5" value="120" title="Time after a hit before the same part can sound again (fingers only).">
       <span class="val" id="valLock">120 ms</span>
     </div>
-    <label class="chk"><input type="checkbox" id="chkZones" checked> Show part outlines and numbers</label>
-    <div class="hint">A part sounds when the fingertip enters its outline. A quick entry is loud, a slow touch is soft.</div>
+    <label class="chk"><input type="checkbox" id="chkZones" checked> Show part colours and numbers</label>
+    <div class="hint">Left drag turns the kit. Shift + left drag or middle drag moves it. The wheel zooms. Right click plays the part under the pointer at a fixed loudness.</div>
   </section>
 
   <section>
-    <div class="plabel">Kit parts</div>
-    <div class="hint" style="margin-bottom:8px;">The kit was split into parts by shape. Each number matches the outline on the screen. Choose what each part is, or set it to Off.</div>
+    <div class="plabel">Calibration</div>
+    <label class="chk"><input type="checkbox" id="chkCalib"> Calibration mode</label>
+    <div class="row"><label class="lbl" for="selTool">Tool</label>
+      <select id="selTool">
+        <option value="paint">Paint bucket</option>
+        <option value="lasso">Lasso</option>
+      </select>
+    </div>
+    <div class="row"><label class="lbl" for="selLabel">New area</label>
+      <select id="selLabel"></select>
+    </div>
+    <div class="row" id="edgeRow"><label class="lbl" for="rngEdge">Edge angle</label>
+      <input type="range" id="rngEdge" min="5" max="90" step="5" value="40" title="How sharp a bend must be before the paint bucket stops.">
+      <span class="val" id="valEdge">40°</span>
+    </div>
+    <div class="hint" id="calHint"></div>
+    <div class="btn-pair">
+      <button class="btn small" id="btnUndo">Undo</button>
+      <button class="btn small" id="btnClear">Clear all</button>
+    </div>
+    <div class="btn-pair">
+      <button class="btn small" id="btnSave">Save calibration</button>
+      <button class="btn small" id="btnLoad">Load calibration</button>
+    </div>
+    <input type="file" id="calFile" accept=".json,application/json">
+  </section>
+
+  <section>
+    <div class="plabel">Parts</div>
+    <div class="hint" style="margin-bottom:8px;">Each area you mark is a part. Its number matches the colour on the kit. Change its label, or set it to Off to keep it silent.</div>
     <div id="partList"></div>
   </section>
 </aside>
 
 <script type="module">
 // ═══════════════════════════════════════════════════════════════════════════
-// 3D Drum Kit — the kit is split into parts by geometry, the student labels them, the finger hits them.
+// 3D Drum Kit
 //
 // 1. Load the GLB (fetch next to this page, or the student chooses the file).
-// 2. Split the kit's vertices into PARTS_K groups with k-means on their positions (CONCEPT: unsupervised
-//    clustering: the computer finds groups without labels).
-// 3. Project each group's 3D box with the current view, to get its rectangle on the screen. The
-//    rectangle moves with the kit, so it stays on the part when the view changes.
-// 4. Hit test: a fingertip ENTERING a rectangle plays that part's General MIDI sound. Its speed sets
-//    the loudness. The fingertip must leave the rectangle before the part can sound again.
-// 5. Sounds: General MIDI drum samples from a public soundfont on a CDN, decoded with Web Audio.
+// 2. Every triangle of the kit gets an index. Triangles that touch each other
+//    (share a corner) are linked, so a region can be grown from one triangle.
+// 3. Calibration: the student marks parts. The paint bucket grows a region from
+//    the clicked triangle, stopping at sharp edges. The lasso keeps the visible
+//    surface inside the drawn loop. Each mark becomes a part with a label.
+// 4. Picking: the kit is drawn once more into a hidden picture, where every triangle
+//    has its own colour. Reading the colour under a point tells which triangle is
+//    visible there, even after the kit has been turned or moved.
+// 5. Hits: a fingertip entering a part plays it (speed sets loudness). A right click
+//    plays the part under the pointer at a fixed loudness.
+// 6. Sounds: General MIDI drum samples from a public soundfont on a CDN, decoded with Web Audio.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
@@ -192,11 +240,14 @@ const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10
 const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-const KIT_SIZE = 3.0;          // the kit's largest dimension, in scene units
-const PARTS_K  = 12;           // number of parts the kit is split into
-const MIN_VERTS = 50;          // groups smaller than this are ignored
-const MATCH_PX = 120;          // max distance (px) to match a fingertip to the previous frame
-const TIP = 8;                 // index fingertip landmark
+const KIT_SIZE   = 3.0;        // the kit's largest dimension, in scene units
+const CAM_Z      = 4;          // camera distance from the kit
+const TIP        = 8;          // index fingertip landmark
+const MATCH_PX   = 120;        // max distance (px) to match a fingertip to the previous frame
+const MOUSE_VELOCITY = 100;    // fixed loudness for the right mouse button
+const DRAG_PX    = 4;          // a press that moves less than this counts as a click
+const PAN_LIMIT  = 3;          // how far the kit may be moved from the centre, in scene units
+const MAX_UNDO   = 30;
 
 // What a part can be, and its General MIDI drum note (Off = never plays)
 const LABELS = [
@@ -204,17 +255,16 @@ const LABELS = [
   ['Ride', 51], ['Tom 1', 50], ['Tom 2', 47], ['Floor tom', 43]
 ];
 const LABEL_MIDI = Object.fromEntries(LABELS);
-// Starting labels, given to the parts from largest to smallest. A guess: correct them in the panel.
-const DEFAULT_LABELS = ['Kick', 'Snare', 'Tom 1', 'Tom 2', 'Floor tom', 'Hi-hat', 'Crash', 'Ride'];
 // Starting view. Adjust by dragging, then tell me the values to keep as the default.
-const DEFAULT_VIEW = { yaw: 0.6, tilt: 0.25, zoom: 1 };
+const DEFAULT_VIEW = { yaw: 0.6, tilt: 0.25, zoom: 1, panX: 0, panY: 0 };
 
 const PART_COLORS = ['#ff7043', '#ffca28', '#66bb6a', '#29b6f6', '#ab47bc', '#ec407a',
                      '#26c6da', '#d4e157', '#8d6e63', '#78909c', '#ffa726', '#7e57c2'];
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const S = { lockMs: 120, showZones: true };
+const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+const S = { lockMs: 120, showZones: true, calib: false, tool: 'paint', newLabel: 'Kick', edgeDeg: 40 };
 const view = { ...DEFAULT_VIEW };
 
 // ───────────────────────────── DOM ───────────────────────────────────────────
@@ -231,10 +281,12 @@ const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, alpha: true, antial
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;   // a filmic curve, closer to the Sketchfab look
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(0, 0, 4);
+camera.position.set(0, 0, CAM_Z);
 // Image-based light, so the metal parts are not black (as in the AR globe demo)
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -243,18 +295,85 @@ const key = new THREE.DirectionalLight(0xffffff, 1.5);
 key.position.set(-2, 4, 3);
 scene.add(new THREE.AmbientLight(0xffffff, 0.4), key);
 
-// The pivot is what the student turns and zooms. The kit sits inside it.
+// The pivot is what the student turns, moves and zooms. The kit sits inside it.
 const pivot = new THREE.Group();
 pivot.rotation.order = 'YXZ';
 scene.add(pivot);
-let kit = null;       // the loaded glTF scene
-let parts = [];       // { id, min[3], max[3], verts, label, rect, inside:Set, lockUntil, flashUntil }
+let kit = null;        // the loaded glTF scene
+let tri = null;        // all triangles of the kit (see buildTriangles)
+let zoneOf = null;     // Uint16Array: for each triangle, 0 = no part, otherwise its part number (1-based)
+let parts = [];        // { label, count, cx, cy, cz, lockUntil, flashUntil }
+let undo = [];
 
+// Overlay: the parts' colours, drawn over the kit (same transform as the kit)
+const overlayRoot = new THREE.Group();
+overlayRoot.matrixAutoUpdate = false;
+scene.add(overlayRoot);
+const overlayMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+  vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false,
+  side: THREE.DoubleSide, toneMapped: false,
+  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+}));
+overlayMesh.visible = false;
+overlayRoot.add(overlayMesh);
+
+// Picking: a hidden picture where every triangle has its own colour (its index + 1)
+const PICK_VS = `
+attribute vec3 idColor;
+flat varying vec3 vId;
+void main() {
+  vId = idColor;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const PICK_FS = `
+flat varying vec3 vId;
+void main() {
+  gl_FragColor = vec4(vId, 1.0);
+}`;
+const pickScene = new THREE.Scene();
+const pickRoot = new THREE.Group();
+pickRoot.matrixAutoUpdate = false;
+pickScene.add(pickRoot);
+let pickMesh = null;
+let pickRT = null, pickBuf = null, pickW = 0, pickH = 0;
+const pixel = new Uint8Array(4);
+
+function sizePickTarget() {
+  const W = Math.max(1, Math.round(window.innerWidth / 2));
+  const H = Math.max(1, Math.round(window.innerHeight / 2));
+  if (pickRT && pickW === W && pickH === H) return;
+  if (pickRT) pickRT.dispose();
+  pickW = W; pickH = H;
+  pickRT = new THREE.WebGLRenderTarget(W, H);
+  pickRT.texture.generateMipmaps = false;
+  pickRT.texture.minFilter = THREE.NearestFilter;
+  pickRT.texture.magFilter = THREE.NearestFilter;
+  pickBuf = new Uint8Array(W * H * 4);
+}
+sizePickTarget();
+
+// The pivot is what the student turns and moves. The kit sits inside it.
 function applyView() {
+  pivot.position.set(view.panX, view.panY, 0);
   pivot.rotation.set(view.tilt, view.yaw, 0);
   pivot.scale.setScalar(view.zoom);
 }
 applyView();
+
+// Keep the overlay and the picking scene on the kit's current position
+function syncRoots() {
+  pivot.updateMatrixWorld(true);
+  if (kit) {
+    overlayRoot.matrix.copy(kit.matrixWorld); overlayRoot.matrixWorldNeedsUpdate = true;
+    pickRoot.matrix.copy(kit.matrixWorld);    pickRoot.matrixWorldNeedsUpdate = true;
+  }
+}
+
+// How much one pixel of mouse movement is in scene units, at the kit's depth
+function worldPerPixel() {
+  const visibleHeight = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return visibleHeight / window.innerHeight;
+}
 
 // ───────────────────────────── loading the kit ───────────────────────────────
 async function loadKit() {
@@ -297,156 +416,446 @@ function onKitLoaded(scene) {
   scene.position.copy(centre).multiplyScalar(-s);
   scene.updateMatrixWorld(true);
 
-  findParts();
-  buildPartList();
+  buildTriangles();
+  buildPickMesh();
+  zoneOf = new Uint16Array(tri.count);
+  parts = [];
+  undo = [];
+  refreshZones();
+
   startBtn.disabled = false;
   $('testBtn').disabled = false;
-  setStatus(`Kit loaded: ${parts.length} parts found. Press Start Drums, then touch a part.`);
+  setStatus('Kit loaded. Turn on Calibration mode to mark the drum parts, or load a saved calibration. Then press Start Drums.');
 }
 
-// ───────────────────────────── finding the parts ─────────────────────────────
-// CONCEPT: k-means clustering. Each vertex is put with the nearest of PARTS_K centres, and the
-// centres move to the average of their vertices until nothing changes. The result is groups of
-// nearby geometry, which here usually match drums, cymbals and stands.
-function nearest(C, K, x, y, z) {
-  let best = 0, bd = Infinity;
-  for (let k = 0; k < K; k++) {
-    const dx = x - C[3*k], dy = y - C[3*k+1], dz = z - C[3*k+2];
-    const d = dx*dx + dy*dy + dz*dz;
-    if (d < bd) { bd = d; best = k; }
-  }
-  return best;
+// ───────────────────────────── the triangles of the kit ──────────────────────
+// Every triangle is stored in the kit's own coordinates, so it moves with the kit.
+function triCountOf(geo) {
+  return geo.index ? Math.floor(geo.index.count / 3) : Math.floor(geo.attributes.position.count / 3);
 }
 
-function kmeans(P, n, K, iters) {
-  // Start from far-apart points (farthest-point sampling), so the starting centres are spread out
-  const C = new Float64Array(K * 3);
-  C[0] = P[0]; C[1] = P[1]; C[2] = P[2];
-  const d2 = new Float64Array(n).fill(Infinity);
-  for (let k = 1; k < K; k++) {
-    const cx = C[3*(k-1)], cy = C[3*(k-1)+1], cz = C[3*(k-1)+2];
-    let far = 0, farD = -1;
-    for (let i = 0; i < n; i++) {
-      const dx = P[3*i] - cx, dy = P[3*i+1] - cy, dz = P[3*i+2] - cz;
-      const d = dx*dx + dy*dy + dz*dz;
-      if (d < d2[i]) d2[i] = d;
-      if (d2[i] > farD) { farD = d2[i]; far = i; }
-    }
-    C[3*k] = P[3*far]; C[3*k+1] = P[3*far+1]; C[3*k+2] = P[3*far+2];
-  }
-  const a = new Int32Array(n);
-  for (let it = 0; it < iters; it++) {
-    for (let i = 0; i < n; i++) a[i] = nearest(C, K, P[3*i], P[3*i+1], P[3*i+2]);
-    const sum = new Float64Array(K * 3), cnt = new Float64Array(K);
-    for (let i = 0; i < n; i++) {
-      const k = a[i];
-      sum[3*k] += P[3*i]; sum[3*k+1] += P[3*i+1]; sum[3*k+2] += P[3*i+2]; cnt[k]++;
-    }
-    for (let k = 0; k < K; k++) if (cnt[k]) {
-      C[3*k] = sum[3*k] / cnt[k]; C[3*k+1] = sum[3*k+1] / cnt[k]; C[3*k+2] = sum[3*k+2] / cnt[k];
-    }
-  }
-  return C;
-}
-
-function findParts() {
-  // Every vertex in the kit's own coordinates (so the parts move with the kit)
+function buildTriangles() {
   kit.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(kit.matrixWorld).invert();
-  const M = new THREE.Matrix4(), v = new THREE.Vector3();
-  const coords = [];
-  kit.traverse((o) => {
-    if (!o.isMesh) return;
-    M.multiplyMatrices(inv, o.matrixWorld);
-    const pos = o.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(M);
-      coords.push(v.x, v.y, v.z);
+  const meshes = [];
+  kit.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position) meshes.push(o); });
+
+  let total = 0;
+  for (const m of meshes) total += triCountOf(m.geometry);
+  const pos = new Float32Array(total * 9);
+  const nrm = new Float32Array(total * 3);
+  const vid = new Int32Array(total * 3);        // welded corner ids, used to link neighbours
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+
+  const M = new THREE.Matrix4();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  const weld = new Map();
+  let nv = 0, t = 0;
+
+  for (const m of meshes) {
+    M.multiplyMatrices(inv, m.matrixWorld);
+    const geo = m.geometry, P = geo.attributes.position, I = geo.index;
+    const n = triCountOf(geo);
+    for (let k = 0; k < n; k++) {
+      const ia = I ? I.getX(3 * k) : 3 * k;
+      const ib = I ? I.getX(3 * k + 1) : 3 * k + 1;
+      const ic = I ? I.getX(3 * k + 2) : 3 * k + 2;
+      a.fromBufferAttribute(P, ia).applyMatrix4(M);
+      b.fromBufferAttribute(P, ib).applyMatrix4(M);
+      c.fromBufferAttribute(P, ic).applyMatrix4(M);
+
+      const o = t * 9;
+      pos[o] = a.x; pos[o + 1] = a.y; pos[o + 2] = a.z;
+      pos[o + 3] = b.x; pos[o + 4] = b.y; pos[o + 5] = b.z;
+      pos[o + 6] = c.x; pos[o + 7] = c.y; pos[o + 8] = c.z;
+
+      ab.subVectors(b, a); ac.subVectors(c, a);
+      const nx = ab.y * ac.z - ab.z * ac.y, ny = ab.z * ac.x - ab.x * ac.z, nz = ab.x * ac.y - ab.y * ac.x;
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 0) { nrm[t * 3] = nx / len; nrm[t * 3 + 1] = ny / len; nrm[t * 3 + 2] = nz / len; }
+
+      const corners = [a, b, c];
+      for (let j = 0; j < 3; j++) {
+        const p = corners[j];
+        mn[0] = Math.min(mn[0], p.x); mn[1] = Math.min(mn[1], p.y); mn[2] = Math.min(mn[2], p.z);
+        mx[0] = Math.max(mx[0], p.x); mx[1] = Math.max(mx[1], p.y); mx[2] = Math.max(mx[2], p.z);
+        const key = `${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)},${Math.round(p.z * 1e4)}`;
+        let id = weld.get(key);
+        if (id === undefined) { id = nv++; weld.set(key, id); }
+        vid[t * 3 + j] = id;
+      }
+      t++;
     }
+  }
+
+  // For each welded corner, the list of triangles that use it (compact lists)
+  const vtStart = new Int32Array(nv + 1);
+  for (let i = 0; i < vid.length; i++) vtStart[vid[i] + 1]++;
+  for (let v = 0; v < nv; v++) vtStart[v + 1] += vtStart[v];
+  const fill = vtStart.slice(0, nv);
+  const vtList = new Int32Array(vid.length);
+  for (let i = 0; i < vid.length; i++) vtList[fill[vid[i]]++] = Math.floor(i / 3);
+
+  tri = {
+    count: total, pos, nrm, vid, vtStart, vtList,
+    box: { min: mn, max: mx }
+  };
+  if (total >= 16777215) setStatus('This kit has too many triangles for picking. Use a simpler kit.');
+}
+
+// Picking geometry: every triangle drawn with its own colour (index + 1)
+function buildPickMesh() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(tri.pos, 3));
+  const idc = new Float32Array(tri.count * 9);
+  for (let t = 0; t < tri.count; t++) {
+    const id = t + 1;
+    const r = (id & 255) / 255, gg = ((id >> 8) & 255) / 255, bb = ((id >> 16) & 255) / 255;
+    for (let j = 0; j < 3; j++) {
+      const o = t * 9 + j * 3;
+      idc[o] = r; idc[o + 1] = gg; idc[o + 2] = bb;
+    }
+  }
+  g.setAttribute('idColor', new THREE.BufferAttribute(idc, 3));
+  if (pickMesh) {
+    pickRoot.remove(pickMesh);
+    pickMesh.geometry.dispose();
+    pickMesh.material.dispose();
+  }
+  const mat = new THREE.ShaderMaterial({ vertexShader: PICK_VS, fragmentShader: PICK_FS, side: THREE.DoubleSide });
+  pickMesh = new THREE.Mesh(g, mat);
+  pickRoot.add(pickMesh);
+}
+
+// ───────────────────────────── picking ───────────────────────────────────────
+// Draw the kit into the hidden picture, once for everything that needs it this frame
+function renderPick() {
+  syncRoots();
+  renderer.setRenderTarget(pickRT);
+  renderer.clear();
+  renderer.render(pickScene, camera);
+  renderer.setRenderTarget(null);
+}
+
+// The triangle visible under a screen point (CSS pixels), or -1 for empty space
+function pickTriangle(x, y) {
+  const px = clamp(Math.floor(x * pickW / window.innerWidth), 0, pickW - 1);
+  const py = clamp(Math.floor(y * pickH / window.innerHeight), 0, pickH - 1);
+  renderer.readRenderTargetPixels(pickRT, px, pickH - 1 - py, 1, 1, pixel);
+  const id = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16);
+  return id - 1;
+}
+
+// The part under a screen point, or -1
+function partAt(x, y) {
+  if (!tri || !zoneOf) return -1;
+  const t = pickTriangle(x, y);
+  if (t < 0) return -1;
+  const z = zoneOf[t];
+  return z ? z - 1 : -1;
+}
+
+// ───────────────────────────── calibration: the paint bucket ─────────────────
+// Grow a region from one triangle across its neighbours, stopping where the surface
+// bends more than the edge angle (compared with the clicked triangle's direction).
+function floodFrom(seed) {
+  const { nrm, vid, vtStart, vtList, count } = tri;
+  const cosT = Math.cos(THREE.MathUtils.degToRad(S.edgeDeg));
+  const sx = nrm[3 * seed], sy = nrm[3 * seed + 1], sz = nrm[3 * seed + 2];
+  const visited = new Uint8Array(count);
+  const queue = new Int32Array(count);
+  let head = 0, tail = 0;
+  queue[tail++] = seed; visited[seed] = 1;
+  while (head < tail) {
+    const t = queue[head++];
+    for (let j = 0; j < 3; j++) {
+      const v = vid[3 * t + j];
+      for (let k = vtStart[v]; k < vtStart[v + 1]; k++) {
+        const u = vtList[k];
+        if (visited[u]) continue;
+        const d = nrm[3 * u] * sx + nrm[3 * u + 1] * sy + nrm[3 * u + 2] * sz;
+        if (d >= cosT) { visited[u] = 1; queue[tail++] = u; }
+      }
+    }
+  }
+  return queue.subarray(0, tail);
+}
+
+function paintAt(x, y) {
+  if (!tri) return;
+  renderPick();
+  const t = pickTriangle(x, y);
+  if (t < 0) { setStatus('Click on the kit to paint an area.'); return; }
+  const n = commitPart(floodFrom(t), S.newLabel);
+  setStatus(n ? `Painted ${n.toLocaleString()} triangles as ${S.newLabel}. Click another area, or Undo.` : 'Nothing was painted.');
+}
+
+// ───────────────────────────── calibration: the lasso ────────────────────────
+// Keep the visible surface inside the drawn loop. The loop is drawn on the picture,
+// and every triangle visible inside it becomes part of the new area.
+const maskCanvas = document.createElement('canvas');
+const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+
+function commitLasso(pts) {
+  if (!tri) return;
+  renderPick();
+  const W = pickW, H = pickH;
+  const sx = W / window.innerWidth, sy = H / window.innerHeight;
+  maskCanvas.width = W; maskCanvas.height = H;
+  maskCtx.clearRect(0, 0, W, H);
+  maskCtx.fillStyle = '#000';
+  maskCtx.beginPath();
+  pts.forEach((p, i) => (i ? maskCtx.lineTo(p.x * sx, p.y * sy) : maskCtx.moveTo(p.x * sx, p.y * sy)));
+  maskCtx.closePath();
+  maskCtx.fill();
+  const mask = maskCtx.getImageData(0, 0, W, H).data;
+
+  renderer.readRenderTargetPixels(pickRT, 0, 0, W, H, pickBuf);
+  const seen = new Uint8Array(tri.count);
+  const list = [];
+  for (let y = 0; y < H; y++) {
+    const row = H - 1 - y;                       // the picture is stored bottom-up
+    for (let x = 0; x < W; x++) {
+      if (mask[(y * W + x) * 4 + 3] === 0) continue;
+      const i = (row * W + x) * 4;
+      const id = pickBuf[i] | (pickBuf[i + 1] << 8) | (pickBuf[i + 2] << 16);
+      if (!id) continue;
+      const t = id - 1;
+      if (!seen[t]) { seen[t] = 1; list.push(t); }
+    }
+  }
+  const n = commitPart(list, S.newLabel);
+  setStatus(n
+    ? `Lasso: ${n.toLocaleString()} triangles set as ${S.newLabel}. Draw another loop, or Undo.`
+    : 'Nothing visible inside the loop. Draw around the visible part.');
+}
+
+// ───────────────────────────── parts: storing, compacting, undo ──────────────
+function newPart(label) {
+  return { label, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
+}
+
+function pushUndo() {
+  undo.push({ zones: zoneOf.slice(), parts: parts.map((p) => ({ ...p })) });
+  if (undo.length > MAX_UNDO) undo.shift();
+}
+
+function undoLast() {
+  if (!tri) return;
+  const s = undo.pop();
+  if (!s) { setStatus('Nothing to undo.'); return; }
+  zoneOf.set(s.zones);
+  parts = s.parts.map((p) => ({ ...p }));
+  refreshZones();
+  setStatus('Undone.');
+}
+
+// Make a new part from a list of triangles. They take the new part, leaving any old part they were in.
+function commitPart(list, label) {
+  if (!list || !list.length) return 0;
+  pushUndo();
+  parts.push(newPart(label));
+  const id = parts.length;
+  for (let i = 0; i < list.length; i++) zoneOf[list[i]] = id;
+  compact();
+  refreshZones();
+  return list.length;
+}
+
+// Remove parts that have no triangles left, and renumber the rest in order
+function compact() {
+  const n = parts.length;
+  const counts = new Int32Array(n + 1);
+  for (let t = 0; t < tri.count; t++) counts[zoneOf[t]]++;
+  const remap = new Uint16Array(n + 1);
+  const kept = [];
+  for (let i = 1; i <= n; i++) {
+    if (counts[i] > 0) { kept.push({ ...parts[i - 1], count: counts[i] }); remap[i] = kept.length; }
+  }
+  if (kept.length !== n) {
+    for (let t = 0; t < tri.count; t++) if (zoneOf[t]) zoneOf[t] = remap[zoneOf[t]];
+  }
+  parts = kept;
+}
+
+function deletePart(i) {
+  pushUndo();
+  const id = i + 1;
+  for (let t = 0; t < tri.count; t++) if (zoneOf[t] === id) zoneOf[t] = 0;
+  compact();
+  refreshZones();
+  setStatus(`Part ${i + 1} deleted. Undo brings it back.`);
+}
+
+function clearAll() {
+  if (!tri) return;
+  pushUndo();
+  zoneOf.fill(0);
+  parts = [];
+  refreshZones();
+  setStatus('All parts cleared. Undo brings them back.');
+}
+
+// Centres of the parts (kit coordinates), used for the labels
+function computeCentres() {
+  const sum = new Float64Array((parts.length + 1) * 3);
+  const { pos } = tri;
+  for (let t = 0; t < tri.count; t++) {
+    const z = zoneOf[t];
+    if (!z) continue;
+    const o = t * 9;
+    sum[z * 3]     += (pos[o] + pos[o + 3] + pos[o + 6]) / 3;
+    sum[z * 3 + 1] += (pos[o + 1] + pos[o + 4] + pos[o + 7]) / 3;
+    sum[z * 3 + 2] += (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3;
+  }
+  parts.forEach((p, i) => {
+    const n = Math.max(1, p.count);
+    p.cx = sum[(i + 1) * 3] / n;
+    p.cy = sum[(i + 1) * 3 + 1] / n;
+    p.cz = sum[(i + 1) * 3 + 2] / n;
   });
-  const n = coords.length / 3;
-  const P = Float64Array.from(coords);
-
-  // Cluster a sample of the vertices (fast), then assign all of them to the nearest centre
-  const stride = Math.max(1, Math.floor(n / 6000));
-  const sample = new Float64Array(Math.ceil(n / stride) * 3);
-  let m = 0;
-  for (let i = 0; i < n; i += stride) { sample[3*m] = P[3*i]; sample[3*m+1] = P[3*i+1]; sample[3*m+2] = P[3*i+2]; m++; }
-  const C = kmeans(sample, m, PARTS_K, 25);
-
-  const mn = new Float64Array(PARTS_K * 3).fill(Infinity);
-  const mx = new Float64Array(PARTS_K * 3).fill(-Infinity);
-  const cnt = new Int32Array(PARTS_K);
-  for (let i = 0; i < n; i++) {
-    const x = P[3*i], y = P[3*i+1], z = P[3*i+2];
-    const k = nearest(C, PARTS_K, x, y, z);
-    cnt[k]++;
-    if (x < mn[3*k]) mn[3*k] = x;   if (x > mx[3*k]) mx[3*k] = x;
-    if (y < mn[3*k+1]) mn[3*k+1] = y; if (y > mx[3*k+1]) mx[3*k+1] = y;
-    if (z < mn[3*k+2]) mn[3*k+2] = z; if (z > mx[3*k+2]) mx[3*k+2] = z;
-  }
-
-  // Keep the real groups, largest first, and give them the starting labels
-  const found = [];
-  for (let k = 0; k < PARTS_K; k++) {
-    if (cnt[k] < MIN_VERTS) continue;
-    const min = [mn[3*k], mn[3*k+1], mn[3*k+2]], max = [mx[3*k], mx[3*k+1], mx[3*k+2]];
-    const vol = (max[0]-min[0]) * (max[1]-min[1]) * (max[2]-min[2]);
-    found.push({ min, max, verts: cnt[k], vol });
-  }
-  found.sort((a, b) => b.vol - a.vol);
-  parts = found.map((f, i) => ({
-    id: i, min: f.min, max: f.max, verts: f.verts,
-    label: DEFAULT_LABELS[i] || 'Off',
-    rect: null, inside: new Set(), lockUntil: 0, flashUntil: 0
-  }));
 }
 
-// Each part's rectangle on the screen: its 3D box, projected with the current view
-const _v = new THREE.Vector3();
-function computeRects() {
-  const W = window.innerWidth, H = window.innerHeight;
-  const M = kit ? kit.matrixWorld : null;
-  if (!M) return;
-  for (const p of parts) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      _v.set(i & 1 ? p.max[0] : p.min[0], i & 2 ? p.max[1] : p.min[1], i & 4 ? p.max[2] : p.min[2]);
-      _v.applyMatrix4(M).project(camera);
-      const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * H;
-      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
-      if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+// The coloured overlay on the kit: one colour per part
+function buildOverlay() {
+  let n = 0;
+  for (let t = 0; t < tri.count; t++) if (zoneOf[t]) n++;
+  const pos = new Float32Array(n * 9), col = new Float32Array(n * 9);
+  const cols = parts.map((_, i) => new THREE.Color(PART_COLORS[i % PART_COLORS.length]));
+  let k = 0;
+  for (let t = 0; t < tri.count; t++) {
+    const z = zoneOf[t];
+    if (!z) continue;
+    const c = cols[z - 1];
+    const o = k * 9;
+    for (let j = 0; j < 9; j++) pos[o + j] = tri.pos[t * 9 + j];
+    for (let v = 0; v < 3; v++) {
+      col[o + v * 3] = c.r; col[o + v * 3 + 1] = c.g; col[o + v * 3 + 2] = c.b;
     }
-    p.rect = { l: x0, r: x1, t: y0, b: y1 };
+    k++;
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const old = overlayMesh.geometry;
+  overlayMesh.geometry = g;
+  old.dispose();
+  overlayMesh.visible = n > 0 && S.showZones;
 }
 
-// The panel list: one row per part, with its number, size and a drop-down
+function refreshZones() {
+  computeCentres();
+  buildOverlay();
+  buildPartList();
+}
+
+// The panel list: one row per part
 function buildPartList() {
   const box = $('partList');
   box.textContent = '';
-  for (const p of parts) {
-    const row = document.createElement('div');
-    row.className = 'part';
-    const num = document.createElement('span');
-    num.className = 'num';
-    num.textContent = String(p.id + 1);
-    num.style.background = PART_COLORS[p.id % PART_COLORS.length];
-    const meta = document.createElement('span');
-    meta.className = 'meta';
-    meta.textContent = `${p.verts} verts`;
+  if (!parts.length) {
+    const h = el('div', 'hint');
+    h.textContent = 'No parts yet. Turn on Calibration mode and mark an area of the kit.';
+    box.appendChild(h);
+    return;
+  }
+  parts.forEach((p, i) => {
+    const row = el('div', 'part');
+    const num = el('span', 'num');
+    num.textContent = String(i + 1);
+    num.style.background = PART_COLORS[i % PART_COLORS.length];
+    const meta = el('span', 'meta');
+    meta.textContent = `${p.count.toLocaleString()} tris`;
     const sel = document.createElement('select');
     for (const [label] of LABELS) sel.appendChild(new Option(label, label));
     sel.value = p.label;
     sel.addEventListener('change', () => { p.label = sel.value; });
-    row.append(num, meta, sel);
+    const del = el('button', 'del');
+    del.textContent = '×';
+    del.title = 'Delete this part';
+    del.addEventListener('click', () => deletePart(i));
+    row.append(num, meta, sel, del);
     box.appendChild(row);
+  });
+}
+
+// ───────────────────────────── save and load the calibration ─────────────────
+// Parts are stored as ranges of triangle numbers. The file also stores the kit's size,
+// so a calibration is not loaded onto a different kit by mistake.
+function rangesOf(id) {
+  const out = [];
+  let start = -1;
+  for (let t = 0; t <= tri.count; t++) {
+    const on = t < tri.count && zoneOf[t] === id;
+    if (on && start < 0) start = t;
+    else if (!on && start >= 0) { out.push(start, t - 1); start = -1; }
   }
+  return out;
+}
+
+function saveCalibration() {
+  if (!tri) return;
+  if (!parts.length) { setStatus('Nothing to save yet. Mark some parts first.'); return; }
+  const round3 = (v) => Math.round(v * 1000) / 1000;
+  const data = {
+    format: 'mm-drum-calibration',
+    version: 1,
+    kit: {
+      triangles: tri.count,
+      min: tri.box.min.map(round3),
+      max: tri.box.max.map(round3)
+    },
+    parts: parts.map((p, i) => ({ label: p.label, ranges: rangesOf(i + 1) }))
+  };
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'drum_calibration.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setStatus(`Saved ${parts.length} parts to drum_calibration.json.`);
+}
+
+async function loadCalibration(file) {
+  if (!tri) { setStatus('Load the kit first.'); return; }
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch (err) { setStatus('That file is not a calibration file.'); return; }
+  if (!data || data.format !== 'mm-drum-calibration' || !Array.isArray(data.parts)) {
+    setStatus('That file is not a calibration file.');
+    return;
+  }
+  const k = data.kit || {};
+  const ext = Math.max(...tri.box.max.map((v, i) => v - tri.box.min[i]));
+  const close = (arr, ref) => Array.isArray(arr) && arr.length === 3 && arr.every((v, i) => Math.abs(v - ref[i]) <= 1e-3 * ext);
+  if (k.triangles !== tri.count || !close(k.min, tri.box.min) || !close(k.max, tri.box.max)) {
+    setStatus('This calibration was made for a different kit file. Load the kit it was made for.');
+    return;
+  }
+  pushUndo();
+  zoneOf.fill(0);
+  parts = [];
+  for (const entry of data.parts) {
+    const label = LABEL_MIDI[entry.label] !== undefined ? entry.label : 'Off';
+    parts.push(newPart(label));
+    const id = parts.length;
+    const r = Array.isArray(entry.ranges) ? entry.ranges : [];
+    for (let i = 0; i + 1 < r.length; i += 2) {
+      const s = Math.max(0, r[i] | 0), e = Math.min(tri.count - 1, r[i + 1] | 0);
+      for (let t = s; t <= e; t++) zoneOf[t] = id;
+    }
+  }
+  compact();
+  refreshZones();
+  setStatus(`Loaded ${parts.length} parts from ${file.name}.`);
 }
 
 // ───────────────────────────── sound: General MIDI samples from a CDN ─────────
 let audioCtx = null;
-let samples = [];        // { midi, buffer } for each note in the soundfont
+let samples = [];        // { midi, layer, buffer } for each note in the soundfont
 
 // The velocity layer in the kit nearest to a value
 function nearestLayer(target) {
@@ -495,6 +904,15 @@ function playNote(midi, velocity) {
   src.playbackRate.value = Math.pow(2, (midi - best.midi) / 12);
   src.connect(audioCtx.destination);
   src.start();
+}
+
+// Play a part: its label's note, and a short highlight on the kit
+function playPart(p, velocity) {
+  const part = parts[p];
+  if (!part) return;
+  const midi = LABEL_MIDI[part.label];
+  if (midi) playNote(midi, velocity);
+  part.flashUntil = performance.now() + 160;
 }
 
 $('testBtn').addEventListener('click', async () => {
@@ -548,7 +966,6 @@ function stopCamera() {
   video.classList.remove('on');
   trackers = [];
   lastTips = [];
-  for (const p of parts) p.inside.clear();
   setCamPill(false);
 }
 
@@ -561,12 +978,13 @@ function toScreen(nx, ny) {
   return { x: (1 - nx) * vw * s - ox, y: ny * vh * s - oy };
 }
 
-// ───────────────────────────── hit detection ─────────────────────────────────
-// CONCEPT: an ENTRY is a change from outside a part's rectangle to inside it. A finger that stays
-// inside does not sound again, so a touch plays once. The speed of the fingertip at the moment of
-// entry sets the loudness.
+// ───────────────────────────── hit detection (fingers) ───────────────────────
+// An ENTRY is a change from outside a part to inside it. A finger that stays inside does not
+// sound again, so a touch plays once. The speed of the fingertip at the moment of entry sets loudness.
 function updateTips(tips, now) {
+  if (!tri) return;
   const used = new Set();
+  const entries = [];
   for (const tip of tips) {
     // Match each fingertip to the nearest fingertip of the previous frame, so the path stays on one finger
     let best = null, bestD = MATCH_PX;
@@ -579,46 +997,37 @@ function updateTips(tips, now) {
       const prev = { x: best.x, y: best.y, t: best.t };
       best.x = tip.x; best.y = tip.y; best.t = now;
       used.add(best);
-      checkEntries(best, prev);
+      entries.push({ tr: best, tip, prev });
     } else {
-      const nt = { id: trackId++, x: tip.x, y: tip.y, t: now };
+      const nt = { id: trackId++, x: tip.x, y: tip.y, t: now, part: -1 };
       trackers.push(nt);
       used.add(nt);
+      entries.push({ tr: nt, tip, prev: null });
     }
   }
-  // A finger not seen this frame is forgotten, and leaves every part it was inside
-  for (const t of trackers) if (!used.has(t)) for (const p of parts) p.inside.delete(t.id);
+  // A finger not seen this frame is forgotten
   trackers = trackers.filter((t) => used.has(t));
-}
+  if (!entries.length) return;
 
-function checkEntries(t, prev) {
-  const dt = t.t - prev.t;
-  if (dt <= 0) return;
-  const speed = Math.hypot(t.x - prev.x, t.y - prev.y) / dt;      // px per ms
-  const now = performance.now();
-  const entered = [];
-  for (const p of parts) {
-    if (!p.rect) continue;
-    const r = p.rect;
-    const inNow = t.x >= r.l && t.x <= r.r && t.y >= r.t && t.y <= r.b;
-    const was = p.inside.has(t.id);
-    if (inNow && !was) { p.inside.add(t.id); if (p.label !== 'Off') entered.push(p); }
-    else if (!inNow && was) p.inside.delete(t.id);
+  renderPick();
+  for (const { tr, tip, prev } of entries) {
+    const p = partAt(tip.x, tip.y);
+    if (p === tr.part) continue;
+    tr.part = p;
+    if (prev && p >= 0 && now >= parts[p].lockUntil) {
+      const dt = now - prev.t;
+      const speed = dt > 0 ? Math.hypot(tip.x - prev.x, tip.y - prev.y) / dt : 0;   // px per ms
+      const velocity = Math.max(30, Math.min(127, Math.round(30 + speed * 45)));
+      playPart(p, velocity);
+      parts[p].lockUntil = now + S.lockMs;
+    }
   }
-  if (!entered.length) return;
-  // Overlapping parts: the smallest one under the fingertip is the one that sounds
-  entered.sort((a, b) => area(a) - area(b));
-  const p = entered[0];
-  if (now < p.lockUntil) return;
-  const velocity = Math.max(30, Math.min(127, Math.round(30 + speed * 45)));
-  playNote(LABEL_MIDI[p.label], velocity);
-  p.lockUntil = now + S.lockMs;
-  p.flashUntil = now + 160;
 }
 
-function area(p) { return p.rect ? (p.rect.r - p.rect.l) * (p.rect.b - p.rect.t) : Infinity; }
+// ───────────────────────────── drawing the overlay ───────────────────────────
+const _v = new THREE.Vector3();
+let lassoPts = null;     // the loop being drawn, in screen pixels
 
-// ───────────────────────────── drawing the outlines ──────────────────────────
 function fitOverlay() {
   const dpr = Math.min(window.devicePixelRatio, 2);
   const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
@@ -628,35 +1037,39 @@ function fitOverlay() {
 
 function drawOverlay(now) {
   fitOverlay();
-  octx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  const W = window.innerWidth, H = window.innerHeight;
+  octx.clearRect(0, 0, W, H);
 
-  if (S.showZones) {
+  // The part numbers and labels, at the centre of each part
+  if (S.showZones && parts.length && kit) {
     octx.font = '500 11px "IBM Plex Mono", Consolas, monospace';
     octx.textAlign = 'left';
-    for (const p of parts) {
-      if (!p.rect) continue;
-      const r = p.rect, w = r.r - r.l, h = r.b - r.t;
-      const color = PART_COLORS[p.id % PART_COLORS.length];
+    parts.forEach((p, i) => {
+      if (!p.count) return;
+      _v.set(p.cx, p.cy, p.cz).applyMatrix4(kit.matrixWorld).project(camera);
+      if (_v.z > 1) return;
+      const x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H;
+      const color = PART_COLORS[i % PART_COLORS.length];
       const active = p.label !== 'Off';
-      if (p.flashUntil > now) {
-        octx.globalAlpha = 0.35;
-        octx.fillStyle = color;
-        octx.fillRect(r.l, r.t, w, h);
-        octx.globalAlpha = 1;
-      }
-      octx.strokeStyle = color;
-      octx.globalAlpha = active ? 0.9 : 0.3;
-      octx.lineWidth = active ? 2 : 1;
-      octx.strokeRect(r.l, r.t, w, h);
-      octx.globalAlpha = 1;
-      // The number matches the panel, and the label says what the part is
-      const text = `${p.id + 1} ${p.label}`;
+      const flash = p.flashUntil > now;
+      const text = `${i + 1} ${p.label}`;
       const tw = octx.measureText(text).width + 10;
-      octx.fillStyle = 'rgba(10,10,14,0.8)';
-      octx.fillRect(r.l, Math.max(r.t - 18, 0), tw, 16);
+      octx.fillStyle = flash ? 'rgba(255,255,255,0.35)' : 'rgba(10,10,14,0.8)';
+      octx.fillRect(x - tw / 2, y - 8, tw, 16);
       octx.fillStyle = active ? color : 'rgba(216,220,230,0.5)';
-      octx.fillText(text, r.l + 5, Math.max(r.t - 6, 11));
-    }
+      octx.fillText(text, x - tw / 2 + 5, y + 4);
+    });
+  }
+
+  // The lasso loop while it is being drawn
+  if (lassoPts && lassoPts.length > 1) {
+    octx.beginPath();
+    lassoPts.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y)));
+    octx.strokeStyle = '#ffffff';
+    octx.lineWidth = 1.5;
+    octx.setLineDash([6, 4]);
+    octx.stroke();
+    octx.setLineDash([]);
   }
 
   // The index fingertips
@@ -668,29 +1081,118 @@ function drawOverlay(now) {
   }
 }
 
-// ───────────────────────────── turning the kit with the mouse ────────────────
+// ───────────────────────────── mouse: turning, moving, playing ───────────────
+// Left drag turns the kit. Shift + left drag and middle drag move it. Right click plays.
+// In Calibration mode a left click paints (paint bucket) or a left drag draws a loop (lasso).
 let drag = null;
+
+function updateCursor() {
+  if (drag) { canvas3d.style.cursor = drag.mode === 'lasso' ? 'crosshair' : 'grabbing'; return; }
+  if (S.calib) canvas3d.style.cursor = S.tool === 'lasso' ? 'crosshair' : 'cell';
+  else canvas3d.style.cursor = 'grab';
+}
+
+canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas3d.addEventListener('auxclick', (e) => e.preventDefault());
+
 canvas3d.addEventListener('pointerdown', (e) => {
-  drag = { x: e.clientX, y: e.clientY };
+  if (e.button === 2) {
+    // Right click: play the part under the pointer at a fixed loudness
+    e.preventDefault();
+    if (!tri) return;
+    renderPick();
+    const p = partAt(e.clientX, e.clientY);
+    if (p >= 0) playPart(p, MOUSE_VELOCITY);
+    return;
+  }
+  const pan = e.button === 1 || (e.button === 0 && e.shiftKey);
+  if (!pan && e.button !== 0) return;
+  e.preventDefault();
   canvas3d.setPointerCapture(e.pointerId);
-  canvas3d.style.cursor = 'grabbing';
+  const lasso = S.calib && S.tool === 'lasso' && e.button === 0 && !e.shiftKey && !e.altKey;
+  drag = {
+    id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY,
+    mode: pan ? 'pan' : (lasso ? 'lasso' : 'rotate'),
+    moved: false,
+    pts: lasso ? [{ x: e.clientX, y: e.clientY }] : null
+  };
+  if (lasso) lassoPts = drag.pts;
+  updateCursor();
 });
+
 canvas3d.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  view.yaw += (e.clientX - drag.x) * 0.008;
-  view.tilt = clamp(view.tilt + (e.clientY - drag.y) * 0.005, -0.8, 0.8);
-  drag = { x: e.clientX, y: e.clientY };
-  applyView();
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > DRAG_PX) drag.moved = true;
+  if (drag.mode === 'rotate') {
+    view.yaw += dx * 0.008;
+    view.tilt = clamp(view.tilt + dy * 0.005, -0.8, 0.8);
+    applyView();
+  } else if (drag.mode === 'pan') {
+    const wpp = worldPerPixel();
+    view.panX = clamp(view.panX + dx * wpp, -PAN_LIMIT, PAN_LIMIT);
+    view.panY = clamp(view.panY - dy * wpp, -PAN_LIMIT, PAN_LIMIT);
+    applyView();
+  } else if (drag.mode === 'lasso') {
+    const last = drag.pts[drag.pts.length - 1];
+    if (Math.hypot(e.clientX - last.x, e.clientY - last.y) >= 3) drag.pts.push({ x: e.clientX, y: e.clientY });
+  }
+  drag.x = e.clientX; drag.y = e.clientY;
 });
-const endDrag = () => { drag = null; canvas3d.style.cursor = 'grab'; };
+
+function endDrag(e) {
+  if (!drag || (e && e.pointerId !== drag.id)) return;
+  const d = drag;
+  drag = null;
+  lassoPts = null;
+  try { canvas3d.releasePointerCapture(d.id); } catch (err) { /* already released */ }
+  if (d.mode === 'lasso' && d.moved && d.pts.length >= 3) {
+    commitLasso(d.pts);
+  } else if (d.mode === 'rotate' && !d.moved && S.calib && S.tool === 'paint' && e && e.button === 0) {
+    paintAt(e.clientX, e.clientY);
+  }
+  updateCursor();
+}
 canvas3d.addEventListener('pointerup', endDrag);
-canvas3d.addEventListener('pointercancel', endDrag);
+canvas3d.addEventListener('pointercancel', () => { drag = null; lassoPts = null; updateCursor(); });
+
 canvas3d.addEventListener('wheel', (e) => {
   e.preventDefault();
   view.zoom = clamp(view.zoom * (e.deltaY < 0 ? 1.08 : 0.92), 0.4, 2.5);
   applyView();
 }, { passive: false });
+
 $('resetBtn').addEventListener('click', () => { Object.assign(view, DEFAULT_VIEW); applyView(); });
+
+// ───────────────────────────── calibration panel ─────────────────────────────
+function updateHints() {
+  $('edgeRow').style.display = S.tool === 'paint' ? 'flex' : 'none';
+  if (!S.calib) {
+    $('calHint').textContent = 'Turn on Calibration mode to mark the parts of the kit.';
+  } else if (S.tool === 'paint') {
+    $('calHint').textContent = 'Click a surface. Its connected area is marked as the new part. The edge angle sets where the area stops.';
+  } else {
+    $('calHint').textContent = 'Drag a loop around the visible part. Hold Alt and drag to turn the kit while in this mode.';
+  }
+}
+
+// Fill the "New area" dropdown
+for (const [label] of LABELS) $('selLabel').appendChild(new Option(label, label));
+$('selLabel').value = S.newLabel;
+$('selLabel').addEventListener('change', (e) => { S.newLabel = e.target.value; });
+
+$('chkCalib').addEventListener('change', (e) => { S.calib = e.target.checked; updateCursor(); updateHints(); });
+$('selTool').addEventListener('change', (e) => { S.tool = e.target.value; updateCursor(); updateHints(); });
+$('rngEdge').addEventListener('input', (e) => { S.edgeDeg = Number(e.target.value); $('valEdge').textContent = `${S.edgeDeg}°`; });
+$('btnUndo').addEventListener('click', undoLast);
+$('btnClear').addEventListener('click', clearAll);
+$('btnSave').addEventListener('click', saveCalibration);
+$('btnLoad').addEventListener('click', () => $('calFile').click());
+$('calFile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) loadCalibration(f);
+});
 
 // ───────────────────────────── start / stop ──────────────────────────────────
 startBtn.addEventListener('click', async () => {
@@ -707,7 +1209,7 @@ startBtn.addEventListener('click', async () => {
     running = true;
     setCamPill(true);
     startBtn.textContent = 'Stop Drums';
-    setStatus('Ready. Touch a part of the kit with your index finger.');
+    setStatus('Ready. Touch a part with your index finger, or right click a part.');
   } catch (err) {
     setStatus(`Could not start: ${err && err.message ? err.message : err}`);
     stopCamera();
@@ -717,20 +1219,23 @@ startBtn.addEventListener('click', async () => {
 });
 
 $('rngLock').addEventListener('input', (e) => { S.lockMs = Number(e.target.value); $('valLock').textContent = `${S.lockMs} ms`; });
-$('chkZones').addEventListener('change', (e) => { S.showZones = e.target.checked; });
+$('chkZones').addEventListener('change', (e) => {
+  S.showZones = e.target.checked;
+  overlayMesh.visible = S.showZones && parts.length > 0;
+});
 
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  sizePickTarget();
 });
 window.addEventListener('pagehide', stopCamera);
 
 // ───────────────────────────── frame loop ────────────────────────────────────
-function frame(now) {
+function frame() {
   requestAnimationFrame(frame);
-  pivot.updateMatrixWorld(true);
-  computeRects();
+  syncRoots();
 
   if (running && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
@@ -749,6 +1254,8 @@ function frame(now) {
 
 // ───────────────────────────── start the page ────────────────────────────────
 $('valLock').textContent = `${S.lockMs} ms`;
+$('valEdge').textContent = `${S.edgeDeg}°`;
+updateHints();
 loadKit();
 requestAnimationFrame(frame);
 </script>
