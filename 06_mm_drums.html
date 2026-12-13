@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Multimediaprogrammierung — Chapter 06: MediaPipe — 3D Drums (MIDI)</title>
+<title>Multimediaprogrammierung — Chapter 06: MediaPipe — 3D Drum Kit</title>
 
 <!--
   author:    Renato Fera P.
@@ -11,9 +11,9 @@
   chapter:   Chapter 06: MediaPipe
   institute: TU Ilmenau AMS
 
-  3D drums: the index finger hits the parts of a GLB drum kit. Each hit sends a MIDI note
-  (General MIDI drum map, channel 10) through the Web MIDI API to a MIDI synth on this computer.
-  No sound is generated in the page.
+  3D drum kit. The index finger touches a part of the kit and it plays a General MIDI drum sound.
+  Sounds: General MIDI drum samples from a public CDN soundfont (played with Web Audio).
+  The kit is tama_drum_kit.glb, next to this page or chosen by the student.
 -->
 
 <script type="importmap">
@@ -38,7 +38,10 @@
   --mono: 'IBM Plex Mono', Consolas, Menlo, monospace;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
 }
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+html, body { height: 100%; overflow: hidden; color: var(--text); font-family: var(--sans); }
+body {
+  background: radial-gradient(ellipse at 50% 40%, #2a2a2f 0%, #111116 55%, #050507 100%);
+}
 
 /* ── Top bar ── */
 #topbar {
@@ -53,20 +56,18 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .tb-spacer { flex: 1; }
 .tb-name { font-family: var(--mono); font-size: 10px; color: var(--text-2); }
 
-/* ── Layers: camera (z0) · three.js drums (z1) · 2D overlay (z2) · panel (z10) ── */
+/* ── Layers: camera (z0) · kit in 3D (z1) · 2D overlay (z2) · panel (z10) ── */
 #video {
   position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
-  transform: scaleX(-1); background: #000; z-index: 0;
+  transform: scaleX(-1); z-index: 0; display: none;
 }
-#three, #overlay {
-  position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none;
-}
-#three   { z-index: 1; background: transparent; }
-#overlay { z-index: 2; }
+#video.on { display: block; }
+#three   { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; display: block; cursor: grab; touch-action: none; }
+#overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; }
 
 /* ── Panel ── */
 #panel {
-  position: fixed; top: 64px; right: 16px; width: 300px; z-index: 10;
+  position: fixed; top: 64px; right: 16px; width: 320px; z-index: 10;
   max-height: calc(100vh - 80px); overflow-y: auto;
   background: rgba(10,10,14,0.9); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
@@ -85,23 +86,25 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .status-text { font-family: var(--mono); font-size: 11px; color: var(--text-2); line-height: 1.5; min-height: 2.6em; }
 .btn {
   width: 100%; font-family: var(--mono); font-size: 12px; padding: 9px; border-radius: 8px; cursor: pointer;
-  background: transparent; color: var(--accent2); border: 1px solid var(--accent2);
+  background: transparent; color: var(--accent2); border: 1px solid var(--accent2); margin-top: 6px;
 }
 .btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.small { width: auto; padding: 5px 10px; font-size: 11px; }
 .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; }
-.row > label.lbl { width: 92px; flex-shrink: 0; color: var(--text-2); }
+.row > label.lbl { width: 100px; flex-shrink: 0; color: var(--text-2); }
 .row input[type=range] { flex: 1; accent-color: var(--accent); }
-.row select, .piece select {
+.val { width: 54px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; margin-bottom: 6px; }
+.chk input { accent-color: var(--accent); }
+.hint { font-size: 11.5px; color: var(--text-2); line-height: 1.5; }
+.part { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.part .num { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10.5px; color: #0a0a0e; font-weight: 500; flex-shrink: 0; }
+.part .meta { width: 78px; flex-shrink: 0; font-family: var(--mono); font-size: 10px; color: var(--text-2); }
+.part select {
   flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-radius: 6px;
   background: #0d0d14; color: var(--text); border: 1px solid var(--border);
 }
-.val { width: 54px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
-.piece { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
-.piece .pname { width: 96px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.piece .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.hint { font-size: 11.5px; color: var(--text-2); line-height: 1.5; }
 #fileBox { display: none; }
 #fileBox.show { display: block; }
 #fileBox input { font-family: var(--mono); font-size: 11px; color: var(--text); }
@@ -114,7 +117,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
     <div class="tb-line1">Multimediaprogrammierung</div>
     <div class="tb-line2">Technische Universität Ilmenau</div>
   </div>
-  <div class="tb-badge">Demo — 3D Drums (MIDI)</div>
+  <div class="tb-badge">Demo — 3D Drum Kit</div>
   <div class="tb-spacer"></div>
   <div class="tb-name">Demo by Renato Fera P.</div>
 </header>
@@ -125,125 +128,105 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 
 <aside id="panel">
   <div class="head">
-    <h1>3D Drums</h1>
-    <p>Hit a drum part with your index finger, from above. Harder hits are louder. Each part sends a General MIDI drum note.</p>
+    <h1>3D Drum Kit</h1>
+    <p>Touch a part of the kit with your index finger. It plays a drum sound. Drag the kit to turn it, and scroll to zoom.</p>
   </div>
 
   <section>
-    <div class="status-row"><span class="s-label">Drums</span><span class="pill" id="runPill">Off</span></div>
-    <div class="status-row"><span class="s-label">MIDI out</span><span class="pill" id="midiPill">None</span></div>
-    <div class="status-text" id="statusText">Loading the drum model…</div>
-  </section>
-
-  <section>
-    <button class="btn" id="startBtn" disabled>Start Drums</button>
+    <div class="status-row"><span class="s-label">Camera</span><span class="pill" id="camPill">Off</span></div>
+    <div class="status-text" id="statusText">Loading the kit…</div>
     <div id="fileBox">
-      <div class="hint" style="margin:8px 0 4px;">Opened from disk, so choose the drum file:</div>
+      <div class="hint" style="margin:8px 0 4px;">Opened from disk, so choose the kit file (tama_drum_kit.glb):</div>
       <input type="file" id="glbFile" accept=".glb">
     </div>
-  </section>
-
-  <section>
-    <div class="plabel">MIDI output</div>
-    <div class="row">
-      <select id="midiOut" title="Choose the MIDI synth that makes the sound"></select>
-    </div>
-    <button class="btn small" id="testBtn" title="Plays a kick, to check that the MIDI synth responds">Test sound</button>
-    <div class="hint" style="margin-top:8px;">Windows: “Microsoft GS Wavetable Synth” is built in. macOS: route the IAC Driver to a General MIDI sampler or a DAW.</div>
+    <button class="btn" id="startBtn" disabled>Start Drums</button>
+    <button class="btn small" id="testBtn" disabled style="margin-top:6px;" title="Plays a kick, to check the sound">Test sound</button>
+    <button class="btn small" id="resetBtn" style="margin-top:6px;" title="Return the kit to its starting view">Reset view</button>
   </section>
 
   <section>
     <div class="plabel">Playing</div>
-    <div class="row"><label class="lbl" for="rngSpeed">Hit sensitivity</label>
-      <input type="range" id="rngSpeed" min="0.2" max="2.5" step="0.05" value="0.6" title="Minimum downward speed of the fingertip that counts as a hit. Lower = more sensitive.">
-      <span class="val" id="valSpeed">0.60</span>
-    </div>
     <div class="row"><label class="lbl" for="rngLock">Re-hit lockout</label>
-      <input type="range" id="rngLock" min="40" max="250" step="5" value="110" title="Time after a hit before the same part can be hit again.">
-      <span class="val" id="valLock">110 ms</span>
+      <input type="range" id="rngLock" min="40" max="300" step="5" value="120" title="Time after a hit before the same part can sound again.">
+      <span class="val" id="valLock">120 ms</span>
     </div>
+    <label class="chk"><input type="checkbox" id="chkZones" checked> Show part outlines and numbers</label>
+    <div class="hint">A part sounds when the fingertip enters its outline. A quick entry is loud, a slow touch is soft.</div>
   </section>
 
   <section>
-    <div class="plabel">Drum parts</div>
-    <div class="hint" style="margin-bottom:8px;">Parts are matched by their names in the model. Change any part that was matched wrongly, or set it to off.</div>
-    <div id="pieces"></div>
+    <div class="plabel">Kit parts</div>
+    <div class="hint" style="margin-bottom:8px;">The kit was split into parts by shape. Each number matches the outline on the screen. Choose what each part is, or set it to Off.</div>
+    <div id="partList"></div>
   </section>
 </aside>
 
 <script type="module">
 // ═══════════════════════════════════════════════════════════════════════════
-// 3D Drums — MediaPipe hand tracking, a GLB drum kit, and MIDI output
+// 3D Drum Kit — the kit is split into parts by geometry, the student labels them, the finger hits them.
 //
-// Pipeline: camera frame → HandLandmarker (index fingertip, landmark 8) → fingertip path on the
-// screen → crossing of a drum part's top edge from above, fast enough → MIDI note on channel 10.
-//
-// The drum parts are rectangles on the screen: each part's 3D bounding box, projected with the
-// camera. The hit test is a 2D test, so depth is not used. See Demo 06 (AR Globe) for the same
-// camera-to-screen mapping and the pinned MediaPipe setup.
+// 1. Load the GLB (fetch next to this page, or the student chooses the file).
+// 2. Split the kit's vertices into PARTS_K groups with k-means on their positions (CONCEPT: unsupervised
+//    clustering: the computer finds groups without labels).
+// 3. Project each group's 3D box with the current view, to get its rectangle on the screen. The
+//    rectangle moves with the kit, so it stays on the part when the view changes.
+// 4. Hit test: a fingertip ENTERING a rectangle plays that part's General MIDI sound. Its speed sets
+//    the loudness. The fingertip must leave the rectangle before the part can sound again.
+// 5. Sounds: General MIDI drum samples from a public soundfont on a CDN, decoded with Web Audio.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
 import { GLTFLoader }      from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader }     from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // ───────────────────────────── constants ─────────────────────────────────────
-const GLB_PATH    = 'drums.glb';        // place the drum kit next to this page
-const DRACO_PATH  = 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/';
+const KIT_PATH      = 'tama_drum_kit.glb';
+// General MIDI drum samples: the Jazz Kit in Magenta's public soundfont bucket.
+// One file per drum note and velocity layer: p{note}_v{velocity}.mp3 (see jazz_kit/percussion/instrument.json).
+const JAZZ_KIT_BASE = 'https://storage.googleapis.com/magentadata/js/soundfonts/jazz_kit/percussion/';
+// The velocity layers in the kit (from instrument.json)
+const JAZZ_LAYERS = [5, 14, 23, 29, 41, 45, 50, 54, 58, 62, 66, 70, 73, 76, 80, 83, 86, 89, 92, 95, 98, 101, 103, 106, 109, 112, 114, 117, 119, 122, 124, 127];
+// Only the layer nearest to each of these hit strengths is downloaded, to keep loading fast
+const LAYER_TARGETS = [40, 80, 110, 127];
 const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
-const WASM_URL    = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
-const MODEL_URL   = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-const DRUM_SIZE = 2.6;                  // largest dimension of the kit, in scene units
-const DRUM_Y    = -0.8;                 // moves the kit down the screen, so it sits in the lower part
-const MATCH_PX  = 120;                  // max distance (px) to match a fingertip to the previous frame
-const TIP = 8;                          // index fingertip landmark
+const KIT_SIZE = 3.0;          // the kit's largest dimension, in scene units
+const PARTS_K  = 12;           // number of parts the kit is split into
+const MIN_VERTS = 50;          // groups smaller than this are ignored
+const MATCH_PX = 120;          // max distance (px) to match a fingertip to the previous frame
+const TIP = 8;                 // index fingertip landmark
 
-// General MIDI drum map (channel 10). Names of the drum parts are matched against these keywords.
-const GM = [
-  [0, 'off'],
-  [35, 'Acoustic Bass Drum'], [36, 'Bass Drum 1'], [37, 'Side Stick'], [38, 'Acoustic Snare'],
-  [40, 'Electric Snare'], [39, 'Hand Clap'], [42, 'Closed Hi-Hat'], [44, 'Pedal Hi-Hat'],
-  [46, 'Open Hi-Hat'], [41, 'Low Floor Tom'], [43, 'High Floor Tom'], [45, 'Low Tom'],
-  [47, 'Low-Mid Tom'], [48, 'Hi-Mid Tom'], [50, 'High Tom'], [49, 'Crash Cymbal 1'],
-  [57, 'Crash Cymbal 2'], [51, 'Ride Cymbal 1'], [59, 'Ride Cymbal 2'], [53, 'Ride Bell'],
-  [52, 'Chinese Cymbal'], [56, 'Cowbell']
+// What a part can be, and its General MIDI drum note (Off = never plays)
+const LABELS = [
+  ['Off', 0], ['Kick', 36], ['Snare', 38], ['Hi-hat', 42], ['Crash', 49],
+  ['Ride', 51], ['Tom 1', 50], ['Tom 2', 47], ['Floor tom', 43]
 ];
-const KEYWORDS = [
-  [/kick|bass/i, 36],
-  [/snare/i, 38],
-  [/open.?hi.?hat|hihat.?open|\bohh\b/i, 46],
-  [/hi.?hat|hihat|\bhat\b|\bhh\b/i, 42],
-  [/crash/i, 49],
-  [/ride/i, 51],
-  [/china/i, 52],
-  [/hi.?tom|high.?tom|tom.?1/i, 50],
-  [/mid.?tom|tom.?2/i, 47],
-  [/floor.?tom|low.?tom|tom.?3|\btom\b/i, 45]
-];
-function noteFor(name) {
-  for (const [re, note] of KEYWORDS) if (re.test(name)) return note;
-  return 0;                              // no match: the part is off until the student assigns it
-}
-function noteName(n) { const e = GM.find(([v]) => v === n); return e ? e[1] : `note ${n}`; }
-function noteHue(n) { return (n * 37) % 360; }
+const LABEL_MIDI = Object.fromEntries(LABELS);
+// Starting labels, given to the parts from largest to smallest. A guess: correct them in the panel.
+const DEFAULT_LABELS = ['Kick', 'Snare', 'Tom 1', 'Tom 2', 'Floor tom', 'Hi-hat', 'Crash', 'Ride'];
+// Starting view. Adjust by dragging, then tell me the values to keep as the default.
+const DEFAULT_VIEW = { yaw: 0.6, tilt: 0.25, zoom: 1 };
 
-// Settings (sliders in the panel)
-const S = { minSpeed: 0.6, lockMs: 110 };
+const PART_COLORS = ['#ff7043', '#ffca28', '#66bb6a', '#29b6f6', '#ab47bc', '#ec407a',
+                     '#26c6da', '#d4e157', '#8d6e63', '#78909c', '#ffa726', '#7e57c2'];
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const S = { lockMs: 120, showZones: true };
+const view = { ...DEFAULT_VIEW };
 
 // ───────────────────────────── DOM ───────────────────────────────────────────
-const $ = (id) => document.getElementById(id);
 const video = $('video');
-const overlay = $('overlay'), octx = overlay.getContext('2d');
 const canvas3d = $('three');
+const overlay = $('overlay'), octx = overlay.getContext('2d');
 const startBtn = $('startBtn');
 
 function setStatus(msg) { $('statusText').textContent = msg; }
-function setRunPill(on) { $('runPill').textContent = on ? 'On' : 'Off'; $('runPill').className = 'pill' + (on ? ' on' : ''); }
+function setCamPill(on) { $('camPill').textContent = on ? 'On' : 'Off'; $('camPill').className = 'pill' + (on ? ' on' : ''); }
 
-// ───────────────────────────── three.js scene ────────────────────────────────
-// CONCEPT: the drums are drawn in 3D over a transparent canvas, over the camera image.
+// ───────────────────────────── three.js ──────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, alpha: true, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -252,24 +235,33 @@ renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.position.set(0, 0, 4);
-// Image-based light, so the metal parts are not black
+// Image-based light, so the metal parts are not black (as in the AR globe demo)
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.7;
-const key = new THREE.DirectionalLight(0xffffff, 1.6);
+scene.environmentIntensity = 0.8;
+const key = new THREE.DirectionalLight(0xffffff, 1.5);
 key.position.set(-2, 4, 3);
 scene.add(new THREE.AmbientLight(0xffffff, 0.4), key);
 
-let model = null;     // group holding the kit
-let pieces = [];      // drum parts: { name, obj, note, rect, lockUntil, flashUntil }
+// The pivot is what the student turns and zooms. The kit sits inside it.
+const pivot = new THREE.Group();
+pivot.rotation.order = 'YXZ';
+scene.add(pivot);
+let kit = null;       // the loaded glTF scene
+let parts = [];       // { id, min[3], max[3], verts, label, rect, inside:Set, lockUntil, flashUntil }
 
-// ───────────────────────────── loading the drum kit ──────────────────────────
-// CONCEPT: the GLB is read as bytes and parsed. Each named part becomes a drum piece.
+function applyView() {
+  pivot.rotation.set(view.tilt, view.yaw, 0);
+  pivot.scale.setScalar(view.zoom);
+}
+applyView();
+
+// ───────────────────────────── loading the kit ───────────────────────────────
 async function loadKit() {
   if (location.protocol === 'file:') {
-    // Browsers do not let a page fetch local files, so the student chooses the file.
+    // Browsers do not let a page fetch local files, so the student picks the kit.
     $('fileBox').classList.add('show');
-    setStatus('Choose the drum file (drums.glb) to continue.');
+    setStatus('Choose tama_drum_kit.glb to load the kit.');
     $('glbFile').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       if (f) parseKit(await f.arrayBuffer());
@@ -277,165 +269,250 @@ async function loadKit() {
     return;
   }
   try {
-    const res = await fetch(GLB_PATH);
-    if (!res.ok) { setStatus(`Could not find ${GLB_PATH} (HTTP ${res.status}). Put it next to this page.`); return; }
+    const res = await fetch(KIT_PATH);
+    if (!res.ok) { setStatus(`Could not find ${KIT_PATH} (HTTP ${res.status}). Put it next to this page.`); return; }
+    setStatus('Reading the kit…');
     parseKit(await res.arrayBuffer());
   } catch (err) {
-    setStatus(`Could not load ${GLB_PATH}: ${err.message}`);
+    setStatus(`Could not load ${KIT_PATH}: ${err.message}`);
   }
 }
 
 function parseKit(buffer) {
-  const draco = new DRACOLoader();
-  draco.setDecoderPath(DRACO_PATH);
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
-  loader.parse(buffer, '', (gltf) => onKitLoaded(gltf.scene),
-    (err) => setStatus(`The drum file could not be read: ${err && err.message ? err.message : err}`));
+  setStatus('Reading the kit…');
+  new GLTFLoader().parse(buffer, '', (gltf) => onKitLoaded(gltf.scene),
+    (err) => setStatus(`The kit file could not be read: ${err && err.message ? err.message : err}`));
 }
 
-function onKitLoaded(root) {
-  // Centre the kit and scale it to DRUM_SIZE, as the globe demo does
-  const box = new THREE.Box3().setFromObject(root);
+function onKitLoaded(scene) {
+  kit = scene;
+  pivot.add(scene);
+  // Centre the kit at the origin and scale it to KIT_SIZE
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene);
   const centre = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
-  root.position.sub(centre);
-  model = new THREE.Group();
-  model.add(root);
-  model.scale.setScalar(DRUM_SIZE / Math.max(size.x, size.y, size.z));
-  model.position.set(0, DRUM_Y, 0);
-  scene.add(model);
+  const s = KIT_SIZE / Math.max(size.x, size.y, size.z);
+  scene.scale.setScalar(s);
+  scene.position.copy(centre).multiplyScalar(-s);
+  scene.updateMatrixWorld(true);
 
-  // Drum parts: the named meshes (or all meshes if the file has no names)
-  const meshes = [];
-  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  const named = meshes.filter((m) => m.name);
-  const list = named.length ? named : meshes;
-  pieces = list.map((obj, i) => {
-    const name = obj.name || `Part ${i + 1}`;
-    return { name, obj, note: noteFor(name), rect: null, lockUntil: 0, flashUntil: 0 };
-  });
-
-  buildPieceList();
-  computeRects();
-  $('startBtn').disabled = false;
-  const matched = pieces.filter((p) => p.note).length;
-  setStatus(`Kit loaded: ${pieces.length} parts, ${matched} matched to drum sounds. Press Start Drums.`);
+  findParts();
+  buildPartList();
+  startBtn.disabled = false;
+  $('testBtn').disabled = false;
+  setStatus(`Kit loaded: ${parts.length} parts found. Press Start Drums, then touch a part.`);
 }
 
-// Each part's screen rectangle: its 3D bounding box projected with the camera
-// CONCEPT: the hit test is 2D. The camera has no depth, so each part is a rectangle on the screen.
+// ───────────────────────────── finding the parts ─────────────────────────────
+// CONCEPT: k-means clustering. Each vertex is put with the nearest of PARTS_K centres, and the
+// centres move to the average of their vertices until nothing changes. The result is groups of
+// nearby geometry, which here usually match drums, cymbals and stands.
+function nearest(C, K, x, y, z) {
+  let best = 0, bd = Infinity;
+  for (let k = 0; k < K; k++) {
+    const dx = x - C[3*k], dy = y - C[3*k+1], dz = z - C[3*k+2];
+    const d = dx*dx + dy*dy + dz*dz;
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best;
+}
+
+function kmeans(P, n, K, iters) {
+  // Start from far-apart points (farthest-point sampling), so the starting centres are spread out
+  const C = new Float64Array(K * 3);
+  C[0] = P[0]; C[1] = P[1]; C[2] = P[2];
+  const d2 = new Float64Array(n).fill(Infinity);
+  for (let k = 1; k < K; k++) {
+    const cx = C[3*(k-1)], cy = C[3*(k-1)+1], cz = C[3*(k-1)+2];
+    let far = 0, farD = -1;
+    for (let i = 0; i < n; i++) {
+      const dx = P[3*i] - cx, dy = P[3*i+1] - cy, dz = P[3*i+2] - cz;
+      const d = dx*dx + dy*dy + dz*dz;
+      if (d < d2[i]) d2[i] = d;
+      if (d2[i] > farD) { farD = d2[i]; far = i; }
+    }
+    C[3*k] = P[3*far]; C[3*k+1] = P[3*far+1]; C[3*k+2] = P[3*far+2];
+  }
+  const a = new Int32Array(n);
+  for (let it = 0; it < iters; it++) {
+    for (let i = 0; i < n; i++) a[i] = nearest(C, K, P[3*i], P[3*i+1], P[3*i+2]);
+    const sum = new Float64Array(K * 3), cnt = new Float64Array(K);
+    for (let i = 0; i < n; i++) {
+      const k = a[i];
+      sum[3*k] += P[3*i]; sum[3*k+1] += P[3*i+1]; sum[3*k+2] += P[3*i+2]; cnt[k]++;
+    }
+    for (let k = 0; k < K; k++) if (cnt[k]) {
+      C[3*k] = sum[3*k] / cnt[k]; C[3*k+1] = sum[3*k+1] / cnt[k]; C[3*k+2] = sum[3*k+2] / cnt[k];
+    }
+  }
+  return C;
+}
+
+function findParts() {
+  // Every vertex in the kit's own coordinates (so the parts move with the kit)
+  kit.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(kit.matrixWorld).invert();
+  const M = new THREE.Matrix4(), v = new THREE.Vector3();
+  const coords = [];
+  kit.traverse((o) => {
+    if (!o.isMesh) return;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(M);
+      coords.push(v.x, v.y, v.z);
+    }
+  });
+  const n = coords.length / 3;
+  const P = Float64Array.from(coords);
+
+  // Cluster a sample of the vertices (fast), then assign all of them to the nearest centre
+  const stride = Math.max(1, Math.floor(n / 6000));
+  const sample = new Float64Array(Math.ceil(n / stride) * 3);
+  let m = 0;
+  for (let i = 0; i < n; i += stride) { sample[3*m] = P[3*i]; sample[3*m+1] = P[3*i+1]; sample[3*m+2] = P[3*i+2]; m++; }
+  const C = kmeans(sample, m, PARTS_K, 25);
+
+  const mn = new Float64Array(PARTS_K * 3).fill(Infinity);
+  const mx = new Float64Array(PARTS_K * 3).fill(-Infinity);
+  const cnt = new Int32Array(PARTS_K);
+  for (let i = 0; i < n; i++) {
+    const x = P[3*i], y = P[3*i+1], z = P[3*i+2];
+    const k = nearest(C, PARTS_K, x, y, z);
+    cnt[k]++;
+    if (x < mn[3*k]) mn[3*k] = x;   if (x > mx[3*k]) mx[3*k] = x;
+    if (y < mn[3*k+1]) mn[3*k+1] = y; if (y > mx[3*k+1]) mx[3*k+1] = y;
+    if (z < mn[3*k+2]) mn[3*k+2] = z; if (z > mx[3*k+2]) mx[3*k+2] = z;
+  }
+
+  // Keep the real groups, largest first, and give them the starting labels
+  const found = [];
+  for (let k = 0; k < PARTS_K; k++) {
+    if (cnt[k] < MIN_VERTS) continue;
+    const min = [mn[3*k], mn[3*k+1], mn[3*k+2]], max = [mx[3*k], mx[3*k+1], mx[3*k+2]];
+    const vol = (max[0]-min[0]) * (max[1]-min[1]) * (max[2]-min[2]);
+    found.push({ min, max, verts: cnt[k], vol });
+  }
+  found.sort((a, b) => b.vol - a.vol);
+  parts = found.map((f, i) => ({
+    id: i, min: f.min, max: f.max, verts: f.verts,
+    label: DEFAULT_LABELS[i] || 'Off',
+    rect: null, inside: new Set(), lockUntil: 0, flashUntil: 0
+  }));
+}
+
+// Each part's rectangle on the screen: its 3D box, projected with the current view
+const _v = new THREE.Vector3();
 function computeRects() {
-  if (!model) return;
   const W = window.innerWidth, H = window.innerHeight;
-  camera.updateMatrixWorld();
-  for (const p of pieces) {
-    p.obj.updateWorldMatrix(true, false);
-    const box = new THREE.Box3().setFromObject(p.obj);
+  const M = kit ? kit.matrixWorld : null;
+  if (!M) return;
+  for (const p of parts) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) {
-          const v = new THREE.Vector3(x, y, z).project(camera);
-          const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
-          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx);
-          y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
-        }
-    p.rect = { left: x0, right: x1, top: y0, bottom: y1 };
+    for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? p.max[0] : p.min[0], i & 2 ? p.max[1] : p.min[1], i & 4 ? p.max[2] : p.min[2]);
+      _v.applyMatrix4(M).project(camera);
+      const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * H;
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+      if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+    }
+    p.rect = { l: x0, r: x1, t: y0, b: y1 };
   }
 }
 
-// The part list: a drop-down per part, so the student can correct the mapping
-function buildPieceList() {
-  const box = $('pieces');
+// The panel list: one row per part, with its number, size and a drop-down
+function buildPartList() {
+  const box = $('partList');
   box.textContent = '';
-  for (const p of pieces) {
+  for (const p of parts) {
     const row = document.createElement('div');
-    row.className = 'piece';
-    const sw = document.createElement('span');
-    sw.className = 'swatch';
-    sw.style.background = `hsl(${noteHue(p.note)}, 80%, 60%)`;
-    const name = document.createElement('span');
-    name.className = 'pname';
-    name.textContent = p.name;
-    name.title = p.name;
+    row.className = 'part';
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = String(p.id + 1);
+    num.style.background = PART_COLORS[p.id % PART_COLORS.length];
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = `${p.verts} verts`;
     const sel = document.createElement('select');
-    for (const [v, label] of GM) {
-      const o = document.createElement('option');
-      o.value = v;
-      o.textContent = label;
-      sel.appendChild(o);
-    }
-    sel.value = String(p.note);
-    sel.addEventListener('change', () => {
-      p.note = Number(sel.value);
-      sw.style.background = `hsl(${noteHue(p.note)}, 80%, 60%)`;
-    });
-    row.append(sw, name, sel);
+    for (const [label] of LABELS) sel.appendChild(new Option(label, label));
+    sel.value = p.label;
+    sel.addEventListener('change', () => { p.label = sel.value; });
+    row.append(num, meta, sel);
     box.appendChild(row);
   }
 }
 
-// ───────────────────────────── MIDI ──────────────────────────────────────────
-// CONCEPT: the Web MIDI API sends standard MIDI messages to a MIDI output. Note On = 0x90 + channel,
-// Note Off = 0x80 + channel. Channel 10 (index 9) is the drum channel: 0x99 and 0x89.
-// The sound comes from the synth that receives the messages, not from this page.
-let midiAccess = null, midiOut = null;
+// ───────────────────────────── sound: General MIDI samples from a CDN ─────────
+let audioCtx = null;
+let samples = [];        // { midi, buffer } for each note in the soundfont
 
-async function connectMidi() {
-  if (!navigator.requestMIDIAccess) {
-    setStatus('This browser has no Web MIDI. Use Chrome or Edge.');
-    return false;
+// The velocity layer in the kit nearest to a value
+function nearestLayer(target) {
+  let best = JAZZ_LAYERS[0];
+  for (const v of JAZZ_LAYERS) if (Math.abs(v - target) < Math.abs(best - target)) best = v;
+  return best;
+}
+
+// Download the drum notes used by the panel, at the velocity layers chosen above
+async function loadSoundfont() {
+  const midis = [...new Set(LABELS.map(([, m]) => m).filter((m) => m > 0))];
+  const layers = [...new Set(LAYER_TARGETS.map(nearestLayer))];
+  setStatus(`Downloading the Jazz Kit (${midis.length * layers.length} samples)…`);
+  samples = [];
+  const failed = [];
+  await Promise.all(midis.flatMap((midi) => layers.map(async (v) => {
+    const url = `${JAZZ_KIT_BASE}p${midi}_v${v}.mp3`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) { failed.push(`HTTP ${res.status}: ${url}`); return; }
+      const buffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
+      samples.push({ midi, layer: v, buffer });
+    } catch (err) {
+      failed.push(`${err.message}: ${url}`);
+    }
+  })));
+  if (!samples.length) {
+    throw new Error('no Jazz Kit samples could be loaded. First problems: ' + failed.slice(0, 2).join(' | '));
   }
+  samples.sort((a, b) => a.midi - b.midi || a.layer - b.layer);
+  if (failed.length) setStatus(`Loaded ${samples.length} samples, ${failed.length} were missing.`);
+}
+
+// Play the Jazz Kit sample for a General MIDI drum note, at the velocity layer nearest the hit.
+// If that drum note was not loaded, the nearest loaded note is played at a shifted pitch.
+function playNote(midi, velocity) {
+  if (!audioCtx || !samples.length || !midi) return;
+  let bestMidi = samples[0].midi;
+  for (const x of samples) if (Math.abs(x.midi - midi) < Math.abs(bestMidi - midi)) bestMidi = x.midi;
+  let best = null;
+  for (const x of samples) {
+    if (x.midi === bestMidi && (!best || Math.abs(x.layer - velocity) < Math.abs(best.layer - velocity))) best = x;
+  }
+  const src = audioCtx.createBufferSource();
+  src.buffer = best.buffer;
+  src.playbackRate.value = Math.pow(2, (midi - best.midi) / 12);
+  src.connect(audioCtx.destination);
+  src.start();
+}
+
+$('testBtn').addEventListener('click', async () => {
   try {
-    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    if (!audioCtx) audioCtx = new AudioContext();
+    await audioCtx.resume();
+    if (!samples.length) await loadSoundfont();
+    playNote(36, 110);
+    setStatus(`Sounds ready (${samples.length} samples). Test kick played.`);
   } catch (err) {
-    setStatus('MIDI access was refused. Allow MIDI for this page and try again.');
-    return false;
+    setStatus(`Sound problem: ${err.message}`);
   }
-  midiAccess.onstatechange = refreshOutputs;
-  refreshOutputs();
-  return true;
-}
-
-function refreshOutputs() {
-  const sel = $('midiOut');
-  const previous = sel.value;
-  sel.textContent = '';
-  const outs = [...midiAccess.outputs.values()];
-  if (!outs.length) {
-    sel.add(new Option('No MIDI output found', ''));
-    midiOut = null;
-    $('midiPill').textContent = 'None';
-    $('midiPill').className = 'pill';
-    return;
-  }
-  for (const o of outs) sel.add(new Option(o.name, o.id));
-  const pick = outs.find((o) => o.id === previous) || outs[0];
-  sel.value = pick.id;
-  midiOut = pick;
-  $('midiPill').textContent = 'On';
-  $('midiPill').className = 'pill on';
-}
-$('midiOut').addEventListener('change', (e) => {
-  midiOut = midiAccess ? midiAccess.outputs.get(e.target.value) || null : null;
-});
-
-// Note On now, Note Off a moment later. The timestamp schedules the message.
-function playNote(note, velocity) {
-  if (!midiOut) return;
-  const t = performance.now();
-  midiOut.send([0x99, note, velocity], t);       // channel 10: note on
-  midiOut.send([0x89, note, 0], t + 150);        // channel 10: note off
-}
-$('testBtn').addEventListener('click', () => {
-  if (!midiOut) { setStatus('No MIDI output. Connect Start Drums first, or choose an output.'); return; }
-  playNote(36, 100);
 });
 
 // ───────────────────────────── hand tracking ─────────────────────────────────
 let visionMod = null, landmarker = null, stream = null;
 let running = false, lastVideoTime = -1;
+let trackers = [], trackId = 1, lastTips = [];
 
 async function ensureLandmarker() {
   if (landmarker) return;
@@ -458,6 +535,7 @@ async function startCamera() {
   });
   video.srcObject = stream;
   await video.play();
+  video.classList.add('on');
   lastVideoTime = -1;
   trackers = [];
 }
@@ -467,9 +545,11 @@ function stopCamera() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
+  video.classList.remove('on');
   trackers = [];
   lastTips = [];
-  setRunPill(false);
+  for (const p of parts) p.inside.clear();
+  setCamPill(false);
 }
 
 // Camera pixels → screen pixels, mirrored and cropped like the video on screen (cover fit)
@@ -482,17 +562,13 @@ function toScreen(nx, ny) {
 }
 
 // ───────────────────────────── hit detection ─────────────────────────────────
-// CONCEPT: a hit is a crossing. The fingertip was above a part's top edge in the last frame, and is
-// on or below it in this frame, while moving down fast enough. Hard hits are fast, so speed sets
-// the MIDI velocity. The fingertip has to rise above the edge again before the part can be hit
-// again, and a short lockout also stops jitter from hitting twice.
-let trackers = [];          // one per tracked fingertip: { x, y, t }
-let lastTips = [];          // screen positions of the fingertips this frame (for drawing)
-
+// CONCEPT: an ENTRY is a change from outside a part's rectangle to inside it. A finger that stays
+// inside does not sound again, so a touch plays once. The speed of the fingertip at the moment of
+// entry sets the loudness.
 function updateTips(tips, now) {
   const used = new Set();
   for (const tip of tips) {
-    // Match each fingertip to the nearest one from the previous frame, so the path stays with the same finger
+    // Match each fingertip to the nearest fingertip of the previous frame, so the path stays on one finger
     let best = null, bestD = MATCH_PX;
     for (const t of trackers) {
       if (used.has(t)) continue;
@@ -500,41 +576,49 @@ function updateTips(tips, now) {
       if (d < bestD) { bestD = d; best = t; }
     }
     if (best) {
-      checkHits({ x: best.x, y: best.y, t: best.t }, { x: tip.x, y: tip.y, t: now }, now);
+      const prev = { x: best.x, y: best.y, t: best.t };
       best.x = tip.x; best.y = tip.y; best.t = now;
       used.add(best);
+      checkEntries(best, prev);
     } else {
-      const nt = { x: tip.x, y: tip.y, t: now };
+      const nt = { id: trackId++, x: tip.x, y: tip.y, t: now };
       trackers.push(nt);
       used.add(nt);
     }
   }
-  // Fingers not seen this frame are dropped, so a new detection never inherits an old path
+  // A finger not seen this frame is forgotten, and leaves every part it was inside
+  for (const t of trackers) if (!used.has(t)) for (const p of parts) p.inside.delete(t.id);
   trackers = trackers.filter((t) => used.has(t));
 }
 
-function checkHits(prev, cur, now) {
-  const dt = cur.t - prev.t;
+function checkEntries(t, prev) {
+  const dt = t.t - prev.t;
   if (dt <= 0) return;
-  const speed = (cur.y - prev.y) / dt;             // px per ms, positive = moving down the screen
-  const minSpeed = S.minSpeed;
-  if (speed < minSpeed) return;
-  for (const p of pieces) {
-    if (!p.note || !p.rect || now < p.lockUntil) continue;
+  const speed = Math.hypot(t.x - prev.x, t.y - prev.y) / dt;      // px per ms
+  const now = performance.now();
+  const entered = [];
+  for (const p of parts) {
+    if (!p.rect) continue;
     const r = p.rect;
-    const crossed = prev.y < r.top && cur.y >= r.top;             // from above the top edge to on or below it
-    const inside = cur.x >= r.left && cur.x <= r.right;           // horizontally over the part
-    if (crossed && inside) {
-      // Velocity 40 (just above the threshold) to 127 (hard)
-      const velocity = Math.max(40, Math.min(127, Math.round(40 + (speed - minSpeed) * 60)));
-      playNote(p.note, velocity);
-      p.lockUntil = now + S.lockMs;
-      p.flashUntil = now + 160;
-    }
+    const inNow = t.x >= r.l && t.x <= r.r && t.y >= r.t && t.y <= r.b;
+    const was = p.inside.has(t.id);
+    if (inNow && !was) { p.inside.add(t.id); if (p.label !== 'Off') entered.push(p); }
+    else if (!inNow && was) p.inside.delete(t.id);
   }
+  if (!entered.length) return;
+  // Overlapping parts: the smallest one under the fingertip is the one that sounds
+  entered.sort((a, b) => area(a) - area(b));
+  const p = entered[0];
+  if (now < p.lockUntil) return;
+  const velocity = Math.max(30, Math.min(127, Math.round(30 + speed * 45)));
+  playNote(LABEL_MIDI[p.label], velocity);
+  p.lockUntil = now + S.lockMs;
+  p.flashUntil = now + 160;
 }
 
-// ───────────────────────────── drawing the 2D overlay ────────────────────────
+function area(p) { return p.rect ? (p.rect.r - p.rect.l) * (p.rect.b - p.rect.t) : Infinity; }
+
+// ───────────────────────────── drawing the outlines ──────────────────────────
 function fitOverlay() {
   const dpr = Math.min(window.devicePixelRatio, 2);
   const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
@@ -546,53 +630,84 @@ function drawOverlay(now) {
   fitOverlay();
   octx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
-  // Drum parts: outline, label, and a flash when hit
-  for (const p of pieces) {
-    if (!p.note || !p.rect) continue;
-    const r = p.rect, w = r.right - r.left, h = r.bottom - r.top;
-    const hue = noteHue(p.note);
-    if (p.flashUntil > now) {
-      octx.fillStyle = `hsla(${hue}, 80%, 60%, 0.35)`;
-      octx.fillRect(r.left, r.top, w, h);
-    }
-    octx.strokeStyle = `hsla(${hue}, 80%, 65%, 0.7)`;
-    octx.lineWidth = 2;
-    octx.strokeRect(r.left, r.top, w, h);
+  if (S.showZones) {
     octx.font = '500 11px "IBM Plex Mono", Consolas, monospace';
-    octx.fillStyle = `hsla(${hue}, 80%, 75%, 0.95)`;
     octx.textAlign = 'left';
-    octx.fillText(noteName(p.note), r.left + 4, Math.max(r.top - 5, 12));
+    for (const p of parts) {
+      if (!p.rect) continue;
+      const r = p.rect, w = r.r - r.l, h = r.b - r.t;
+      const color = PART_COLORS[p.id % PART_COLORS.length];
+      const active = p.label !== 'Off';
+      if (p.flashUntil > now) {
+        octx.globalAlpha = 0.35;
+        octx.fillStyle = color;
+        octx.fillRect(r.l, r.t, w, h);
+        octx.globalAlpha = 1;
+      }
+      octx.strokeStyle = color;
+      octx.globalAlpha = active ? 0.9 : 0.3;
+      octx.lineWidth = active ? 2 : 1;
+      octx.strokeRect(r.l, r.t, w, h);
+      octx.globalAlpha = 1;
+      // The number matches the panel, and the label says what the part is
+      const text = `${p.id + 1} ${p.label}`;
+      const tw = octx.measureText(text).width + 10;
+      octx.fillStyle = 'rgba(10,10,14,0.8)';
+      octx.fillRect(r.l, Math.max(r.t - 18, 0), tw, 16);
+      octx.fillStyle = active ? color : 'rgba(216,220,230,0.5)';
+      octx.fillText(text, r.l + 5, Math.max(r.t - 6, 11));
+    }
   }
 
-  // Fingertips: a ring on each index finger the camera sees
+  // The index fingertips
   for (const tip of lastTips) {
-    octx.beginPath();
-    octx.arc(tip.x, tip.y, 9, 0, Math.PI * 2);
-    octx.strokeStyle = 'rgba(255,255,255,0.9)';
-    octx.lineWidth = 2;
-    octx.stroke();
-    octx.beginPath();
-    octx.arc(tip.x, tip.y, 3.5, 0, Math.PI * 2);
-    octx.fillStyle = '#4fc3f7';
-    octx.fill();
+    octx.beginPath(); octx.arc(tip.x, tip.y, 9, 0, Math.PI * 2);
+    octx.strokeStyle = 'rgba(255,255,255,0.9)'; octx.lineWidth = 2; octx.stroke();
+    octx.beginPath(); octx.arc(tip.x, tip.y, 3.5, 0, Math.PI * 2);
+    octx.fillStyle = '#4fc3f7'; octx.fill();
   }
 }
+
+// ───────────────────────────── turning the kit with the mouse ────────────────
+let drag = null;
+canvas3d.addEventListener('pointerdown', (e) => {
+  drag = { x: e.clientX, y: e.clientY };
+  canvas3d.setPointerCapture(e.pointerId);
+  canvas3d.style.cursor = 'grabbing';
+});
+canvas3d.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  view.yaw += (e.clientX - drag.x) * 0.008;
+  view.tilt = clamp(view.tilt + (e.clientY - drag.y) * 0.005, -0.8, 0.8);
+  drag = { x: e.clientX, y: e.clientY };
+  applyView();
+});
+const endDrag = () => { drag = null; canvas3d.style.cursor = 'grab'; };
+canvas3d.addEventListener('pointerup', endDrag);
+canvas3d.addEventListener('pointercancel', endDrag);
+canvas3d.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  view.zoom = clamp(view.zoom * (e.deltaY < 0 ? 1.08 : 0.92), 0.4, 2.5);
+  applyView();
+}, { passive: false });
+$('resetBtn').addEventListener('click', () => { Object.assign(view, DEFAULT_VIEW); applyView(); });
 
 // ───────────────────────────── start / stop ──────────────────────────────────
 startBtn.addEventListener('click', async () => {
   if (running) { stopCamera(); startBtn.textContent = 'Start Drums'; setStatus('Stopped.'); return; }
   startBtn.disabled = true;
   try {
-    if (!midiAccess) await connectMidi();
-    if (!midiOut) setStatus('No MIDI output selected. You can still track hands, but nothing will sound.');
+    if (!audioCtx) audioCtx = new AudioContext();
+    await audioCtx.resume();                                  // the browser allows sound after this click
+    if (!samples.length) await loadSoundfont();
     setStatus('Loading hand tracking…');
     await ensureLandmarker();
     setStatus('Opening the camera…');
     await startCamera();
     running = true;
-    setRunPill(true);
+    setCamPill(true);
     startBtn.textContent = 'Stop Drums';
-    setStatus(midiOut ? 'Playing. Hit a part from above with your index finger.' : 'Tracking. Choose a MIDI output to hear the drums.');
+    setStatus('Ready. Touch a part of the kit with your index finger.');
   } catch (err) {
     setStatus(`Could not start: ${err && err.message ? err.message : err}`);
     stopCamera();
@@ -601,21 +716,22 @@ startBtn.addEventListener('click', async () => {
   }
 });
 
-// Settings
-$('rngSpeed').addEventListener('input', (e) => { S.minSpeed = Number(e.target.value); $('valSpeed').textContent = S.minSpeed.toFixed(2); });
 $('rngLock').addEventListener('input', (e) => { S.lockMs = Number(e.target.value); $('valLock').textContent = `${S.lockMs} ms`; });
+$('chkZones').addEventListener('change', (e) => { S.showZones = e.target.checked; });
 
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  computeRects();
 });
 window.addEventListener('pagehide', stopCamera);
 
 // ───────────────────────────── frame loop ────────────────────────────────────
 function frame(now) {
   requestAnimationFrame(frame);
+  pivot.updateMatrixWorld(true);
+  computeRects();
+
   if (running && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     try {
@@ -632,8 +748,6 @@ function frame(now) {
 }
 
 // ───────────────────────────── start the page ────────────────────────────────
-$('rngSpeed').value = String(S.minSpeed);
-$('valSpeed').textContent = S.minSpeed.toFixed(2);
 $('valLock').textContent = `${S.lockMs} ms`;
 loadKit();
 requestAnimationFrame(frame);
