@@ -399,8 +399,8 @@
     <tr><td>1</td><td>Computer Vision Foundations</td><td>Images as tensors, classical vs. learned features, landmark detection as regression</td></tr>
     <tr><td>2</td><td>MediaPipe Architecture &amp; Philosophy</td><td>On-device ML, the Tasks API, running modes, WebAssembly, normalized coordinates</td></tr>
     <tr><td>3</td><td>Hand Landmark Detection</td><td>The 21-point hand model, BlazePalm two-stage detection, finger-extension heuristics</td></tr>
-    <tr><td>4</td><td>Face Landmark Detection</td><td>The 478-point face mesh, blendshapes, head-pose extraction from the transformation matrix</td></tr>
-    <tr><td>5</td><td>Integrating MediaPipe with Web Technologies</td><td>getUserMedia, the inference loop, landmark-to-3D mapping, smoothing</td></tr>
+    <tr><td>4</td><td>Integrating MediaPipe with Web Technologies</td><td>getUserMedia, the inference loop, landmark-to-3D mapping, smoothing</td></tr>
+    <tr><td>5</td><td>Face Landmark Detection</td><td>The 478-point face mesh, blendshapes, head-pose extraction from the transformation matrix</td></tr>
     <tr><td>6</td><td>Integrating MediaPipe with Python</td><td>OpenCV capture, Qt threading, real-time audio synthesis from landmark data</td></tr>
   </tbody>
 </table>
@@ -483,7 +483,7 @@
     <tr><td><code>LIVE_STREAM</code></td><td>Asynchronous — you submit a frame and a result callback fires later, possibly on a different thread</td><td>A live camera feed on the browser's single UI thread, where you cannot afford to block waiting for inference</td></tr>
   </tbody>
 </table>
-<p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demos (the AR Da Vinci Globe), which use <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead — a synchronous call made once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
+<p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demo (the AR Da Vinci Globe), which use <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead, and so does the 3D drum kit (Demo 3) with its <code>HandLandmarker</code>: both make a synchronous call once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
 <p>The two <strong>Python</strong> desktop demos (Finger Notes, Theremin) also use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
 
 <h3>WebAssembly and the browser</h3>
@@ -579,13 +579,7 @@
 <h3>Distance between landmarks</h3>
 <p>The Euclidean distance between any two landmarks, in normalized coordinates:</p>
 \[ d = \sqrt{(x_1-x_2)^2 + (y_1-y_2)^2 + (z_1-z_2)^2} \]
-<p>Because MediaPipe normalizes landmark coordinates relative to the detected hand's own size, this distance is <strong>scale-invariant</strong>: the same hand gesture performed close to the camera and far from the camera produces approximately the same normalized distance, even though the hand occupies a very different number of pixels in each case. This property is what makes normalized distance a usable control signal at all — Demo 1 (the AR Da Vinci Globe) relies on it directly, using the distance between the two index fingertips to drive scale. Its rotation control, and the full two-hand mapping, is covered in Section 5 once the landmark-to-3D-scene machinery has been introduced.</p>
-
-<div class="demo-box">
-  <strong>Demo 1 — AR Da Vinci Globe.</strong> A CC-licensed 3D globe model, composited over the live camera feed using a transparent Three.js canvas, scaled by the two-hand distance described above. See Section 5 for how the same two hands also drive the globe's rotation.
-  <br>
-  <a href="06_mm_ar_globe.html">Open Demo 1: AR Da Vinci Globe &#8599;</a>
-</div>
+<p>Because MediaPipe normalizes landmark coordinates relative to the detected hand's own size, this distance is <strong>scale-invariant</strong>: the same hand gesture performed close to the camera and far from the camera produces approximately the same normalized distance, even though the hand occupies a very different number of pixels in each case. This property is what makes normalized distance a usable control signal at all — Demo 1 (the AR Da Vinci Globe) relies on it directly, using the distance between the two index fingertips to drive scale. Its rotation control, and the full two-hand mapping, is covered in Section 4 once the landmark-to-3D-scene machinery has been introduced.</p>
 
 <h3>Finger state: a naive heuristic, and why it fails</h3>
 <p>A natural first idea for detecting whether a finger is extended or folded is to compare the \(y\) coordinate of its TIP landmark against its MCP landmark, since image \(y\) increases downward:</p>
@@ -593,13 +587,17 @@
 <p>This works reasonably well when the hand is held upright, facing the camera, fingers pointing up. It fails as soon as the hand is rotated sideways, held upside-down, or tilted toward the camera — exactly the situations a student's hand will actually be in during normal use. The failure is structural, not a bug: the test compares positions along a single fixed image axis, but "extended" is a property of the finger relative to the <em>hand's own orientation</em>, not relative to the image frame.</p>
 
 <h3>The fix: a distance-based, orientation-independent test</h3>
-<p>The corrected approach, used in Demo 3 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
+<p>The corrected approach, used in Demo 4 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
 
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
 <strong>The two-stage palm-then-landmark architecture is a general pattern, not a MediaPipe-specific trick.</strong> The palm detector (BlazePalm) is a lightweight, anchor-based object detector — fast, and tuned for high recall rather than precision. The landmark model is a regression network that takes a small, known-scale crop and outputs 63 numbers: 21 landmarks × 3 coordinates. Separating detection from landmark regression lets each model specialize at what it is good at — the detector only needs to find <em>roughly</em> where a hand is, quickly; the landmark model only needs to be accurate on a crop it already knows is centered on a palm.
 </div>
 
-<p>This distance-based count is exactly what Demo 3 — Finger Notes — uses to select which note to play; see Section 6 for the full synthesizer built around it.</p>
+<p>This distance-based count is exactly what Demo 4 — Finger Notes — uses to select which note to play; see Section 6 for the full synthesizer built around it.</p>
+
+<h3>Pinch: a gesture from two landmarks</h3>
+<p>A pinch, where the thumb tip meets the index tip, is measured with the same idea. The distance between landmark 4 (thumb tip) and landmark 8 (index tip) is divided by the hand-size reference from the WRIST to the middle finger's MCP, giving a ratio \(r = d_{4,8} / d_{0,9}\). Because both distances scale with the hand, \(r\) does not depend on how far the hand is from the camera.</p>
+<p>A single threshold is not enough. If a pinch were recognised when \(r\) falls below one value and released when it rises above that same value, tremor near the threshold would make the gesture flicker, and each flicker would trigger a sound. The drum kit (Demo 3) therefore uses two thresholds: a closing threshold of 0.35 and an opening threshold of 0.55. The gap between them is <em>hysteresis</em>. The state changes only when \(r\) moves clearly across a boundary, so one closing triggers one sound, and the fingers must open before the next pinch.</p>
 
 <p style="margin:12px 0 0 0;">
   <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MediaPipe Hand Landmarker &#8599;</a>
@@ -608,11 +606,89 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
+     SECTION 5 — INTEGRATING MEDIAPIPE WITH WEB TECHNOLOGIES
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<div class="nb-cell">
+<hr>
+<h2>4. Integrating MediaPipe with Web Technologies</h2>
+
+<h3>Camera access</h3>
+<p>The standard browser API for camera access is <code>getUserMedia</code>:</p>
+<pre><code>// STEP N: Request camera access and attach the stream to a &lt;video&gt; element
+const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+videoElement.srcObject = stream;
+await new Promise(resolve =&gt; { videoElement.onloadedmetadata = resolve; });</code></pre>
+<p><code>getUserMedia</code> requires explicit, per-session user permission and a secure context (HTTPS, or <code>localhost</code> during development). The <code>&lt;video&gt;</code> element becomes the frame source handed to MediaPipe on every inference call.</p>
+
+<h3>The inference loop</h3>
+<p>A <code>LIVE_STREAM</code> pipeline is driven by <code>requestAnimationFrame</code>, with results arriving asynchronously in a callback:</p>
+<pre><code>// STEP N: Inference loop — driven by requestAnimationFrame
+function onFrame() {
+    const timestamp = performance.now();
+    handLandmarker.detectForVideo
+        ? handLandmarker.detectForVideo(videoElement, timestamp)   // VIDEO mode
+        : handLandmarker.detectForVideo(videoElement, timestamp);  // (same call site; mode is set at creation)
+    requestAnimationFrame(onFrame);
+}
+requestAnimationFrame(onFrame);</code></pre>
+<p>In practice each demo picks one mode at creation time (Section 2) and calls the single matching method every frame — either an asynchronous <code>LIVE_STREAM</code> submission with a <code>resultCallback</code>, or a synchronous <code>detectForVideo()</code> call whose return value is the result directly.</p>
+
+<h3>Drawing landmarks, and the mirrored-video coordinate flip</h3>
+<p>A <code>&lt;canvas&gt;</code> element, sized and positioned to exactly overlay the video, is cleared and redrawn every frame with the detected landmarks and their skeleton connections. Because the camera feed is displayed mirrored (so it behaves like a mirror, which feels natural to the student watching themselves), the drawing coordinates must also be flipped horizontally:</p>
+<pre><code>// CONCEPT: the video feed is mirrored (transform: scaleX(-1)), so drawing
+// coordinates must be flipped to stay aligned with what's on screen.
+const canvasX = (1 - landmark.x) * canvas.width;
+const canvasY = landmark.y * canvas.height;</code></pre>
+<p>This flip also affects <strong>handedness</strong>: MediaPipe's <code>handedness</code> label ("Left"/"Right") is computed on the unmirrored image, so a hand MediaPipe reports as "Left" visually appears on the right-hand side of the mirrored display the student is looking at. Every demo documents this explicitly rather than silently relabeling it.</p>
+
+<h3>From 2D screen-space to a 3D scene: two different mappings</h3>
+<p>Landmarks arrive as 2D (plus relative depth) screen-space values; driving a Three.js scene means mapping them into a 3D-scene parameter, and the web demos in this chapter do this in three structurally different ways:</p>
+<ul>
+  <li><strong>Demo 2 (head tracking):</strong> a direct, one-to-one mapping — the extracted yaw angle in radians becomes the listener's rotation in radians. No intermediate transformation is needed because both quantities are already angles in the same physical sense.</li>
+  <li><strong>Demo 1 (AR Globe):</strong> a two-hand <em>geometric</em> mapping, decoupled into two independent measurements of the same pair of landmarks:
+    <ul>
+      <li><strong>Scale</strong> ← the normalized distance between the two hands (Section 3): mapped and clamped into a scale range, then applied to the object with exponential smoothing.</li>
+      <li><strong>Rotation</strong> ← the <em>movement</em> of the two hands' midpoint, not their distance. Frame-to-frame horizontal midpoint movement (\(\Delta x\)) drives Y-axis spin; vertical midpoint movement (\(\Delta y\)) drives X-axis tilt; and the change in the <em>angle</em> of the line connecting the two hands drives Z-axis roll — a twisting gesture.</li>
+    </ul>
+  </li>
+  <li><strong>Demo 3 (drum kit):</strong> a screen-to-3D lookup. The fingertip or pinch point is a 2D screen position. The kit is drawn into a hidden picture in which every triangle has its own colour, and the colour under that position names the triangle the student sees there. No 3D intersection is computed, so the lookup stays correct when the kit is turned or moved.</li>
+</ul>
+<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
+<strong>Decoupling scale from rotation by choice of measurement.</strong> The midpoint (centroid) of two points and the distance between those same two points are independent quantities — moving both hands together changes the midpoint without changing the distance; moving them apart changes the distance without changing the midpoint. Demo 1 exploits exactly this independence: distance drives scale, midpoint motion and inter-hand angle drive rotation, so a student can resize and reorient the globe with the same two hands without the two interactions interfering with each other.
+</div>
+<p>In both demos, the MediaPipe-to-Three.js mapping must also account for one axis inversion: MediaPipe's \(y\) increases downward, while Three.js's \(y\) increases upward. A downward hand movement (positive \(\Delta y\) in MediaPipe coordinates) is mapped to a positive rotation about Three.js's X axis by this sign convention, not by accident — each demo documents the specific sign choice it makes.</p>
+
+<h3>Smoothing noisy landmark data</h3>
+<p>Raw landmark output jitters from frame to frame, even when a hand or head is held still, because small changes in lighting and the model's own noise floor perturb the regression output slightly. The standard fix is <strong>exponential smoothing</strong> (an exponential moving average, EMA):</p>
+\[ s_t = \alpha \cdot x_t + (1-\alpha) \cdot s_{t-1} \]
+<p>where \(\alpha \in [0, 1]\) controls the trade-off: a lower \(\alpha\) gives a smoother but laggier signal; a higher \(\alpha\) tracks the raw input more closely but lets more jitter through. Different demos use different \(\alpha\) values for different quantities depending on how much lag is acceptable — a scale factor that is meant to feel "deliberate" uses a lower \(\alpha\) than raw landmark positions used only for drawing.</p>
+
+<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
+<strong>A three-layer separation: model, view, controller.</strong> The pipeline running through every web demo — camera → MediaPipe → landmark coordinates → application logic → audiovisual output — is an instance of Model-View separation applied to real-time sensing. MediaPipe is the model layer: it converts raw pixels into structured data. The Three.js scene and the Web Audio graph are the view layer: they convert structured data into what the student sees and hears. The mapping between the two (landmark coordinates → scene parameters) is the controller layer. This separation is why the input (a different camera, a different landmark model) or the output (a different 3D scene, a different audio engine) could be swapped without touching the other layer.
+</div>
+
+<p>This is the full two-hand mapping used in Demo 1 — AR Da Vinci Globe (introduced at the end of this section): the same Three.js canvas is also created with <code>alpha: true</code> so the camera feed shows through behind the composited globe.</p>
+
+<p style="margin:12px 0 0 0;">
+  <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MDN getUserMedia &#8599;</a>
+  <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/web_js#visualize_results" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MediaPipe DrawingUtils &#8599;</a>
+  <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">requestAnimationFrame &#8599;</a>
+</p>
+
+<div class="demo-box">
+  <strong>Demo 1 — AR Da Vinci Globe.</strong> A CC-licensed 3D globe model, composited over the live camera feed using a transparent Three.js canvas, scaled by the two-hand distance described above. The same two hands also drive the globe's rotation, as described above.
+  <br>
+  <a href="06_mm_ar_globe.html">Open Demo 1: AR Da Vinci Globe &#8599;</a>
+</div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
      SECTION 4 — FACE LANDMARK DETECTION
      ═══════════════════════════════════════════════════════════════════════════ -->
 <div class="nb-cell">
 <hr>
-<h2>4. Face Landmark Detection</h2>
+<h2>5. Face Landmark Detection</h2>
 <p>The <strong>MediaPipe Face Landmarker</strong> detects one or more faces and returns <strong>478 three-dimensional landmarks</strong> — the full face mesh, covering forehead, eyes, nose, cheeks, lips, and jaw — plus two further outputs that matter for this chapter: 52 <strong>blendshape</strong> expression coefficients, and a <strong>facial transformation matrix</strong> describing the head's 3D pose.</p>
 
 <h3>Head pose: yaw, pitch, roll</h3>
@@ -647,76 +723,17 @@
   <a href="https://www.paulekman.com/facial-action-coding-system/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Ekman FACS &#8599;</a>
   <a href="https://developers.google.com/ar/develop/augmented-faces" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">ARCore Face API &#8599;</a>
 </p>
+
+<h3>Applying the hand and the mapping: Demo 3 — 3D Drum Kit</h3>
+<p>The drum kit uses the hand tracking of Section 3 and the screen mapping of Section 4, and adds one new problem. The kit is a three-dimensional model, while a fingertip or pinch point is a point on the screen. The question is which part of the kit lies under that point, and the answer changes as the kit is turned or moved. The page does not intersect rays with every triangle. Instead it draws the kit once more into a hidden picture in which each triangle has its own colour, and reads the colour at the pixel under the fingertip. That colour names the triangle that is visible there, whatever the view.</p>
+<p>Each triangle belongs to a part, and the student marks the parts once, in a calibration step. A paint bucket grows a region across connected surfaces, stopping at sharp edges, and a lasso keeps the visible surface inside a drawn loop. The marking is saved to a small JSON file and can be loaded again. The mouse plays the part under the pointer at a fixed loudness, and the fingers can play by touch or by pinch.</p>
+
+<div class="demo-box">
+  <strong>Demo 3 — 3D Drum Kit.</strong> A drum kit built from a GLB model in Three.js, played with the index finger, a pinch or the mouse. The student marks the kit's parts in a calibration step, which can be saved to a file and loaded again. Each part plays a General MIDI drum sample.
+  <br>
+  <a href="06_mm_drums.html">Open Demo 3: 3D Drum Kit &#8599;</a>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════════════════════
-     SECTION 5 — INTEGRATING MEDIAPIPE WITH WEB TECHNOLOGIES
-     ═══════════════════════════════════════════════════════════════════════════ -->
-<div class="nb-cell">
-<hr>
-<h2>5. Integrating MediaPipe with Web Technologies</h2>
-
-<h3>Camera access</h3>
-<p>The standard browser API for camera access is <code>getUserMedia</code>:</p>
-<pre><code>// STEP N: Request camera access and attach the stream to a &lt;video&gt; element
-const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-videoElement.srcObject = stream;
-await new Promise(resolve =&gt; { videoElement.onloadedmetadata = resolve; });</code></pre>
-<p><code>getUserMedia</code> requires explicit, per-session user permission and a secure context (HTTPS, or <code>localhost</code> during development). The <code>&lt;video&gt;</code> element becomes the frame source handed to MediaPipe on every inference call.</p>
-
-<h3>The inference loop</h3>
-<p>A <code>LIVE_STREAM</code> pipeline is driven by <code>requestAnimationFrame</code>, with results arriving asynchronously in a callback:</p>
-<pre><code>// STEP N: Inference loop — driven by requestAnimationFrame
-function onFrame() {
-    const timestamp = performance.now();
-    handLandmarker.detectForVideo
-        ? handLandmarker.detectForVideo(videoElement, timestamp)   // VIDEO mode
-        : handLandmarker.detectForVideo(videoElement, timestamp);  // (same call site; mode is set at creation)
-    requestAnimationFrame(onFrame);
-}
-requestAnimationFrame(onFrame);</code></pre>
-<p>In practice each demo picks one mode at creation time (Section 2) and calls the single matching method every frame — either an asynchronous <code>LIVE_STREAM</code> submission with a <code>resultCallback</code>, or a synchronous <code>detectForVideo()</code> call whose return value is the result directly.</p>
-
-<h3>Drawing landmarks, and the mirrored-video coordinate flip</h3>
-<p>A <code>&lt;canvas&gt;</code> element, sized and positioned to exactly overlay the video, is cleared and redrawn every frame with the detected landmarks and their skeleton connections. Because the camera feed is displayed mirrored (so it behaves like a mirror, which feels natural to the student watching themselves), the drawing coordinates must also be flipped horizontally:</p>
-<pre><code>// CONCEPT: the video feed is mirrored (transform: scaleX(-1)), so drawing
-// coordinates must be flipped to stay aligned with what's on screen.
-const canvasX = (1 - landmark.x) * canvas.width;
-const canvasY = landmark.y * canvas.height;</code></pre>
-<p>This flip also affects <strong>handedness</strong>: MediaPipe's <code>handedness</code> label ("Left"/"Right") is computed on the unmirrored image, so a hand MediaPipe reports as "Left" visually appears on the right-hand side of the mirrored display the student is looking at. Every demo documents this explicitly rather than silently relabeling it.</p>
-
-<h3>From 2D screen-space to a 3D scene: two different mappings</h3>
-<p>Landmarks arrive as 2D (plus relative depth) screen-space values; driving a Three.js scene means mapping them into a 3D-scene parameter, and the two web demos in this chapter do this in two structurally different ways:</p>
-<ul>
-  <li><strong>Demo 2 (head tracking):</strong> a direct, one-to-one mapping — the extracted yaw angle in radians becomes the listener's rotation in radians. No intermediate transformation is needed because both quantities are already angles in the same physical sense.</li>
-  <li><strong>Demo 1 (AR Globe):</strong> a two-hand <em>geometric</em> mapping, decoupled into two independent measurements of the same pair of landmarks:
-    <ul>
-      <li><strong>Scale</strong> ← the normalized distance between the two hands (Section 3): mapped and clamped into a scale range, then applied to the object with exponential smoothing.</li>
-      <li><strong>Rotation</strong> ← the <em>movement</em> of the two hands' midpoint, not their distance. Frame-to-frame horizontal midpoint movement (\(\Delta x\)) drives Y-axis spin; vertical midpoint movement (\(\Delta y\)) drives X-axis tilt; and the change in the <em>angle</em> of the line connecting the two hands drives Z-axis roll — a twisting gesture.</li>
-    </ul>
-  </li>
-</ul>
-<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
-<strong>Decoupling scale from rotation by choice of measurement.</strong> The midpoint (centroid) of two points and the distance between those same two points are independent quantities — moving both hands together changes the midpoint without changing the distance; moving them apart changes the distance without changing the midpoint. Demo 1 exploits exactly this independence: distance drives scale, midpoint motion and inter-hand angle drive rotation, so a student can resize and reorient the globe with the same two hands without the two interactions interfering with each other.
-</div>
-<p>In both demos, the MediaPipe-to-Three.js mapping must also account for one axis inversion: MediaPipe's \(y\) increases downward, while Three.js's \(y\) increases upward. A downward hand movement (positive \(\Delta y\) in MediaPipe coordinates) is mapped to a positive rotation about Three.js's X axis by this sign convention, not by accident — each demo documents the specific sign choice it makes.</p>
-
-<h3>Smoothing noisy landmark data</h3>
-<p>Raw landmark output jitters from frame to frame, even when a hand or head is held still, because small changes in lighting and the model's own noise floor perturb the regression output slightly. The standard fix is <strong>exponential smoothing</strong> (an exponential moving average, EMA):</p>
-\[ s_t = \alpha \cdot x_t + (1-\alpha) \cdot s_{t-1} \]
-<p>where \(\alpha \in [0, 1]\) controls the trade-off: a lower \(\alpha\) gives a smoother but laggier signal; a higher \(\alpha\) tracks the raw input more closely but lets more jitter through. Different demos use different \(\alpha\) values for different quantities depending on how much lag is acceptable — a scale factor that is meant to feel "deliberate" uses a lower \(\alpha\) than raw landmark positions used only for drawing.</p>
-
-<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
-<strong>A three-layer separation: model, view, controller.</strong> The pipeline running through every web demo — camera → MediaPipe → landmark coordinates → application logic → audiovisual output — is an instance of Model-View separation applied to real-time sensing. MediaPipe is the model layer: it converts raw pixels into structured data. The Three.js scene and the Web Audio graph are the view layer: they convert structured data into what the student sees and hears. The mapping between the two (landmark coordinates → scene parameters) is the controller layer. This separation is why the input (a different camera, a different landmark model) or the output (a different 3D scene, a different audio engine) could be swapped without touching the other layer.
-</div>
-
-<p>This is the full two-hand mapping used in Demo 1 — AR Da Vinci Globe (introduced in Section 3): the same Three.js canvas is also created with <code>alpha: true</code> so the camera feed shows through behind the composited globe.</p>
-
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MDN getUserMedia &#8599;</a>
-  <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/web_js#visualize_results" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MediaPipe DrawingUtils &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">requestAnimationFrame &#8599;</a>
-</p>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
@@ -772,13 +789,13 @@ def audio_callback(self, outdata, frames, time_info, status):
 </div>
 
 <div class="demo-box">
-  <strong>Demo 3 — Finger Notes.</strong> A continuous, polyphonic <code>SynthEngine</code> with ADSR envelopes and a waveform selector, driven by the finger count described in Section 3.
+  <strong>Demo 4 — Finger Notes.</strong> A continuous, polyphonic <code>SynthEngine</code> with ADSR envelopes and a waveform selector, driven by the finger count described in Section 3.
   <br>
   <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_finger_notes" target="_blank" rel="noopener">View Source — GitHub &#8599;</a>
 </div>
 
 <div class="demo-box">
-  <strong>Demo 4 — Theremin.</strong> A two-hand, scale-locked software theremin: one hand's horizontal position selects a note from a chosen scale, the other hand's height controls a decibel-curve loudness, both played through the phase-continuous callback engine above, with optional vibrato and tremolo.
+  <strong>Demo 5 — Theremin.</strong> A two-hand, scale-locked software theremin: one hand's horizontal position selects a note from a chosen scale, the other hand's height controls a decibel-curve loudness, both played through the phase-continuous callback engine above, with optional vibrato and tremolo.
   <br>
   <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_theremin" target="_blank" rel="noopener">View Source — GitHub &#8599;</a>
 </div>
@@ -796,7 +813,7 @@ def audio_callback(self, outdata, frames, time_info, status):
 <div class="nb-cell">
 <hr>
 <h2>Demo Index</h2>
-<p>The two web demos are self-contained HTML files in the same directory as this page. The two Python demos are self-contained <code>uv</code> projects — clone the repository and run <code>uv run main.py</code> inside each project folder.</p>
+<p>The three web demos are self-contained HTML files in the same directory as this page. The two Python demos are self-contained <code>uv</code> projects — clone the repository and run <code>uv run main.py</code> inside each project folder.</p>
 <table>
   <thead><tr><th>#</th><th>Demo</th><th>File</th><th>Key concepts demonstrated</th></tr></thead>
   <tbody>
@@ -814,12 +831,18 @@ def audio_callback(self, outdata, frames, time_info, status):
     </tr>
     <tr>
       <td>3</td>
+      <td><a href="06_mm_drums.html">3D Drum Kit</a></td>
+      <td><code>06_mm_drums.html</code></td>
+      <td>Hand pinch and touch on a 3D model, GPU picking of the triangle under the fingertip, calibration of drum parts with a paint bucket or lasso, General MIDI drum samples with Web Audio</td>
+    </tr>
+    <tr>
+      <td>4</td>
       <td><a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_finger_notes" target="_blank" rel="noopener">Finger Notes &#8599;</a></td>
       <td><code>06_mm_finger_notes/</code> (Python app)</td>
       <td>Distance-based, orientation-independent finger counting; continuous polyphonic <code>SynthEngine</code> with ADSR; Qt worker-thread video pipeline</td>
     </tr>
     <tr>
-      <td>4</td>
+      <td>5</td>
       <td><a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_theremin" target="_blank" rel="noopener">Theremin &#8599;</a></td>
       <td><code>06_mm_theremin/</code> (Python app)</td>
       <td>Two-hand scale-locked pitch/volume control, phase-continuous synthesis, decibel-curve loudness mapping, vibrato/tremolo</td>
