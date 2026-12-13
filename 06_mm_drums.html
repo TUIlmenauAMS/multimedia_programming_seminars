@@ -132,6 +132,11 @@ body {
   flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-radius: 6px;
   background: #0d0d14; color: var(--text); border: 1px solid var(--border);
 }
+.part .nnum { width: 30px; flex-shrink: 0; font-family: var(--mono); font-size: 10px; color: var(--text-2); text-align: right; }
+#soundBox summary { cursor: pointer; list-style: none; }
+#soundBox summary::-webkit-details-marker { display: none; }
+#soundBox summary::after { content: ' ▸'; color: var(--muted); }
+#soundBox[open] summary::after { content: ' ▾'; }
 .part .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
 .part .del:hover { color: var(--warm); }
 #fileBox { display: none; }
@@ -240,6 +245,22 @@ body {
       <button class="btn small" id="btnLoad">Load calibration</button>
     </div>
     <input type="file" id="calFile" accept=".json,application/json">
+  </section>
+
+  <section>
+    <details id="soundBox">
+      <summary class="plabel">Sound browser</summary>
+      <div class="hint" style="margin-bottom:8px;">All drum sounds of the soundfont. They download when you open this box. Play a note, then give it to a part.</div>
+      <div class="row"><label class="lbl" for="selNote">Note</label>
+        <select id="selNote"></select>
+      </div>
+      <div class="btn-pair"><button class="btn small" id="btnPlayNote">Play note</button></div>
+      <div class="row" style="margin-top:8px;"><label class="lbl" for="selTargetPart">Part</label>
+        <select id="selTargetPart"></select>
+      </div>
+      <button class="btn" id="btnUseNote">Use this note for the part</button>
+      <div class="hint" id="soundStatus"></div>
+    </details>
   </section>
 
   <section>
@@ -513,16 +534,29 @@ async function loadDefaultCalibration() {
 
 // The sounds are loaded as soon as the kit is, so the mouse can play without the camera
 async function loadSounds() {
-  try {
-    if (!audioCtx) audioCtx = new AudioContext();   // may start suspended until the first click
-    if (!samples.length) await loadSoundfont();
-    const gone = missingNotes.length ? ` Missing notes (no samples downloaded): ${missingNotes.join(', ')}.` : '';
-    setStatus('Sounds ready. Right click a part to play it, or press Start Camera for finger play.' + gone);
-  } catch (err) {
-    setStatus(`Sound problem: ${err.message}`);
-  }
+  if (!audioCtx) audioCtx = new AudioContext();   // may start suspended until the first click
+  const used = [36, ...parts.map((p) => p.note)];
+  await Promise.all([...new Set(used)].map(ensureNote));
+  const gone = used.filter((m) => m && noteState.get(m) === 'missing');
+  const note = gone.length ? ` No samples for: ${[...new Set(gone)].join(', ')}.` : '';
+  setStatus('Sounds ready. Right click a part to play it, or press Start Camera for finger play.' + note);
   loadDefaultCalibration();
 }
+
+// Downloads every drum note, with progress. Called when the sound browser is opened.
+async function loadAllDrumNotes() {
+  if (!audioCtx) { setSoundStatus('Load the kit first, then open the sound browser.'); return; }
+  let done = 0;
+  setSoundStatus(`Loading drum sounds… 0 of ${DRUM_NOTES.length}`);
+  await Promise.all(DRUM_NOTES.map((m) => ensureNote(m).then(() => {
+    done++;
+    setSoundStatus(`Loading drum sounds… ${done} of ${DRUM_NOTES.length}`);
+  })));
+  const gone = DRUM_NOTES.filter((m) => noteState.get(m) === 'missing');
+  setSoundStatus(gone.length ? `Ready. No samples for: ${gone.join(', ')}.` : 'All drum sounds are ready.');
+}
+
+function setSoundStatus(msg) { $('soundStatus').textContent = msg; }
 
 // Browsers only let sound start after a click, so every click that plays a sound calls this
 function unlockAudio() {
@@ -735,8 +769,10 @@ function commitLasso(pts) {
 // ───────────────────────────── parts: storing, compacting, undo ──────────────
 // A part has a name (shown on the screen and in the list, e.g. "Crash 2") and a label (its sound).
 // Parts with the same label keep separate names, so two crashes can play the same sound.
-function newPart(label, name) {
-  return { label, name, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
+// A part has a name (shown on the screen and in the list, e.g. "Crash 2"), a label (the preset it
+// came from) and a note (the sound it plays). The note can be changed in the sound browser.
+function newPart(label, name, note = LABEL_MIDI[label] || 0) {
+  return { label, name, note, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
 }
 
 // The next free name for a label, e.g. "Crash 1", then "Crash 2"
@@ -862,6 +898,17 @@ function refreshZones() {
   computeCentres();
   buildOverlay();
   buildPartList();
+  buildSoundTargets();
+  if (audioCtx) parts.forEach((p) => ensureNote(p.note));
+}
+
+// The part dropdown of the sound browser
+function buildSoundTargets() {
+  const sel = $('selTargetPart');
+  const keep = sel.value;
+  sel.textContent = '';
+  parts.forEach((p, i) => sel.appendChild(new Option(`${i + 1} · ${p.name}`, String(i))));
+  if (keep && Number(keep) < parts.length) sel.value = keep;
 }
 
 // The panel list: one row per part
@@ -876,7 +923,7 @@ function buildPartList() {
   }
   parts.forEach((p, i) => {
     const row = el('div', 'part');
-    row.title = `${p.count.toLocaleString()} triangles`;
+    row.title = `${p.count.toLocaleString()} triangles · note ${p.note}${GM_NAMES[p.note] ? ' · ' + GM_NAMES[p.note] : ''}`;
     const num = el('span', 'num');
     num.textContent = String(i + 1);
     num.style.background = PART_COLORS[i % PART_COLORS.length];
@@ -887,14 +934,18 @@ function buildPartList() {
     sel.value = p.label;
     sel.addEventListener('change', () => {
       p.label = sel.value;
+      p.note = LABEL_MIDI[sel.value] || 0;
       p.name = nextName(sel.value, p);
+      ensureNote(p.note);
       buildPartList();
     });
+    const nn = el('span', 'nnum');
+    nn.textContent = p.note ? String(p.note) : '–';
     const del = el('button', 'del');
     del.textContent = '×';
     del.title = 'Delete this part';
     del.addEventListener('click', () => deletePart(i));
-    row.append(num, nm, sel, del);
+    row.append(num, nm, sel, nn, del);
     box.appendChild(row);
   });
 }
@@ -925,7 +976,7 @@ function saveCalibration() {
       min: tri.box.min.map(round3),
       max: tri.box.max.map(round3)
     },
-    parts: parts.map((p, i) => ({ label: p.label, name: p.name, ranges: rangesOf(i + 1) }))
+    parts: parts.map((p, i) => ({ label: p.label, name: p.name, note: p.note, ranges: rangesOf(i + 1) }))
   };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -969,7 +1020,8 @@ function applyCalibration(text, name) {
     const label = LABEL_MIDI[entry.label] !== undefined ? entry.label : 'Off';
     const saved = typeof entry.name === 'string' ? entry.name.trim() : '';
     const name = saved && !parts.some((p) => p.name === saved) ? saved : nextName(label);
-    parts.push(newPart(label, name));
+    const note = Number.isInteger(entry.note) && entry.note >= 0 && entry.note <= 127 ? entry.note : (LABEL_MIDI[label] || 0);
+    parts.push(newPart(label, name, note));
     const id = parts.length;
     const r = Array.isArray(entry.ranges) ? entry.ranges : [];
     for (let i = 0; i + 1 < r.length; i += 2) {
@@ -984,8 +1036,18 @@ function applyCalibration(text, name) {
 
 // ───────────────────────────── sound: General MIDI samples from a CDN ─────────
 let audioCtx = null;
-let samples = [];
-let missingNotes = [];     // notes whose samples could not be downloaded        // { midi, layer, buffer } for each note in the soundfont
+let samples = [];                  // { midi, layer, buffer }: every sample downloaded so far
+const noteState = new Map();        // midi -> 'ready' or 'missing', once its download has finished
+const notePromises = new Map();     // midi -> its download, started only once
+// The drum notes of the soundfont (its range is 35–59), with their General MIDI names
+const GM_NAMES = {
+  35: 'Acoustic Bass Drum', 36: 'Bass Drum 1', 37: 'Side Stick', 38: 'Acoustic Snare', 39: 'Hand Clap',
+  40: 'Electric Snare', 41: 'Low Floor Tom', 42: 'Closed Hi-hat', 43: 'High Floor Tom', 44: 'Pedal Hi-hat',
+  45: 'Low Tom', 46: 'Open Hi-hat', 47: 'Low-Mid Tom', 48: 'Hi-Mid Tom', 49: 'Crash Cymbal 1',
+  50: 'High Tom', 51: 'Ride Cymbal 1', 52: 'Chinese Cymbal', 53: 'Ride Bell', 54: 'Tambourine',
+  55: 'Splash Cymbal', 56: 'Cowbell', 57: 'Crash Cymbal 2', 58: 'Vibraslap', 59: 'Ride Cymbal 2'
+};
+const DRUM_NOTES = Array.from({ length: 25 }, (_, i) => 35 + i);
 
 // The velocity layer in the kit nearest to a value
 function nearestLayer(target) {
@@ -995,35 +1057,39 @@ function nearestLayer(target) {
 }
 
 // Download the drum notes used by the panel, at the velocity layers chosen above
-async function loadSoundfont() {
-  const midis = [...new Set(LABELS.map(([, m]) => m).filter((m) => m > 0))];
+// Downloads the velocity layers of one note. Runs once per note, and only when the note is first needed.
+function ensureNote(midi) {
+  if (!midi || !audioCtx) return Promise.resolve();
+  if (!notePromises.has(midi)) notePromises.set(midi, loadNote(midi));
+  return notePromises.get(midi);
+}
+
+async function loadNote(midi) {
   const layers = [...new Set(LAYER_TARGETS.map(nearestLayer))];
-  setStatus(`Downloading the Jazz Kit (${midis.length * layers.length} samples)…`);
-  samples = [];
-  const failed = [];
-  await Promise.all(midis.flatMap((midi) => layers.map(async (v) => {
-    const url = `${JAZZ_KIT_BASE}p${midi}_v${v}.mp3`;
+  const got = await Promise.all(layers.map(async (v) => {
     try {
-      const res = await fetch(url);
-      if (!res.ok) { failed.push(`HTTP ${res.status}: ${url}`); return; }
+      const res = await fetch(`${JAZZ_KIT_BASE}p${midi}_v${v}.mp3`);
+      if (!res.ok) return null;
       const buffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
-      samples.push({ midi, layer: v, buffer });
+      return { midi, layer: v, buffer };
     } catch (err) {
-      failed.push(`${err.message}: ${url}`);
+      return null;
     }
-  })));
-  if (!samples.length) {
-    throw new Error('no Jazz Kit samples could be loaded. First problems: ' + failed.slice(0, 2).join(' | '));
-  }
-  samples.sort((a, b) => a.midi - b.midi || a.layer - b.layer);
-  const have = new Set(samples.map((x) => x.midi));
-  missingNotes = midis.filter((m) => !have.has(m));
+  }));
+  for (const x of got) if (x) samples.push(x);
+  noteState.set(midi, got.some(Boolean) ? 'ready' : 'missing');
 }
 
 // Play the Jazz Kit sample for a General MIDI drum note, at the velocity layer nearest the hit.
 // If that drum note was not loaded, the nearest loaded note is played at a shifted pitch.
+// Plays a note at the velocity layer nearest the hit. The note is downloaded first if it has not been.
 function playNote(midi, velocity) {
-  if (!audioCtx || !samples.length || !midi) return;
+  if (!audioCtx || !midi) return;
+  ensureNote(midi).then(() => startSample(midi, velocity));
+}
+
+function startSample(midi, velocity) {
+  if (!audioCtx || !samples.length) return;
   let bestMidi = samples[0].midi;
   for (const x of samples) if (Math.abs(x.midi - midi) < Math.abs(bestMidi - midi)) bestMidi = x.midi;
   let best = null;
@@ -1041,16 +1107,14 @@ function playNote(midi, velocity) {
 function playPart(p, velocity) {
   const part = parts[p];
   if (!part) return;
-  const midi = LABEL_MIDI[part.label];
-  if (midi) playNote(midi, velocity);
+  if (part.note) playNote(part.note, velocity);
   part.flashUntil = performance.now() + 160;
 }
 
 $('testBtn').addEventListener('click', () => {
   unlockAudio();
-  if (!samples.length) { setStatus('The sounds are still loading. Try again in a moment.'); return; }
   playNote(36, 110);
-  setStatus(`Test kick played (${samples.length} samples).`);
+  setStatus('Test kick.');
 });
 
 // ───────────────────────────── hand tracking ─────────────────────────────────
@@ -1422,6 +1486,31 @@ startBtn.addEventListener('click', async () => {
   } finally {
     startBtn.disabled = false;
   }
+});
+
+// Sound browser: fill the note list, load the sounds when the box opens, play and assign notes
+for (const m of DRUM_NOTES) $('selNote').appendChild(new Option(`${m} · ${GM_NAMES[m]}`, String(m)));
+$('selNote').value = '36';
+$('soundBox').addEventListener('toggle', () => { if ($('soundBox').open) loadAllDrumNotes(); });
+$('btnPlayNote').addEventListener('click', () => {
+  unlockAudio();
+  const n = Number($('selNote').value);
+  if (!audioCtx) { setSoundStatus('Load the kit first.'); return; }
+  setSoundStatus(`Playing ${n} · ${GM_NAMES[n]}…`);
+  ensureNote(n).then(() => {
+    if (noteState.get(n) === 'ready') startSample(n, 100);
+    else setSoundStatus(`No samples for note ${n}.`);
+  });
+});
+$('btnUseNote').addEventListener('click', () => {
+  const i = Number($('selTargetPart').value);
+  const n = Number($('selNote').value);
+  if (!parts[i]) { setSoundStatus('Mark a part of the kit first, then choose it here.'); return; }
+  pushUndo();
+  parts[i].note = n;
+  ensureNote(n);
+  buildPartList();
+  setSoundStatus(`Part ${i + 1} (${parts[i].name}) now plays ${n} · ${GM_NAMES[n]}.`);
 });
 
 $('chkSkeleton').addEventListener('change', (e) => { S.showSkeleton = e.target.checked; });
