@@ -140,6 +140,13 @@ body {
 #calFile { display: none; }
 #edgeRow { display: flex; }
 #panel.hidden { display: none; }
+#modelCredit {
+  position: fixed; left: 16px; bottom: 10px; z-index: 20; max-width: calc(100vw - 32px);
+  font-family: var(--mono); font-size: 10px; line-height: 1.5; color: var(--text-2);
+  background: rgba(10,10,14,0.75); padding: 4px 9px; border-radius: 6px;
+}
+#modelCredit a { color: var(--accent); text-decoration: none; }
+#modelCredit a:hover { text-decoration: underline; }
 .tb-btn { font-family: var(--mono); font-size: 11px; padding: 5px 12px; border-radius: 8px; cursor: pointer; background: transparent; color: var(--accent2); border: 1px solid var(--accent2); white-space: nowrap; }
 .tb-btn:hover { background: rgba(167,139,250,0.12); }
 .part .pname { width: 84px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -173,6 +180,10 @@ body {
 <video id="video" playsinline muted autoplay></video>
 <canvas id="three"></canvas>
 <canvas id="overlay"></canvas>
+
+<div id="modelCredit">
+  "Tama Drum Kit" (<a href="https://skfb.ly/6rTSX" target="_blank" rel="noopener">https://skfb.ly/6rTSX</a>) by robcantuart is licensed under Creative Commons Attribution (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">http://creativecommons.org/licenses/by/4.0/</a>).
+</div>
 
 <aside id="panel">
   <div class="head">
@@ -228,6 +239,7 @@ body {
       <span class="val" id="valEdge">40°</span>
     </div>
     <div class="hint" id="calHint"></div>
+    <button class="btn" id="btnAuto" title="Guess the parts from the shape of the kit. Replaces the current marks; Undo brings them back.">Auto mark parts</button>
     <div class="btn-pair">
       <button class="btn small" id="btnUndo">Undo</button>
       <button class="btn small" id="btnClear">Clear all</button>
@@ -1307,6 +1319,86 @@ $('selLabel').addEventListener('change', (e) => { S.newLabel = e.target.value; }
 $('chkCalib').addEventListener('change', (e) => { S.calib = e.target.checked; updateCursor(); updateHints(); });
 $('selTool').addEventListener('change', (e) => { S.tool = e.target.value; updateCursor(); updateHints(); });
 $('rngEdge').addEventListener('input', (e) => { S.edgeDeg = Number(e.target.value); $('valEdge').textContent = `${S.edgeDeg}°`; });
+// ───────────────────────────── auto calibration ─────────────────────────────
+// Splits the kit into pieces. Neighbouring triangles join while their surfaces bend less than
+// AUTO_BEND_DEG, so a drum shell stays one piece, while a stand that only touches it stays apart.
+// Each piece then gets a guessed label from its shape and size. Check the labels afterwards.
+const AUTO_BEND_DEG = 35;
+const AUTO_MIN_SHARE = 0.002;   // pieces with less than this share of the triangles are ignored
+const AUTO_MAX_PARTS = 16;
+const AUTO_CYMBALS = ['Crash 1', 'Crash 2', 'Ride', 'Hi-hat'];
+const AUTO_DRUMS = ['Kick', 'Snare', 'Tom 1', 'Tom 2', 'Floor tom'];
+
+function piecesOfKit() {
+  const { nrm, vid, vtStart, vtList, count, pos } = tri;
+  const cosB = Math.cos(THREE.MathUtils.degToRad(AUTO_BEND_DEG));
+  const piece = new Int32Array(count).fill(-1);
+  const queue = new Int32Array(count);
+  const stats = [];
+  for (let s = 0; s < count; s++) {
+    if (piece[s] >= 0) continue;
+    const id = stats.length;
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    let head = 0, tail = 0;
+    queue[tail++] = s; piece[s] = id;
+    while (head < tail) {
+      const t = queue[head++];
+      for (let j = 0; j < 3; j++) {
+        for (let k = 0; k < 3; k++) {
+          const c = pos[t * 9 + j * 3 + k];
+          if (c < min[k]) min[k] = c;
+          if (c > max[k]) max[k] = c;
+        }
+      }
+      for (let j = 0; j < 3; j++) {
+        const v = vid[3 * t + j];
+        for (let k = vtStart[v]; k < vtStart[v + 1]; k++) {
+          const u = vtList[k];
+          if (piece[u] >= 0) continue;
+          const d = nrm[3 * t] * nrm[3 * u] + nrm[3 * t + 1] * nrm[3 * u + 1] + nrm[3 * t + 2] * nrm[3 * u + 2];
+          if (d >= cosB) { piece[u] = id; queue[tail++] = u; }
+        }
+      }
+    }
+    stats.push({ count: tail, min, max, tris: queue.slice(0, tail) });
+  }
+  return stats;
+}
+
+function autoCalibrate() {
+  if (!tri) return;
+  const stats = piecesOfKit();
+  const kitSize = Math.max(...tri.box.max.map((v, i) => v - tri.box.min[i]));
+  const minCount = Math.max(60, AUTO_MIN_SHARE * tri.count);
+  const big = stats.filter((s) => s.count >= minCount).sort((a, b) => b.count - a.count).slice(0, AUTO_MAX_PARTS);
+
+  const cymbals = [], drums = [];
+  for (const s of big) {
+    const ext = [0, 1, 2].map((i) => s.max[i] - s.min[i]).sort((a, b) => a - b);   // thin, middle, wide
+    if (ext[1] < 0.15 * ext[2]) continue;                        // long and thin: a stand or rod
+    const flat = ext[0] < 0.12 * ext[2];
+    if (flat && ext[2] < 0.5 * kitSize) cymbals.push(s); else drums.push(s);
+  }
+  const chosen = [
+    ...cymbals.map((s, i) => ({ s, label: i < AUTO_CYMBALS.length ? AUTO_CYMBALS[i] : 'Off' })),
+    ...drums.map((s, i) => ({ s, label: i < AUTO_DRUMS.length ? AUTO_DRUMS[i] : 'Off' }))
+  ];
+  if (!chosen.length) { setStatus('No parts found. Try the paint bucket or the lasso.'); return; }
+
+  pushUndo();
+  zoneOf.fill(0);
+  parts = [];
+  for (const c of chosen) {
+    parts.push(newPart(c.label, nextName(c.label)));
+    const id = parts.length;
+    for (const t of c.s.tris) zoneOf[t] = id;
+  }
+  compact();
+  refreshZones();
+  setStatus(`Auto marked ${parts.length} parts. Check each label; Undo brings back the previous marks.`);
+}
+
+$('btnAuto').addEventListener('click', autoCalibrate);
 $('btnUndo').addEventListener('click', undoLast);
 $('btnClear').addEventListener('click', clearAll);
 $('btnSave').addEventListener('click', saveCalibration);
