@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimediaprogrammierung — Chapter 06: MediaPipe — 3D Drums (MIDI)</title>
+
+<!--
+  author:    Renato Fera P.
+  course:    Multimediaprogrammierung
+  chapter:   Chapter 06: MediaPipe
+  institute: TU Ilmenau AMS
+
+  3D drums: the index finger hits the parts of a GLB drum kit. Each hit sends a MIDI note
+  (General MIDI drum map, channel 10) through the Web MIDI API to a MIDI synth on this computer.
+  No sound is generated in the page.
+-->
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0a0a0e; --surface: #12121a; --border: #252b38;
+  --text: #d8dce6; --text-2: #8a91a6; --muted: #5a6175;
+  --accent: #4fc3f7; --warm: #ff9800; --green: #76ff03; --accent2: #a78bfa;
+  --mono: 'IBM Plex Mono', Consolas, Menlo, monospace;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+}
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+/* ── Top bar ── */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 30;
+  display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  background: rgba(13,15,20,0.96); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.tb-line1 { font-family: var(--mono); font-size: 11px; font-weight: 500; }
+.tb-line2 { font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+.tb-badge { font-family: var(--mono); font-size: 10px; padding: 3px 10px; border-radius: 20px; color: var(--accent2); background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.28); white-space: nowrap; }
+.tb-spacer { flex: 1; }
+.tb-name { font-family: var(--mono); font-size: 10px; color: var(--text-2); }
+
+/* ── Layers: camera (z0) · three.js drums (z1) · 2D overlay (z2) · panel (z10) ── */
+#video {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
+  transform: scaleX(-1); background: #000; z-index: 0;
+}
+#three, #overlay {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none;
+}
+#three   { z-index: 1; background: transparent; }
+#overlay { z-index: 2; }
+
+/* ── Panel ── */
+#panel {
+  position: fixed; top: 64px; right: 16px; width: 300px; z-index: 10;
+  max-height: calc(100vh - 80px); overflow-y: auto;
+  background: rgba(10,10,14,0.9); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  padding: 14px; display: flex; flex-direction: column; gap: 12px;
+}
+.plabel {
+  font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.10em; text-transform: uppercase;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 8px;
+}
+.head h1 { font-size: 17px; font-weight: 500; }
+.head p  { font-size: 12px; color: var(--text-2); line-height: 1.5; margin-top: 4px; }
+.status-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.s-label { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+.pill { font-family: var(--mono); font-size: 10px; padding: 2px 10px; border-radius: 20px; color: var(--muted); border: 1px solid var(--border); }
+.pill.on { color: var(--green); border-color: rgba(118,255,3,0.4); background: rgba(118,255,3,0.08); }
+.status-text { font-family: var(--mono); font-size: 11px; color: var(--text-2); line-height: 1.5; min-height: 2.6em; }
+.btn {
+  width: 100%; font-family: var(--mono); font-size: 12px; padding: 9px; border-radius: 8px; cursor: pointer;
+  background: transparent; color: var(--accent2); border: 1px solid var(--accent2);
+}
+.btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn.small { width: auto; padding: 5px 10px; font-size: 11px; }
+.row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; }
+.row > label.lbl { width: 92px; flex-shrink: 0; color: var(--text-2); }
+.row input[type=range] { flex: 1; accent-color: var(--accent); }
+.row select, .piece select {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-radius: 6px;
+  background: #0d0d14; color: var(--text); border: 1px solid var(--border);
+}
+.val { width: 54px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.piece { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.piece .pname { width: 96px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.piece .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.hint { font-size: 11.5px; color: var(--text-2); line-height: 1.5; }
+#fileBox { display: none; }
+#fileBox.show { display: block; }
+#fileBox input { font-family: var(--mono); font-size: 11px; color: var(--text); }
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <div>
+    <div class="tb-line1">Multimediaprogrammierung</div>
+    <div class="tb-line2">Technische Universität Ilmenau</div>
+  </div>
+  <div class="tb-badge">Demo — 3D Drums (MIDI)</div>
+  <div class="tb-spacer"></div>
+  <div class="tb-name">Demo by Renato Fera P.</div>
+</header>
+
+<video id="video" playsinline muted autoplay></video>
+<canvas id="three"></canvas>
+<canvas id="overlay"></canvas>
+
+<aside id="panel">
+  <div class="head">
+    <h1>3D Drums</h1>
+    <p>Hit a drum part with your index finger, from above. Harder hits are louder. Each part sends a General MIDI drum note.</p>
+  </div>
+
+  <section>
+    <div class="status-row"><span class="s-label">Drums</span><span class="pill" id="runPill">Off</span></div>
+    <div class="status-row"><span class="s-label">MIDI out</span><span class="pill" id="midiPill">None</span></div>
+    <div class="status-text" id="statusText">Loading the drum model…</div>
+  </section>
+
+  <section>
+    <button class="btn" id="startBtn" disabled>Start Drums</button>
+    <div id="fileBox">
+      <div class="hint" style="margin:8px 0 4px;">Opened from disk, so choose the drum file:</div>
+      <input type="file" id="glbFile" accept=".glb">
+    </div>
+  </section>
+
+  <section>
+    <div class="plabel">MIDI output</div>
+    <div class="row">
+      <select id="midiOut" title="Choose the MIDI synth that makes the sound"></select>
+    </div>
+    <button class="btn small" id="testBtn" title="Plays a kick, to check that the MIDI synth responds">Test sound</button>
+    <div class="hint" style="margin-top:8px;">Windows: “Microsoft GS Wavetable Synth” is built in. macOS: route the IAC Driver to a General MIDI sampler or a DAW.</div>
+  </section>
+
+  <section>
+    <div class="plabel">Playing</div>
+    <div class="row"><label class="lbl" for="rngSpeed">Hit sensitivity</label>
+      <input type="range" id="rngSpeed" min="0.2" max="2.5" step="0.05" value="0.6" title="Minimum downward speed of the fingertip that counts as a hit. Lower = more sensitive.">
+      <span class="val" id="valSpeed">0.60</span>
+    </div>
+    <div class="row"><label class="lbl" for="rngLock">Re-hit lockout</label>
+      <input type="range" id="rngLock" min="40" max="250" step="5" value="110" title="Time after a hit before the same part can be hit again.">
+      <span class="val" id="valLock">110 ms</span>
+    </div>
+  </section>
+
+  <section>
+    <div class="plabel">Drum parts</div>
+    <div class="hint" style="margin-bottom:8px;">Parts are matched by their names in the model. Change any part that was matched wrongly, or set it to off.</div>
+    <div id="pieces"></div>
+  </section>
+</aside>
+
+<script type="module">
+// ═══════════════════════════════════════════════════════════════════════════
+// 3D Drums — MediaPipe hand tracking, a GLB drum kit, and MIDI output
+//
+// Pipeline: camera frame → HandLandmarker (index fingertip, landmark 8) → fingertip path on the
+// screen → crossing of a drum part's top edge from above, fast enough → MIDI note on channel 10.
+//
+// The drum parts are rectangles on the screen: each part's 3D bounding box, projected with the
+// camera. The hit test is a 2D test, so depth is not used. See Demo 06 (AR Globe) for the same
+// camera-to-screen mapping and the pinned MediaPipe setup.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import * as THREE from 'three';
+import { GLTFLoader }      from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader }     from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ───────────────────────────── constants ─────────────────────────────────────
+const GLB_PATH    = 'drums.glb';        // place the drum kit next to this page
+const DRACO_PATH  = 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/';
+const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const WASM_URL    = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL_URL   = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const DRUM_SIZE = 2.6;                  // largest dimension of the kit, in scene units
+const DRUM_Y    = -0.8;                 // moves the kit down the screen, so it sits in the lower part
+const MATCH_PX  = 120;                  // max distance (px) to match a fingertip to the previous frame
+const TIP = 8;                          // index fingertip landmark
+
+// General MIDI drum map (channel 10). Names of the drum parts are matched against these keywords.
+const GM = [
+  [0, 'off'],
+  [35, 'Acoustic Bass Drum'], [36, 'Bass Drum 1'], [37, 'Side Stick'], [38, 'Acoustic Snare'],
+  [40, 'Electric Snare'], [39, 'Hand Clap'], [42, 'Closed Hi-Hat'], [44, 'Pedal Hi-Hat'],
+  [46, 'Open Hi-Hat'], [41, 'Low Floor Tom'], [43, 'High Floor Tom'], [45, 'Low Tom'],
+  [47, 'Low-Mid Tom'], [48, 'Hi-Mid Tom'], [50, 'High Tom'], [49, 'Crash Cymbal 1'],
+  [57, 'Crash Cymbal 2'], [51, 'Ride Cymbal 1'], [59, 'Ride Cymbal 2'], [53, 'Ride Bell'],
+  [52, 'Chinese Cymbal'], [56, 'Cowbell']
+];
+const KEYWORDS = [
+  [/kick|bass/i, 36],
+  [/snare/i, 38],
+  [/open.?hi.?hat|hihat.?open|\bohh\b/i, 46],
+  [/hi.?hat|hihat|\bhat\b|\bhh\b/i, 42],
+  [/crash/i, 49],
+  [/ride/i, 51],
+  [/china/i, 52],
+  [/hi.?tom|high.?tom|tom.?1/i, 50],
+  [/mid.?tom|tom.?2/i, 47],
+  [/floor.?tom|low.?tom|tom.?3|\btom\b/i, 45]
+];
+function noteFor(name) {
+  for (const [re, note] of KEYWORDS) if (re.test(name)) return note;
+  return 0;                              // no match: the part is off until the student assigns it
+}
+function noteName(n) { const e = GM.find(([v]) => v === n); return e ? e[1] : `note ${n}`; }
+function noteHue(n) { return (n * 37) % 360; }
+
+// Settings (sliders in the panel)
+const S = { minSpeed: 0.6, lockMs: 110 };
+
+// ───────────────────────────── DOM ───────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const overlay = $('overlay'), octx = overlay.getContext('2d');
+const canvas3d = $('three');
+const startBtn = $('startBtn');
+
+function setStatus(msg) { $('statusText').textContent = msg; }
+function setRunPill(on) { $('runPill').textContent = on ? 'On' : 'Off'; $('runPill').className = 'pill' + (on ? ' on' : ''); }
+
+// ───────────────────────────── three.js scene ────────────────────────────────
+// CONCEPT: the drums are drawn in 3D over a transparent canvas, over the camera image.
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, alpha: true, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 4);
+// Image-based light, so the metal parts are not black
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.7;
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(-2, 4, 3);
+scene.add(new THREE.AmbientLight(0xffffff, 0.4), key);
+
+let model = null;     // group holding the kit
+let pieces = [];      // drum parts: { name, obj, note, rect, lockUntil, flashUntil }
+
+// ───────────────────────────── loading the drum kit ──────────────────────────
+// CONCEPT: the GLB is read as bytes and parsed. Each named part becomes a drum piece.
+async function loadKit() {
+  if (location.protocol === 'file:') {
+    // Browsers do not let a page fetch local files, so the student chooses the file.
+    $('fileBox').classList.add('show');
+    setStatus('Choose the drum file (drums.glb) to continue.');
+    $('glbFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (f) parseKit(await f.arrayBuffer());
+    }, { once: true });
+    return;
+  }
+  try {
+    const res = await fetch(GLB_PATH);
+    if (!res.ok) { setStatus(`Could not find ${GLB_PATH} (HTTP ${res.status}). Put it next to this page.`); return; }
+    parseKit(await res.arrayBuffer());
+  } catch (err) {
+    setStatus(`Could not load ${GLB_PATH}: ${err.message}`);
+  }
+}
+
+function parseKit(buffer) {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath(DRACO_PATH);
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+  loader.parse(buffer, '', (gltf) => onKitLoaded(gltf.scene),
+    (err) => setStatus(`The drum file could not be read: ${err && err.message ? err.message : err}`));
+}
+
+function onKitLoaded(root) {
+  // Centre the kit and scale it to DRUM_SIZE, as the globe demo does
+  const box = new THREE.Box3().setFromObject(root);
+  const centre = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  root.position.sub(centre);
+  model = new THREE.Group();
+  model.add(root);
+  model.scale.setScalar(DRUM_SIZE / Math.max(size.x, size.y, size.z));
+  model.position.set(0, DRUM_Y, 0);
+  scene.add(model);
+
+  // Drum parts: the named meshes (or all meshes if the file has no names)
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const named = meshes.filter((m) => m.name);
+  const list = named.length ? named : meshes;
+  pieces = list.map((obj, i) => {
+    const name = obj.name || `Part ${i + 1}`;
+    return { name, obj, note: noteFor(name), rect: null, lockUntil: 0, flashUntil: 0 };
+  });
+
+  buildPieceList();
+  computeRects();
+  $('startBtn').disabled = false;
+  const matched = pieces.filter((p) => p.note).length;
+  setStatus(`Kit loaded: ${pieces.length} parts, ${matched} matched to drum sounds. Press Start Drums.`);
+}
+
+// Each part's screen rectangle: its 3D bounding box projected with the camera
+// CONCEPT: the hit test is 2D. The camera has no depth, so each part is a rectangle on the screen.
+function computeRects() {
+  if (!model) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  camera.updateMatrixWorld();
+  for (const p of pieces) {
+    p.obj.updateWorldMatrix(true, false);
+    const box = new THREE.Box3().setFromObject(p.obj);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z]) {
+          const v = new THREE.Vector3(x, y, z).project(camera);
+          const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx);
+          y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+    p.rect = { left: x0, right: x1, top: y0, bottom: y1 };
+  }
+}
+
+// The part list: a drop-down per part, so the student can correct the mapping
+function buildPieceList() {
+  const box = $('pieces');
+  box.textContent = '';
+  for (const p of pieces) {
+    const row = document.createElement('div');
+    row.className = 'piece';
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = `hsl(${noteHue(p.note)}, 80%, 60%)`;
+    const name = document.createElement('span');
+    name.className = 'pname';
+    name.textContent = p.name;
+    name.title = p.name;
+    const sel = document.createElement('select');
+    for (const [v, label] of GM) {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = label;
+      sel.appendChild(o);
+    }
+    sel.value = String(p.note);
+    sel.addEventListener('change', () => {
+      p.note = Number(sel.value);
+      sw.style.background = `hsl(${noteHue(p.note)}, 80%, 60%)`;
+    });
+    row.append(sw, name, sel);
+    box.appendChild(row);
+  }
+}
+
+// ───────────────────────────── MIDI ──────────────────────────────────────────
+// CONCEPT: the Web MIDI API sends standard MIDI messages to a MIDI output. Note On = 0x90 + channel,
+// Note Off = 0x80 + channel. Channel 10 (index 9) is the drum channel: 0x99 and 0x89.
+// The sound comes from the synth that receives the messages, not from this page.
+let midiAccess = null, midiOut = null;
+
+async function connectMidi() {
+  if (!navigator.requestMIDIAccess) {
+    setStatus('This browser has no Web MIDI. Use Chrome or Edge.');
+    return false;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+  } catch (err) {
+    setStatus('MIDI access was refused. Allow MIDI for this page and try again.');
+    return false;
+  }
+  midiAccess.onstatechange = refreshOutputs;
+  refreshOutputs();
+  return true;
+}
+
+function refreshOutputs() {
+  const sel = $('midiOut');
+  const previous = sel.value;
+  sel.textContent = '';
+  const outs = [...midiAccess.outputs.values()];
+  if (!outs.length) {
+    sel.add(new Option('No MIDI output found', ''));
+    midiOut = null;
+    $('midiPill').textContent = 'None';
+    $('midiPill').className = 'pill';
+    return;
+  }
+  for (const o of outs) sel.add(new Option(o.name, o.id));
+  const pick = outs.find((o) => o.id === previous) || outs[0];
+  sel.value = pick.id;
+  midiOut = pick;
+  $('midiPill').textContent = 'On';
+  $('midiPill').className = 'pill on';
+}
+$('midiOut').addEventListener('change', (e) => {
+  midiOut = midiAccess ? midiAccess.outputs.get(e.target.value) || null : null;
+});
+
+// Note On now, Note Off a moment later. The timestamp schedules the message.
+function playNote(note, velocity) {
+  if (!midiOut) return;
+  const t = performance.now();
+  midiOut.send([0x99, note, velocity], t);       // channel 10: note on
+  midiOut.send([0x89, note, 0], t + 150);        // channel 10: note off
+}
+$('testBtn').addEventListener('click', () => {
+  if (!midiOut) { setStatus('No MIDI output. Connect Start Drums first, or choose an output.'); return; }
+  playNote(36, 100);
+});
+
+// ───────────────────────────── hand tracking ─────────────────────────────────
+let visionMod = null, landmarker = null, stream = null;
+let running = false, lastVideoTime = -1;
+
+async function ensureLandmarker() {
+  if (landmarker) return;
+  visionMod = visionMod || await import(VISION_MODULE);
+  const { HandLandmarker, FilesetResolver } = visionMod;
+  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const opts = (delegate) => ({
+    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  try { landmarker = await HandLandmarker.createFromOptions(vision, opts('GPU')); }
+  catch (e) { landmarker = await HandLandmarker.createFromOptions(vision, opts('CPU')); }
+}
+
+async function startCamera() {
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+    audio: false
+  });
+  video.srcObject = stream;
+  await video.play();
+  lastVideoTime = -1;
+  trackers = [];
+}
+
+function stopCamera() {
+  running = false;
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  video.srcObject = null;
+  trackers = [];
+  lastTips = [];
+  setRunPill(false);
+}
+
+// Camera pixels → screen pixels, mirrored and cropped like the video on screen (cover fit)
+function toScreen(nx, ny) {
+  const W = window.innerWidth, H = window.innerHeight;
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  const s = Math.max(W / vw, H / vh);
+  const ox = (vw * s - W) / 2, oy = (vh * s - H) / 2;
+  return { x: (1 - nx) * vw * s - ox, y: ny * vh * s - oy };
+}
+
+// ───────────────────────────── hit detection ─────────────────────────────────
+// CONCEPT: a hit is a crossing. The fingertip was above a part's top edge in the last frame, and is
+// on or below it in this frame, while moving down fast enough. Hard hits are fast, so speed sets
+// the MIDI velocity. The fingertip has to rise above the edge again before the part can be hit
+// again, and a short lockout also stops jitter from hitting twice.
+let trackers = [];          // one per tracked fingertip: { x, y, t }
+let lastTips = [];          // screen positions of the fingertips this frame (for drawing)
+
+function updateTips(tips, now) {
+  const used = new Set();
+  for (const tip of tips) {
+    // Match each fingertip to the nearest one from the previous frame, so the path stays with the same finger
+    let best = null, bestD = MATCH_PX;
+    for (const t of trackers) {
+      if (used.has(t)) continue;
+      const d = Math.hypot(tip.x - t.x, tip.y - t.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    if (best) {
+      checkHits({ x: best.x, y: best.y, t: best.t }, { x: tip.x, y: tip.y, t: now }, now);
+      best.x = tip.x; best.y = tip.y; best.t = now;
+      used.add(best);
+    } else {
+      const nt = { x: tip.x, y: tip.y, t: now };
+      trackers.push(nt);
+      used.add(nt);
+    }
+  }
+  // Fingers not seen this frame are dropped, so a new detection never inherits an old path
+  trackers = trackers.filter((t) => used.has(t));
+}
+
+function checkHits(prev, cur, now) {
+  const dt = cur.t - prev.t;
+  if (dt <= 0) return;
+  const speed = (cur.y - prev.y) / dt;             // px per ms, positive = moving down the screen
+  const minSpeed = S.minSpeed;
+  if (speed < minSpeed) return;
+  for (const p of pieces) {
+    if (!p.note || !p.rect || now < p.lockUntil) continue;
+    const r = p.rect;
+    const crossed = prev.y < r.top && cur.y >= r.top;             // from above the top edge to on or below it
+    const inside = cur.x >= r.left && cur.x <= r.right;           // horizontally over the part
+    if (crossed && inside) {
+      // Velocity 40 (just above the threshold) to 127 (hard)
+      const velocity = Math.max(40, Math.min(127, Math.round(40 + (speed - minSpeed) * 60)));
+      playNote(p.note, velocity);
+      p.lockUntil = now + S.lockMs;
+      p.flashUntil = now + 160;
+    }
+  }
+}
+
+// ───────────────────────────── drawing the 2D overlay ────────────────────────
+function fitOverlay() {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+  if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function drawOverlay(now) {
+  fitOverlay();
+  octx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  // Drum parts: outline, label, and a flash when hit
+  for (const p of pieces) {
+    if (!p.note || !p.rect) continue;
+    const r = p.rect, w = r.right - r.left, h = r.bottom - r.top;
+    const hue = noteHue(p.note);
+    if (p.flashUntil > now) {
+      octx.fillStyle = `hsla(${hue}, 80%, 60%, 0.35)`;
+      octx.fillRect(r.left, r.top, w, h);
+    }
+    octx.strokeStyle = `hsla(${hue}, 80%, 65%, 0.7)`;
+    octx.lineWidth = 2;
+    octx.strokeRect(r.left, r.top, w, h);
+    octx.font = '500 11px "IBM Plex Mono", Consolas, monospace';
+    octx.fillStyle = `hsla(${hue}, 80%, 75%, 0.95)`;
+    octx.textAlign = 'left';
+    octx.fillText(noteName(p.note), r.left + 4, Math.max(r.top - 5, 12));
+  }
+
+  // Fingertips: a ring on each index finger the camera sees
+  for (const tip of lastTips) {
+    octx.beginPath();
+    octx.arc(tip.x, tip.y, 9, 0, Math.PI * 2);
+    octx.strokeStyle = 'rgba(255,255,255,0.9)';
+    octx.lineWidth = 2;
+    octx.stroke();
+    octx.beginPath();
+    octx.arc(tip.x, tip.y, 3.5, 0, Math.PI * 2);
+    octx.fillStyle = '#4fc3f7';
+    octx.fill();
+  }
+}
+
+// ───────────────────────────── start / stop ──────────────────────────────────
+startBtn.addEventListener('click', async () => {
+  if (running) { stopCamera(); startBtn.textContent = 'Start Drums'; setStatus('Stopped.'); return; }
+  startBtn.disabled = true;
+  try {
+    if (!midiAccess) await connectMidi();
+    if (!midiOut) setStatus('No MIDI output selected. You can still track hands, but nothing will sound.');
+    setStatus('Loading hand tracking…');
+    await ensureLandmarker();
+    setStatus('Opening the camera…');
+    await startCamera();
+    running = true;
+    setRunPill(true);
+    startBtn.textContent = 'Stop Drums';
+    setStatus(midiOut ? 'Playing. Hit a part from above with your index finger.' : 'Tracking. Choose a MIDI output to hear the drums.');
+  } catch (err) {
+    setStatus(`Could not start: ${err && err.message ? err.message : err}`);
+    stopCamera();
+  } finally {
+    startBtn.disabled = false;
+  }
+});
+
+// Settings
+$('rngSpeed').addEventListener('input', (e) => { S.minSpeed = Number(e.target.value); $('valSpeed').textContent = S.minSpeed.toFixed(2); });
+$('rngLock').addEventListener('input', (e) => { S.lockMs = Number(e.target.value); $('valLock').textContent = `${S.lockMs} ms`; });
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  computeRects();
+});
+window.addEventListener('pagehide', stopCamera);
+
+// ───────────────────────────── frame loop ────────────────────────────────────
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (running && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    try {
+      const res = landmarker.detectForVideo(video, performance.now());
+      const tips = (res.landmarks || []).map((lm) => toScreen(lm[TIP].x, lm[TIP].y));
+      lastTips = tips;
+      updateTips(tips, performance.now());
+    } catch (err) {
+      console.warn('Hand detection failed for this frame:', err);
+    }
+  }
+  drawOverlay(performance.now());
+  renderer.render(scene, camera);
+}
+
+// ───────────────────────────── start the page ────────────────────────────────
+$('rngSpeed').value = String(S.minSpeed);
+$('valSpeed').textContent = S.minSpeed.toFixed(2);
+$('valLock').textContent = `${S.lockMs} ms`;
+loadKit();
+requestAnimationFrame(frame);
+</script>
+
+</body>
+</html>
