@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 1: AR Da Vinci Globe — Multimediaprogrammierung · TU Ilmenau</title>
+
+<!--
+  author:    Renato Fera P.
+  course:    Multimediaprogrammierung
+  chapter:   Chapter 06: MediaPipe
+  institute: TU Ilmenau AMS
+
+  3D Model: "Da Vinci Globe" by Jean-Christophe Sekinger
+  Source: https://sketchfab.com/3d-models/da-vinci-globe-6ae9dc2da51a4f858eb759d6d2d7a9dd
+  License: CC Attribution-NonCommercial-ShareAlike 4.0
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+-->
+
+<!-- ═══════════════════════════════════════════════════════════════
+     IMPORT MAP
+     Maps bare module specifiers to pinned CDN URLs so the code can
+     write `import * as THREE from 'three'` and
+     `import { GLTFLoader } from 'three/addons/...'`.
+     NOTE: ES modules require the page to be SERVED (http://), not
+     opened via file://. Use e.g. `python3 -m http.server`.
+     ═══════════════════════════════════════════════════════════════ -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+
+<!-- stats.js (UMD, exposes global `Stats`) — FPS counter shown in the HUD -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stats.js/r17/Stats.min.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #0d0f14;
+  --surface:      #161a22;
+  --border:       #252b38;
+  --text:         #d8dce6;
+  --muted:        #5a6175;
+  --accent:       #4f9cf9;
+  --accent2:      #a78bfa;
+  --green:        #34d399;
+  --orange:       #fb923c;
+  --red:          #f87171;
+  --mono:         'IBM Plex Mono', monospace;
+  --jb:           'JetBrains Mono', monospace;
+  --sans:         'IBM Plex Sans', sans-serif;
+  --panel-bg:     rgba(10,10,14,0.90);
+  --panel-border: rgba(255,255,255,0.08);
+  --panel-blur:   20px;
+
+  /* Chapter 06 design-system extensions (names used in the build plan) */
+  --text-secondary: #8a91a6;
+  --accent-energy:  #76ff03;
+  --accent-warm:    #ff9800;
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+/* ═══════════════════════════════════════════════════════════════
+   TOP BAR  (identical to the other course demos)
+   ═══════════════════════════════════════════════════════════════ */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px;
+  background: rgba(13,15,20,0.96); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  display: flex; align-items: center; padding: 0 16px; gap: 10px; z-index: 200;
+}
+#topbar .tb-identity { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+#topbar .tb-identity img { height: 30px; border-radius: 5px; display: block; }
+#topbar .tb-identity-text { display: flex; flex-direction: column; gap: 1px; }
+#topbar .tb-identity-line1 { font-family: var(--mono); font-size: 11px; color: var(--text); font-weight: 500; white-space: nowrap; letter-spacing: 0.03em; }
+#topbar .tb-identity-line2 { font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+#topbar .tb-sep { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+#topbar .tb-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+#topbar .tb-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(167,139,250,0.10); color: var(--accent2);
+  font-family: var(--mono); font-size: 10px; padding: 3px 10px;
+  border-radius: 20px; border: 1px solid rgba(167,139,250,0.28); white-space: nowrap; flex-shrink: 0;
+}
+#topbar .tb-spacer { flex: 1; }
+#topbar .tb-author { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+#topbar .tb-author-label { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+#topbar .tb-author-name { font-family: var(--mono); font-size: 10px; color: var(--text); font-weight: 500; white-space: nowrap; }
+#topbar .tb-author .li-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(79,156,249,0.10); color: var(--accent); font-family: var(--mono);
+  font-size: 10px; padding: 2px 9px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+#topbar .tb-author .li-badge:hover { background: rgba(79,156,249,0.2); }
+
+/* ═══════════════════════════════════════════════════════════════
+   AR LAYER STACK
+   CONCEPT: AR compositing via CSS z-index — the augmented reality
+   effect is achieved entirely with CSS z-index stacking and a
+   transparent Three.js canvas.
+     video (z=0) → landmark canvas (z=1) → Three.js canvas (z=2) → UI (z=10+)
+   The video and the landmark canvas are both mirrored with CSS so
+   the student sees a natural "selfie" view; no X flipping in JS.
+   object-fit: cover works on <canvas> too, so the landmark canvas is
+   cropped exactly like the video and the skeleton stays aligned.
+   ═══════════════════════════════════════════════════════════════ */
+#video, #landmarkCanvas {
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+  object-fit: cover; transform: scaleX(-1);
+}
+#video          { z-index: 0; background: #000; }
+#landmarkCanvas { z-index: 1; pointer-events: none; }
+#threeCanvas    { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; display: block; }
+
+/* ═══════════════════════════════════════════════════════════════
+   GLASS PANEL
+   ═══════════════════════════════════════════════════════════════ */
+.gpanel {
+  background: var(--panel-bg); border: 1px solid var(--panel-border);
+  backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
+  border-radius: 12px;
+}
+.gpanel-label {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  letter-spacing: 0.10em; text-transform: uppercase;
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--panel-border);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HUD PANEL (top-right, always visible)
+   ═══════════════════════════════════════════════════════════════ */
+#hudPanel {
+  position: fixed; top: 64px; right: 16px; width: 236px;
+  padding: 12px 14px; z-index: 100; display: none;
+}
+.hud-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em;
+  padding: 3px 10px; border-radius: 20px;
+  color: var(--text-secondary); border: 1px solid rgba(138,145,166,0.35);
+  background: rgba(138,145,166,0.08); margin-bottom: 10px;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.hud-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.hud-pill.on {
+  color: var(--accent-energy); border-color: rgba(118,255,3,0.4);
+  background: rgba(118,255,3,0.08);
+}
+.hud-row  { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+.hud-row:last-child { margin-bottom: 0; }
+.hud-key  { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.hud-val  { font-family: var(--jb); font-size: 13px; color: var(--accent); letter-spacing: 0.03em; }
+.hud-val.warm { color: var(--accent-warm); }
+.hud-val.dim  { color: var(--text-secondary); }
+#fpsHost { display: flex; align-items: center; }
+/* stats.js restyle: rendered inline, scaled down, no fixed positioning */
+#fpsHost > div { position: static !important; opacity: 0.9; transform: scale(0.8); transform-origin: right center; }
+
+/* ═══════════════════════════════════════════════════════════════
+   INFO PANEL (bottom-left, collapsible, collapsed by default)
+   ═══════════════════════════════════════════════════════════════ */
+#infoPanel { position: fixed; bottom: 16px; left: 16px; z-index: 100; padding: 10px 14px; display: none; max-width: 360px; }
+#infoToggle {
+  display: flex; align-items: center; gap: 6px; cursor: pointer; width: 100%;
+  font-family: var(--mono); font-size: 11px; color: var(--text); letter-spacing: 0.05em;
+  background: none; border: none; text-align: left; transition: color 0.15s;
+}
+#infoToggle:hover { color: var(--accent); }
+#infoBody { overflow: hidden; max-height: 0; opacity: 0; transition: max-height 0.3s ease, opacity 0.3s ease; }
+#infoBody.open { max-height: 300px; opacity: 1; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--panel-border); }
+.how-row { display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--text); margin-bottom: 7px; white-space: nowrap; }
+.how-row:last-child { margin-bottom: 0; }
+.how-icon { font-family: var(--jb); min-width: 38px; color: var(--accent-warm); }
+.how-arrow { color: var(--muted); }
+.how-effect { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+
+/* ═══════════════════════════════════════════════════════════════
+   MODEL CREDIT LINE (bottom-right) — REQUIRED by CC BY-NC-SA 4.0.
+   Must stay visible; never hide, collapse or make transparent.
+   ═══════════════════════════════════════════════════════════════ */
+#modelCredit {
+  position: fixed; bottom: 16px; right: 16px; z-index: 10;
+  font-family: var(--sans); font-size: 11px; color: var(--text-secondary);
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.7);
+  text-align: right;
+}
+#modelCredit a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+#modelCredit a:hover { color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════════════════
+   LOADING OVERLAY
+   ═══════════════════════════════════════════════════════════════ */
+#loadOverlay {
+  position: fixed; inset: 0; background: #07080d;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 500; transition: opacity 0.3s ease;
+}
+#loadOverlay.hidden { opacity: 0; pointer-events: none; }
+.lo-inner { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 640px; padding: 0 28px; }
+.lo-identity { display: flex; align-items: center; gap: 12px; }
+.lo-identity-logo { height: 34px; border-radius: 5px; }
+.lo-identity-text { display: flex; flex-direction: column; gap: 2px; }
+.lo-identity-course { font-family: var(--mono); font-size: 12px; color: var(--text); font-weight: 500; }
+.lo-identity-uni    { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.lo-chapter { font-family: var(--mono); font-size: 10px; color: var(--text-secondary); letter-spacing: 0.14em; text-transform: uppercase; }
+.lo-title   { font-family: var(--sans); font-size: clamp(20px,3vw,30px); font-weight: 500; color: #f0f2f7; text-align: center; line-height: 1.2; }
+.lo-icon    { font-size: 30px; }
+.lo-hint    { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; line-height: 1.6; }
+.lo-progress-track { width: 260px; height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.lo-progress-fill  { height: 100%; background: var(--accent2); border-radius: 2px; transition: width 0.3s ease; width: 0%; }
+.lo-author-credit { font-family: var(--mono); font-size: 10px; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.lo-author-credit strong { color: var(--text); }
+.lo-li-link {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 4px;
+  background: rgba(79,156,249,0.10); color: var(--accent); font-family: var(--mono);
+  font-size: 10px; padding: 2px 8px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+.lo-li-link:hover { background: rgba(79,156,249,0.2); }
+.lo-model-credit { font-family: var(--mono); font-size: 9.5px; color: var(--muted); opacity: 0.75; text-align: center; line-height: 1.5; }
+.lo-model-credit a { color: var(--accent); text-decoration: none; }
+.lo-model-credit a:hover { text-decoration: underline; }
+.lo-start-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 34px; background: transparent;
+  border: 1px solid var(--accent2); color: var(--accent2);
+  font-family: var(--mono); font-size: 13px; border-radius: 8px;
+  cursor: pointer; transition: background 0.2s, transform 0.1s, opacity 0.2s;
+  letter-spacing: 0.06em;
+}
+.lo-start-btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
+.lo-start-btn:active:not(:disabled) { transform: scale(0.98); }
+.lo-start-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── Error ── */
+#errorBox { display: none; position: fixed; inset: 0; background: var(--bg); align-items: center; justify-content: center; flex-direction: column; gap: 12px; z-index: 600; padding: 24px; }
+#errorBox.visible { display: flex; }
+.err-icon  { font-size: 36px; }
+.err-title { font-family: var(--sans); font-size: 18px; color: var(--red); font-weight: 500; }
+.err-msg   { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: center; max-width: 520px; line-height: 1.7; white-space: pre-line; }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<div id="topbar">
+  <div class="tb-identity">
+    <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'">
+    <div class="tb-identity-text">
+      <div class="tb-identity-line1">Multimediaprogrammierung</div>
+      <div class="tb-identity-line2">Technische Universität Ilmenau</div>
+    </div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chapter">Chapter 06 · MediaPipe</div>
+  <div class="tb-badge">Demo 1 — AR Da Vinci Globe</div>
+  <div class="tb-spacer"></div>
+  <div class="tb-author">
+    <span class="tb-author-label">Demo created by</span>
+    <span class="tb-author-name">Renato Fera P.</span>
+    <a class="li-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+      LinkedIn
+    </a>
+  </div>
+</div>
+
+<!-- STEP 1: AR layer stack — video (z0) · landmark canvas (z1) · Three.js canvas (z2) -->
+<video id="video" playsinline muted autoplay></video>
+<canvas id="landmarkCanvas"></canvas>
+<canvas id="threeCanvas"></canvas>
+
+<!-- ── HUD (top-right) ── -->
+<div class="gpanel" id="hudPanel">
+  <div class="hud-pill" id="hudPill">NO HANDS</div>
+  <div class="hud-row"><span class="hud-key">Scale</span><span class="hud-val" id="hudScale">1.00</span></div>
+  <div class="hud-row"><span class="hud-key">Distance</span><span class="hud-val dim" id="hudDist">—</span></div>
+  <div class="hud-row"><span class="hud-key">Midpoint</span><span class="hud-val dim" id="hudMid">—</span></div>
+  <div class="hud-row"><span class="hud-key">Rotation</span><span class="hud-val warm" id="hudRot">0° 0° 0°</span></div>
+  <div class="hud-row"><span class="hud-key">FPS</span><span id="fpsHost"></span></div>
+</div>
+
+<!-- ── Info panel (bottom-left, collapsed by default) ── -->
+<div class="gpanel" id="infoPanel">
+  <button id="infoToggle" aria-expanded="false">ℹ HOW TO INTERACT</button>
+  <div id="infoBody">
+    <div class="how-row"><span class="how-icon">↔</span><span>Move hands apart / together</span><span class="how-arrow">→</span><span class="how-effect">scale the globe</span></div>
+    <div class="how-row"><span class="how-icon">⬆⬇</span><span>Move both hands up / down</span><span class="how-arrow">→</span><span class="how-effect">tilt the globe</span></div>
+    <div class="how-row"><span class="how-icon">⬅➡</span><span>Move both hands left / right</span><span class="how-arrow">→</span><span class="how-effect">spin the globe</span></div>
+    <div class="how-row"><span class="how-icon">↻↺</span><span>Rotate both hands together</span><span class="how-arrow">→</span><span class="how-effect">roll the globe</span></div>
+  </div>
+</div>
+
+<!-- ── Model credit (bottom-right) — mandatory, always visible (CC BY-NC-SA 4.0) ── -->
+<div id="modelCredit">
+  3D model: "Da Vinci Globe" by
+  <a href="https://sketchfab.com/3d-models/da-vinci-globe-6ae9dc2da51a4f858eb759d6d2d7a9dd" target="_blank" rel="noopener">Jean-Christophe Sekinger</a>
+  — CC BY-NC-SA 4.0
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     LOADING OVERLAY
+     ═══════════════════════════════════════════════════════════════ -->
+<div id="loadOverlay">
+  <div class="lo-inner">
+    <div class="lo-identity">
+      <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'" class="lo-identity-logo">
+      <div class="lo-identity-text">
+        <div class="lo-identity-course">Multimediaprogrammierung</div>
+        <div class="lo-identity-uni">Technische Universität Ilmenau</div>
+      </div>
+    </div>
+
+    <div class="lo-chapter">Chapter 06 · MediaPipe</div>
+    <div class="lo-title">Da Vinci Globe — AR Hand Control</div>
+    <div class="lo-icon">🙌</div>
+    <div class="lo-hint">Hold both hands up in front of the camera.<br>Hands apart = bigger globe · move both hands together = rotate.</div>
+
+    <div class="lo-progress-track"><div class="lo-progress-fill" id="loProgress"></div></div>
+    <div class="lo-hint" id="loStatus" style="font-size:10px;">Loading…</div>
+
+    <div class="lo-hint" style="font-size:10px;">This demo requires camera access. No video is recorded or transmitted.</div>
+
+    <div class="lo-author-credit">
+      Demo by <strong>Renato Fera P.</strong> &nbsp;·&nbsp;
+      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener" class="lo-li-link">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+
+    <div class="lo-model-credit">
+      3D model: "Da Vinci Globe" by
+      <a href="https://sketchfab.com/3d-models/da-vinci-globe-6ae9dc2da51a4f858eb759d6d2d7a9dd" target="_blank" rel="noopener">Jean-Christophe Sekinger</a>
+      — <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>
+    </div>
+
+    <button class="lo-start-btn" id="startBtn" disabled>▶ START</button>
+  </div>
+</div>
+
+<!-- ── Error display ── -->
+<div id="errorBox">
+  <div class="err-icon">⚠️</div>
+  <div class="err-title" id="errTitle">Could not start demo</div>
+  <div class="err-msg" id="errMsg"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     MAIN MODULE
+     ═══════════════════════════════════════════════════════════════ -->
+<script type="module">
+// STEP 2: Imports and CDN loading — everything pinned to exact versions.
+import * as THREE from 'three';
+import { GLTFLoader }      from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader }     from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer }  from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }      from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass }      from 'three/addons/postprocessing/OutputPass.js';
+// NOTE: the ES-module build of MediaPipe Tasks Vision is vision_bundle.mjs
+import { HandLandmarker, FilesetResolver } from
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+// Tells the watchdog in the classic <script> below that the module graph loaded.
+window.__globeBooted = true;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════════
+const GLB_PATH = 'davinci_globe.glb';
+
+// Scale mapping (see "Scale mapping" in the plan)
+const DIST_MIN  = 0.05;   // hands touching (normalized image units)
+const DIST_MAX  = 0.70;   // hands fully spread
+const SCALE_MIN = 0.3;
+const SCALE_MAX = 3.5;
+const SCALE_ALPHA = 0.12; // EMA smoothing factor for scale
+
+const ROTATION_SENSITIVITY = 5.0;  // radians per unit of normalized movement
+
+// Bloom + transparent canvas can occasionally look odd on some GPUs/browsers.
+// If the camera feed looks washed out or black behind the globe, set this to false.
+const ENABLE_BLOOM = true;
+
+// Hand skeleton connections (pairs of landmark indices)
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],            // thumb
+  [0,5],[5,6],[6,7],[7,8],            // index
+  [5,9],[9,10],[10,11],[11,12],       // middle
+  [9,13],[13,14],[14,15],[15,16],     // ring
+  [13,17],[17,18],[18,19],[19,20],    // pinky
+  [0,17]                              // palm base
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DOM
+// ═══════════════════════════════════════════════════════════════════════════
+const video          = document.getElementById('video');
+const landmarkCanvas = document.getElementById('landmarkCanvas');
+const threeCanvas    = document.getElementById('threeCanvas');
+const ctx            = landmarkCanvas.getContext('2d');
+const startBtn       = document.getElementById('startBtn');
+const loadOverlay    = document.getElementById('loadOverlay');
+
+function showError(msg, title = 'Could not start demo') {
+  loadOverlay.style.display = 'none';
+  document.getElementById('errTitle').textContent = title;
+  document.getElementById('errMsg').textContent = msg;
+  document.getElementById('errorBox').classList.add('visible');
+}
+window.__showGlobeError = showError;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 14: Loading manager — two items: 'globe' (GLB) and 'mediapipe' (WASM + model)
+// CONCEPT: LoadingManager aggregates progress from multiple async
+// sources into a single normalized [0,1] value. This is the correct pattern
+// for a loading screen with multiple dependencies.
+// The manager signals "all done" (onLoad). The fractional progress inside
+// each item is tracked separately (itemProgress) because the manager itself
+// only counts finished items, not bytes.
+// ═══════════════════════════════════════════════════════════════════════════
+const itemProgress = { globe: 0, mediapipe: 0 };   // each in [0,100]
+const loadingManager = new THREE.LoadingManager();
+loadingManager.itemStart('globe');
+loadingManager.itemStart('mediapipe');
+
+function updateLoadingProgress(item, percent) {
+  itemProgress[item] = Math.max(0, Math.min(100, percent));
+  const combined = (itemProgress.globe + itemProgress.mediapipe) / 2;   // normalized average
+  document.getElementById('loProgress').style.width = combined.toFixed(1) + '%';
+  document.getElementById('loStatus').textContent =
+    `Loading… globe ${Math.round(itemProgress.globe)}% · hand tracking ${Math.round(itemProgress.mediapipe)}%`;
+}
+
+loadingManager.onLoad = () => {
+  document.getElementById('loProgress').style.width = '100%';
+  document.getElementById('loStatus').textContent = 'Ready — click START and allow camera access.';
+  startBtn.disabled = false;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 7: State initialization
+// ═══════════════════════════════════════════════════════════════════════════
+let globe = null;                 // THREE.Group "pivot" — rotated and scaled by the hands
+let globeBaseScale = 1;           // normalization factor (1 / largest model dimension)
+let smoothedScale = 1.0;          // EMA-smoothed user scale (multiplies globeBaseScale)
+let previousMidX = 0.5;
+let previousMidY = 0.5;
+let previousHandAngle = 0;
+let trackingActive = false;       // true while the previous frame had two hands
+let latestResults = null;         // shared between inference loop and animation loop
+let handLandmarker = null;
+let running = false;
+
+// HUD values
+let lastDistance = 0;
+let lastMidX = 0.5, lastMidY = 0.5;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 5: Three.js scene setup
+// ═══════════════════════════════════════════════════════════════════════════
+const renderer = new THREE.WebGLRenderer({
+  canvas: threeCanvas,
+  alpha: true,              // transparent background — camera feed shows through
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+// CONCEPT: alpha: true makes the WebGL canvas background transparent.
+// The CSS z-index stack puts this canvas above the camera feed,
+// so the transparent background reveals the camera feed beneath.
+// This is the core technique for browser-based AR overlay.
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 4);
+// CONCEPT: FOV 60° is narrower than the 70° used in the Chapter 05 first-person demos.
+// Here the camera is fixed (no first-person navigation) — 60° gives a natural
+// "looking at an object on a table" perspective without distortion.
+
+// Image-based lighting: a metallic globe reflects its surroundings. Without any
+// environment map, metals render almost black. RoomEnvironment is a tiny
+// procedural studio that gives the metal something to reflect.
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+
+// Ambient — cool fill, low intensity, matches the dark camera background
+const ambientLight = new THREE.AmbientLight(0x101520, 0.6);
+
+// Key light — warm directional, upper left, casts shadows
+const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.4);
+keyLight.position.set(-3, 4, 3);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+
+// Fill light — cool blue, right side, no shadows
+const fillLight = new THREE.DirectionalLight(0x4fc3f7, 0.4);
+fillLight.position.set(4, 0, -2);
+
+// Rim light — accent orange, behind and below, creates separation from background
+const rimLight = new THREE.DirectionalLight(0xff9800, 0.3);
+rimLight.position.set(0, -3, -4);
+// CONCEPT: Three-point lighting (key + fill + rim) is the standard lighting setup
+// in photography, film, and 3D rendering. Key light defines the primary shadows.
+// Fill light reduces shadow harshness. Rim light separates the subject from the
+// background. Here the background is a live camera feed — rim light separation
+// is especially important to make the globe read clearly over any background.
+scene.add(ambientLight, keyLight, fillLight, rimLight);
+
+// Post-processing
+// CONCEPT: Bloom is a post-processing effect that makes bright areas bleed light
+// into surrounding pixels, simulating lens flare and HDR camera response.
+// On a metallic globe with specular highlights, bloom makes the highlights
+// glow naturally — the globe reads as a physically real object.
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.4,    // strength — subtle, not overwhelming
+  0.3,    // radius
+  0.85    // threshold — only pixels brighter than this bloom
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+if (ENABLE_BLOOM) composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 6: GLB loading
+// CONCEPT: DRACO compression — Sketchfab exports are typically compressed with
+// Google's DRACO codec, which reduces geometry file size by 10x. Three.js
+// requires a DRACOLoader to decompress. The DRACO decoder WASM is loaded
+// from Google's CDN (gstatic.com) — the only external fetch in this demo
+// besides the CDN libraries and the MediaPipe model. DRACO encodes vertex
+// positions with quantization and connectivity with edgebreaker; the decoder
+// runs in WASM in the browser. If the GLB is not DRACO-compressed, this
+// loader is simply never invoked — it costs nothing.
+// ═══════════════════════════════════════════════════════════════════════════
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+
+const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
+
+gltfLoader.load(
+  GLB_PATH,
+  (gltf) => {
+    const model = gltf.scene;
+
+    // Center the model on its bounding box
+    // CONCEPT: Bounding box centering — GLB models are not guaranteed to be
+    // centered at the origin. Computing Box3.getCenter() and subtracting it
+    // from position centers the model so it rotates around its own geometric
+    // center. Without this, the globe would orbit around an offset point
+    // instead of spinning in place.
+    // IMPLEMENTATION NOTE: the centered model is placed inside a pivot Group.
+    // The pivot is what we rotate and scale. Offsetting the model *inside* the
+    // pivot guarantees rotation/scale happen about the model's own center
+    // (offsetting the object that is itself rotated/scaled would not).
+    const box = new THREE.Box3().setFromObject(model);
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.sub(center);
+
+    // Normalize scale so the model fits in a unit-diameter sphere
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    globeBaseScale = 1.0 / maxDim;
+
+    model.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+
+    globe = new THREE.Group();
+    globe.add(model);
+    globe.scale.setScalar(globeBaseScale * smoothedScale);   // overridden by hand tracking
+    scene.add(globe);
+
+    updateLoadingProgress('globe', 100);
+    loadingManager.itemEnd('globe');
+  },
+  (progress) => {
+    // lengthComputable is false when the server sends no Content-Length
+    if (progress.lengthComputable && progress.total > 0) {
+      updateLoadingProgress('globe', (progress.loaded / progress.total) * 100);
+    }
+  },
+  (error) => {
+    // CONCEPT: Error handling — GLB load failure must be surfaced to the
+    // student as a readable message, not a silent failure or console error.
+    const reason = (error && error.message) ? error.message : 'file not found or unreadable';
+    showError(
+      `Failed to load Da Vinci Globe model (${reason}).\n` +
+      `Make sure "${GLB_PATH}" is in the same folder as this HTML file\n` +
+      `and that the page is served over http(s)://.`,
+      'Model not found'
+    );
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 4: MediaPipe HandLandmarker initialization
+// CONCEPT: MediaPipe Tasks Vision uses WebAssembly (WASM) for inference.
+// The WASM bundle (~5MB) must be loaded before any detection can happen.
+// We track this load in the loading manager to drive the progress bar.
+// ═══════════════════════════════════════════════════════════════════════════
+async function initHandLandmarker() {
+  try {
+    const vision = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
+    updateLoadingProgress('mediapipe', 40);
+
+    const makeOptions = (delegate) => ({
+      baseOptions: {
+        modelAssetPath:
+          'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+        delegate
+        // CONCEPT: delegate "GPU" uses WebGL for inference — typically 2-3x faster
+        // than CPU.
+      },
+      // IMPLEMENTATION NOTE: the web (JS) Tasks API only offers the running modes
+      // IMAGE and VIDEO — there is no callback-based LIVE_STREAM mode in the browser
+      // (that exists on Android/iOS). For a live camera we use VIDEO mode: it keeps
+      // temporal tracking between frames, and detectForVideo() returns its result
+      // synchronously. We pass that result to onHandResults() so the rest of the
+      // code keeps the same decoupled "callback → latestResults → animation loop"
+      // structure described in the plan.
+      runningMode: 'VIDEO',
+      numHands: 2,
+      minHandDetectionConfidence: 0.6,
+      minHandPresenceConfidence: 0.6,
+      minTrackingConfidence: 0.5
+    });
+
+    try {
+      handLandmarker = await HandLandmarker.createFromOptions(vision, makeOptions('GPU'));
+    } catch (gpuErr) {
+      console.warn('GPU delegate failed, falling back to CPU:', gpuErr);
+      handLandmarker = await HandLandmarker.createFromOptions(vision, makeOptions('CPU'));
+    }
+
+    updateLoadingProgress('mediapipe', 100);
+    loadingManager.itemEnd('mediapipe');
+  } catch (err) {
+    showError(
+      `Failed to initialize MediaPipe hand tracking: ${err && err.message ? err.message : err}\n` +
+      'Check your internet connection (the WASM files and the hand model are loaded from CDNs).',
+      'Hand tracking unavailable'
+    );
+  }
+}
+initHandLandmarker();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 3: Camera initialization
+// ═══════════════════════════════════════════════════════════════════════════
+function sizeLandmarkCanvas() {
+  // The canvas drawing buffer matches the video's native resolution; CSS
+  // (object-fit: cover) scales/crops it exactly like the <video> element.
+  landmarkCanvas.width  = video.videoWidth  || 1280;
+  landmarkCanvas.height = video.videoHeight || 720;
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw Object.assign(new Error('getUserMedia is not available. The page must be served over https:// or http://localhost.'), { name: 'InsecureContext' });
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+    audio: false
+  });
+  video.srcObject = stream;
+  await new Promise((resolve) => {
+    if (video.readyState >= 1) resolve();
+    else video.addEventListener('loadedmetadata', resolve, { once: true });
+  });
+  await video.play();
+  sizeLandmarkCanvas();
+}
+
+function describeCameraError(err) {
+  switch (err && err.name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Camera permission was denied.\nAllow camera access for this page in your browser\'s address bar / site settings, then reload.';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No camera was found.\nConnect a webcam and reload the page.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'The camera is in use by another application.\nClose other apps using the camera and reload.';
+    case 'InsecureContext':
+      return err.message;
+    default:
+      return `Could not access the camera: ${err && err.message ? err.message : err}`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 8: Inference loop
+// ═══════════════════════════════════════════════════════════════════════════
+let lastVideoTime = -1;
+function inferenceLoop() {
+  requestAnimationFrame(inferenceLoop);
+  if (!running || !handLandmarker || video.readyState < 2) return;
+  // Only run inference on new video frames (video is usually 30 fps, display 60+)
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  try {
+    // CONCEPT: performance.now() provides a monotonically increasing
+    // timestamp in milliseconds, required by MediaPipe VIDEO / LIVE_STREAM mode
+    // to maintain temporal consistency between frames.
+    const results = handLandmarker.detectForVideo(video, performance.now());
+    onHandResults(results);
+  } catch (err) {
+    console.warn('Hand detection failed for this frame:', err);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 9: Result callback
+// CONCEPT: Decoupling the inference callback from the render loop.
+// MediaPipe delivers results asynchronously — the callback may fire at any time.
+// Storing results and consuming them in the animation loop ensures the globe
+// update and the render happen in the same frame, avoiding visual lag.
+// ═══════════════════════════════════════════════════════════════════════════
+function onHandResults(results) {
+  latestResults = results;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Landmark drawing
+// CONCEPT: The landmark canvas is mirrored with CSS (transform: scaleX(-1))
+// exactly like the video, so we draw raw MediaPipe coordinates and no manual
+// X flipping is needed.
+// ═══════════════════════════════════════════════════════════════════════════
+function drawLandmarks(results) {
+  const W = landmarkCanvas.width, H = landmarkCanvas.height;
+  ctx.clearRect(0, 0, W, H);
+  if (!results || !results.landmarks) return;
+
+  for (const hand of results.landmarks) {
+    // CONCEPT: HAND_CONNECTIONS is a predefined list of [start, end] index pairs
+    // covering all anatomically meaningful connections in the hand skeleton.
+    for (const [start, end] of HAND_CONNECTIONS) {
+      const a = hand[start], b = hand[end];
+      ctx.beginPath();
+      ctx.moveTo(a.x * W, a.y * H);
+      ctx.lineTo(b.x * W, b.y * H);
+      ctx.strokeStyle = 'rgba(79, 195, 247, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    for (const lm of hand) {
+      ctx.beginPath();
+      ctx.arc(lm.x * W, lm.y * H, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff9800';
+      ctx.fill();
+    }
+
+    // Highlight wrist landmarks (index 0) — these drive the interaction
+    const wrist = hand[0];
+    ctx.beginPath();
+    ctx.arc(wrist.x * W, wrist.y * H, 8, 0, Math.PI * 2);
+    ctx.strokeStyle = '#76ff03';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // CONCEPT: Highlighting the control landmarks (wrist) gives the student
+    // visual feedback about which landmarks are driving the interaction.
+    // This is a tutorial affordance — it makes the mapping visible.
+  }
+
+  if (results.landmarks.length === 2) {
+    const lw = results.landmarks[0][0];
+    const rw = results.landmarks[1][0];
+    const mx = ((lw.x + rw.x) * 0.5) * W;
+    const my = ((lw.y + rw.y) * 0.5) * H;
+    ctx.beginPath();
+    ctx.arc(mx, my, 6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 152, 0, 0.5)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(lw.x * W, lw.y * H);
+    ctx.lineTo(rw.x * W, rw.y * H);
+    ctx.strokeStyle = 'rgba(255, 152, 0, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // CONCEPT: Visualizing the midpoint and the line between wrists
+    // makes the control model legible. The student can see the "virtual axis"
+    // their hands are defining. The midpoint dot moves as they move both hands.
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 11: HUD update
+// ═══════════════════════════════════════════════════════════════════════════
+const hud = {
+  pill:  document.getElementById('hudPill'),
+  scale: document.getElementById('hudScale'),
+  dist:  document.getElementById('hudDist'),
+  mid:   document.getElementById('hudMid'),
+  rot:   document.getElementById('hudRot')
+};
+
+// Wrap an angle in degrees to (-180, 180] for display (Euler values accumulate without bound)
+const wrapDeg = (deg) => {
+  const w = ((deg + 180) % 360 + 360) % 360 - 180;
+  return Math.round(w);
+};
+
+function updateHUD({ handsDetected }) {
+  hud.pill.textContent = handsDetected ? 'HANDS DETECTED' : 'NO HANDS';
+  hud.pill.classList.toggle('on', handsDetected);
+
+  hud.scale.textContent = smoothedScale.toFixed(2);
+
+  if (handsDetected) {
+    hud.dist.textContent = lastDistance.toFixed(3);
+    hud.mid.textContent  = `(${lastMidX.toFixed(2)}, ${lastMidY.toFixed(2)})`;
+    hud.dist.classList.remove('dim');
+    hud.mid.classList.remove('dim');
+  } else {
+    hud.dist.textContent = '—';
+    hud.mid.textContent  = '—';
+    hud.dist.classList.add('dim');
+    hud.mid.classList.add('dim');
+  }
+
+  if (globe) {
+    const rx = wrapDeg(THREE.MathUtils.radToDeg(globe.rotation.x));
+    const ry = wrapDeg(THREE.MathUtils.radToDeg(globe.rotation.y));
+    const rz = wrapDeg(THREE.MathUtils.radToDeg(globe.rotation.z));
+    hud.rot.textContent = `${rx}° ${ry}° ${rz}°`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 10: Per-frame update — called inside the animation loop
+// ═══════════════════════════════════════════════════════════════════════════
+function updateFromHands() {
+  const results = latestResults;
+  drawLandmarks(results);
+
+  // STEP 10a: No-hands detected — globe is completely still
+  // When MediaPipe returns fewer than two hands, skip all rotation and scale updates.
+  // The globe holds its last position and scale exactly.
+  // No drift, no return-to-default, no idle animation.
+  // CONCEPT: Stillness when not interacting makes the interaction feel precise
+  // and intentional. An idle animation would make it unclear whether the globe
+  // is responding to the student or moving on its own.
+  if (!results || !results.landmarks || results.landmarks.length < 2 || !globe) {
+    trackingActive = false;   // next time two hands appear, re-seed the "previous" values
+    updateHUD({ handsDetected: false });
+    return;
+  }
+
+  // STEP 10b: Identify left and right hands
+  // CONCEPT: Handedness and mirroring — the camera feed is mirrored for a natural
+  // selfie view. This swaps left and right in the image. MediaPipe's handedness label
+  // ("Left" / "Right") describes the person's anatomical hand, not the image side,
+  // and for an un-mirrored input frame the label is easy to get backwards. Because
+  // this demo only needs to know which hand is on the LEFT and which is on the RIGHT
+  // of the *displayed* (mirrored) picture, we sort by the mirrored x position of the
+  // wrists instead — this is stable even if the handedness classifier flips a label
+  // between frames (a flip would otherwise make the angle jump by 180°).
+  // (results.handedness[i][0].categoryName would give "Left"/"Right" per hand.)
+  const wristA = results.landmarks[0][0];
+  const wristB = results.landmarks[1][0];
+
+  // Convert to DISPLAY coordinates: mirrored x (1 - x), y unchanged.
+  // CONCEPT: Because the video is mirrored with CSS, moving a hand to the right
+  // in the real world moves it to the right on screen, but the raw MediaPipe x
+  // *decreases*. All interaction math below uses display coordinates so that
+  // "hand moves right on screen" = positive deltaX.
+  const a = { x: 1 - wristA.x, y: wristA.y };
+  const b = { x: 1 - wristB.x, y: wristB.y };
+  const leftWrist  = (a.x <= b.x) ? a : b;   // left on screen
+  const rightWrist = (a.x <= b.x) ? b : a;   // right on screen
+
+  // STEP 10c: Distance → scale
+  // CONCEPT: Wrist landmarks (index 0) are used as the hand anchor points.
+  // The wrist is the most stable landmark — fingertip landmarks jitter with
+  // finger movement. For a scale controller we want hand position, not finger state.
+  const dx = rightWrist.x - leftWrist.x;
+  const dy = rightWrist.y - leftWrist.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  // distance range in practice: ~0.05 (hands touching) to ~0.7 (fully spread)
+
+  const t = Math.max(0, Math.min(1, (distance - DIST_MIN) / (DIST_MAX - DIST_MIN)));
+  const targetScale = SCALE_MIN + t * (SCALE_MAX - SCALE_MIN);
+
+  // CONCEPT: Exponential smoothing (EMA) — s_t = α * x_t + (1-α) * s_{t-1}.
+  // Applied to scale (α=0.12). Lower α = more smoothing = more lag but more
+  // stable. Scale changes should feel intentional, not reactive to hand tremors.
+  // Rotation is not smoothed: it accumulates delta values directly, so
+  // smoothing is implicit in the delta-based mapping.
+  smoothedScale += SCALE_ALPHA * (targetScale - smoothedScale);
+  globe.scale.setScalar(globeBaseScale * smoothedScale);
+
+  // STEP 10d: Midpoint velocity → rotation
+  // CONCEPT: Decoupling scale and rotation — the midpoint (centroid) of two points
+  // is invariant to changes in distance between them. Moving hands apart changes the
+  // distance but not the midpoint. Moving both hands together changes the midpoint
+  // but not the distance. This mathematical property cleanly separates the two
+  // interaction dimensions: scale ↔ distance, rotation ↔ midpoint movement.
+  const midX = (leftWrist.x + rightWrist.x) * 0.5;
+  const midY = (leftWrist.y + rightWrist.y) * 0.5;
+
+  const handAngle = Math.atan2(rightWrist.y - leftWrist.y, rightWrist.x - leftWrist.x);
+
+  if (!trackingActive) {
+    // Hands just (re)appeared: there is no valid "previous frame". Using the stale
+    // previous values would produce a huge delta and make the globe jump.
+    previousMidX = midX;
+    previousMidY = midY;
+    previousHandAngle = handAngle;
+    trackingActive = true;
+  } else {
+    const deltaX = midX - previousMidX;   // positive = moved right on screen
+    const deltaY = midY - previousMidY;   // positive = moved down (image coords, Y down)
+
+    // CONCEPT: MediaPipe Y increases downward (image coordinates); Three.js Y
+    // increases upward. A hand moving down on screen should make the front of the
+    // globe move down. A positive rotation about Three.js X moves the front surface
+    // (facing the camera) downward, and a positive rotation about Y moves it to the
+    // right — so both deltas can be added directly with a positive sign.
+    globe.rotation.y += deltaX * ROTATION_SENSITIVITY;   // left/right → Y spin
+    globe.rotation.x += deltaY * ROTATION_SENSITIVITY;   // up/down    → X tilt
+
+    // Z axis rotation — driven by the angle of the line between both hands
+    // CONCEPT: The angle of the vector from left wrist to right wrist gives the
+    // "tilt" of the two-hand system. The change in this angle per frame is the
+    // clockwise/counterclockwise rotation gesture.
+    const deltaAngle = handAngle - previousHandAngle;
+
+    // CONCEPT: Angle wrapping — atan2 returns values in (-π, π). The difference
+    // between two consecutive angle values can jump from +π to -π (or vice versa)
+    // when the angle crosses the ±π boundary. Wrapping the delta to (-π, π) with
+    // the modulo formula ((delta + π) % (2π)) - π eliminates this discontinuity.
+    // (JavaScript's % keeps the sign of the dividend, so we add 2π once more
+    // before the second modulo to also handle negative deltas correctly.)
+    const wrappedDeltaAngle = ((((deltaAngle + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+
+    // On screen (Y down) a clockwise hand rotation INCREASES the angle, whereas a
+    // positive Three.js rotation about Z is counter-clockwise on screen. Subtracting
+    // makes the globe roll in the same direction as the hands.
+    // CONCEPT: Z rotation sensitivity is halved — the clockwise gesture is less
+    // precise than linear movement, so a smaller multiplier feels more controlled.
+    globe.rotation.z -= wrappedDeltaAngle * ROTATION_SENSITIVITY * 0.5;
+
+    previousMidX = midX;
+    previousMidY = midY;
+    previousHandAngle = handAngle;
+  }
+
+  lastDistance = distance;
+  lastMidX = midX;
+  lastMidY = midY;
+  updateHUD({ handsDetected: true });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 12: Animation loop
+// ═══════════════════════════════════════════════════════════════════════════
+const stats = (typeof window.Stats === 'function') ? new window.Stats() : null;
+if (stats) {
+  stats.showPanel(0);   // 0 = FPS
+  document.getElementById('fpsHost').appendChild(stats.dom);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (stats) stats.begin();
+  updateFromHands();
+  composer.render();
+  if (stats) stats.end();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 13: Window resize handler
+// ═══════════════════════════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  // The video and landmark canvas are sized with CSS (100vw × 100vh, object-fit: cover),
+  // so they follow the viewport automatically and stay aligned with each other.
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UI: info panel toggle
+// ═══════════════════════════════════════════════════════════════════════════
+const infoToggle = document.getElementById('infoToggle');
+const infoBody   = document.getElementById('infoBody');
+infoToggle.addEventListener('click', () => {
+  const open = infoBody.classList.toggle('open');
+  infoToggle.setAttribute('aria-expanded', String(open));
+  infoToggle.textContent = open ? 'ℹ HIDE' : 'ℹ HOW TO INTERACT';
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// START — user gesture: request camera, hide loading screen, begin loops
+// ═══════════════════════════════════════════════════════════════════════════
+startBtn.addEventListener('click', async () => {
+  startBtn.disabled = true;
+  document.getElementById('loStatus').textContent = 'Requesting camera…';
+  try {
+    await startCamera();
+  } catch (err) {
+    showError(describeCameraError(err), 'Camera unavailable');
+    return;
+  }
+
+  document.getElementById('hudPanel').style.display  = 'block';
+  document.getElementById('infoPanel').style.display = 'block';
+  loadOverlay.classList.add('hidden');            // 300 ms CSS opacity fade
+  setTimeout(() => { loadOverlay.style.display = 'none'; }, 350);
+
+  running = true;
+  updateHUD({ handsDetected: false });
+  inferenceLoop();
+  animate();
+});
+</script>
+
+<!-- Classic (non-module) safety net: explains the two most common setup problems
+     in plain language instead of leaving the loading screen stuck. -->
+<script>
+(function () {
+  if (location.protocol === 'file:') {
+    document.getElementById('loadOverlay').style.display = 'none';
+    document.getElementById('errTitle').textContent = 'Please serve this page over http';
+    document.getElementById('errMsg').textContent =
+      'This demo uses ES modules, a webcam and a .glb file, which browsers block on file:// URLs.\n\n' +
+      'Start a local server in this folder, e.g.\n    python3 -m http.server 8000\n' +
+      'and open http://localhost:8000/06_mm_ar_globe.html';
+    document.getElementById('errorBox').classList.add('visible');
+    return;
+  }
+  // Watchdog: if the module graph (Three.js / MediaPipe from the CDN) failed to load,
+  // the module body never runs and window.__globeBooted stays undefined.
+  setTimeout(function () {
+    if (!window.__globeBooted) {
+      document.getElementById('loadOverlay').style.display = 'none';
+      document.getElementById('errTitle').textContent = 'Libraries failed to load';
+      document.getElementById('errMsg').textContent =
+        'Three.js or MediaPipe could not be loaded from the CDN.\nCheck your internet connection (and any ad/script blocker) and reload.';
+      document.getElementById('errorBox').classList.add('visible');
+    }
+  }, 10000);
+})();
+</script>
+</body>
+</html>
