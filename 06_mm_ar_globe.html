@@ -559,15 +559,23 @@ composer.addPass(outputPass);
 // runs in WASM in the browser. If the GLB is not DRACO-compressed, this
 // loader is simply never invoked — it costs nothing.
 // ═══════════════════════════════════════════════════════════════════════════
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+// The decoder is fetched from jsDelivr first (same host as Three.js, and the decoder
+// version is guaranteed to match three@0.165.0). If that fails, we retry with
+// Google's gstatic.com copy.
+const DRACO_PATHS = [
+  'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/',
+  'https://www.gstatic.com/draco/versioned/decoders/1.5.6/'
+];
 
-const gltfLoader = new GLTFLoader();
-gltfLoader.setDRACOLoader(dracoLoader);
+function makeGltfLoader(dracoPath) {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(dracoPath);
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+  return loader;
+}
 
-gltfLoader.load(
-  GLB_PATH,
-  (gltf) => {
+function onGltfLoaded(gltf) {
     const model = gltf.scene;
 
     // Center the model on its bounding box
@@ -603,25 +611,86 @@ gltfLoader.load(
 
     updateLoadingProgress('globe', 100);
     loadingManager.itemEnd('globe');
-  },
-  (progress) => {
-    // lengthComputable is false when the server sends no Content-Length
-    if (progress.lengthComputable && progress.total > 0) {
-      updateLoadingProgress('globe', (progress.loaded / progress.total) * 100);
+}
+
+// Parse an already-downloaded GLB, trying each DRACO decoder source in turn.
+function parseGlb(buffer, pathIndex = 0) {
+  makeGltfLoader(DRACO_PATHS[pathIndex]).parse(
+    buffer, '',
+    onGltfLoaded,
+    (err) => {
+      console.warn(`GLB parse failed with decoder ${DRACO_PATHS[pathIndex]}:`, err);
+      if (pathIndex + 1 < DRACO_PATHS.length) {
+        parseGlb(buffer, pathIndex + 1);   // retry with the next decoder source
+      } else {
+        showError(
+          `The file "${GLB_PATH}" was downloaded, but could not be decoded:\n` +
+          `${err && err.message ? err.message : err}\n\n` +
+          'If the message mentions "Failed to fetch", the DRACO decoder could not be\n' +
+          'downloaded (check your connection / ad blocker for cdn.jsdelivr.net and gstatic.com).\n' +
+          'Otherwise the file may be corrupt or use unsupported extensions.',
+          'Model could not be decoded'
+        );
+      }
     }
-  },
-  (error) => {
-    // CONCEPT: Error handling — GLB load failure must be surfaced to the
-    // student as a readable message, not a silent failure or console error.
-    const reason = (error && error.message) ? error.message : 'file not found or unreadable';
+  );
+}
+
+// Stage 1: download the GLB ourselves (with progress) so a download problem
+// can be told apart from a decoding problem.
+// CONCEPT: Error handling — a GLB load failure must be surfaced to the student
+// as a readable message that says WHICH stage failed, not a silent console error.
+async function loadGlobe() {
+  let response;
+  try {
+    response = await fetch(GLB_PATH);
+  } catch (err) {
     showError(
-      `Failed to load Da Vinci Globe model (${reason}).\n` +
-      `Make sure "${GLB_PATH}" is in the same folder as this HTML file\n` +
-      `and that the page is served over http(s)://.`,
+      `Could not reach "${GLB_PATH}" (${err && err.message ? err.message : err}).\n` +
+      `Page URL: ${location.href}\n` +
+      `Tried: ${new URL(GLB_PATH, location.href).href}\n\n` +
+      'Open that second URL in a new tab — if it does not download, your local server is not\n' +
+      'serving the file (wrong folder, or the server was started elsewhere).',
+      'Model download failed'
+    );
+    return;
+  }
+  if (!response.ok) {
+    showError(
+      `The server answered ${response.status} ${response.statusText} for\n` +
+      `${new URL(GLB_PATH, location.href).href}\n\n` +
+      `Make sure "${GLB_PATH}" is in the same folder as this HTML file (check spelling and case).`,
       'Model not found'
     );
+    return;
   }
-);
+
+  // Read the body in chunks to drive the progress bar
+  const total = Number(response.headers.get('Content-Length')) || 0;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      if (total > 0) updateLoadingProgress('globe', (loaded / total) * 95);   // last 5% = decoding
+    }
+  } catch (err) {
+    showError(`The download of "${GLB_PATH}" was interrupted: ${err && err.message ? err.message : err}`, 'Model download failed');
+    return;
+  }
+
+  const bytes = new Uint8Array(loaded);
+  let offset = 0;
+  for (const c of chunks) { bytes.set(c, offset); offset += c.length; }
+
+  // Stage 2: decode / build the scene
+  parseGlb(bytes.buffer);
+}
+loadGlobe();
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STEP 4: MediaPipe HandLandmarker initialization
