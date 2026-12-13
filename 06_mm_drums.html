@@ -149,7 +149,8 @@ body {
 #panel .hint a:hover { text-decoration: underline; }
 .tb-btn { font-family: var(--mono); font-size: 11px; padding: 5px 12px; border-radius: 8px; cursor: pointer; background: transparent; color: var(--accent2); border: 1px solid var(--accent2); white-space: nowrap; }
 .tb-btn:hover { background: rgba(167,139,250,0.12); }
-.part .pname { width: 84px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.part input[type=checkbox] { accent-color: var(--accent); flex-shrink: 0; }
+.part .pname { width: 76px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -266,6 +267,7 @@ body {
   <section>
     <div class="plabel">Parts</div>
     <div class="hint" style="margin-bottom:8px;">Each area you mark is a part. Its number matches the colour on the kit. Change its label, or set it to Off to keep it silent.</div>
+    <div class="btn-pair"><button class="btn small" id="btnShowAll">Show all</button><button class="btn small" id="btnHideAll">Hide all</button></div>
     <div id="partList"></div>
   </section>
 
@@ -772,7 +774,7 @@ function commitLasso(pts) {
 // A part has a name (shown on the screen and in the list, e.g. "Crash 2"), a label (the preset it
 // came from) and a note (the sound it plays). The note can be changed in the sound browser.
 function newPart(label, name, note = LABEL_MIDI[label] || 0) {
-  return { label, name, note, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
+  return { label, name, note, visible: true, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
 }
 
 // The next free name for a label, e.g. "Crash 1", then "Crash 2"
@@ -870,13 +872,13 @@ function computeCentres() {
 // The coloured overlay on the kit: one colour per part
 function buildOverlay() {
   let n = 0;
-  for (let t = 0; t < tri.count; t++) if (zoneOf[t]) n++;
+  for (let t = 0; t < tri.count; t++) if (zoneOf[t] && parts[zoneOf[t] - 1].visible) n++;
   const pos = new Float32Array(n * 9), col = new Float32Array(n * 9);
   const cols = parts.map((_, i) => new THREE.Color(PART_COLORS[i % PART_COLORS.length]));
   let k = 0;
   for (let t = 0; t < tri.count; t++) {
     const z = zoneOf[t];
-    if (!z) continue;
+    if (!z || !parts[z - 1].visible) continue;
     const c = cols[z - 1];
     const o = k * 9;
     for (let j = 0; j < 9; j++) pos[o + j] = tri.pos[t * 9 + j];
@@ -924,6 +926,11 @@ function buildPartList() {
   parts.forEach((p, i) => {
     const row = el('div', 'part');
     row.title = `${p.count.toLocaleString()} triangles · note ${p.note}${GM_NAMES[p.note] ? ' · ' + GM_NAMES[p.note] : ''}`;
+    const vis = document.createElement('input');
+    vis.type = 'checkbox';
+    vis.checked = p.visible;
+    vis.title = 'Show this part on the kit';
+    vis.addEventListener('change', () => { p.visible = vis.checked; buildOverlay(); });
     const num = el('span', 'num');
     num.textContent = String(i + 1);
     num.style.background = PART_COLORS[i % PART_COLORS.length];
@@ -945,7 +952,7 @@ function buildPartList() {
     del.textContent = '×';
     del.title = 'Delete this part';
     del.addEventListener('click', () => deletePart(i));
-    row.append(num, nm, sel, nn, del);
+    row.append(vis, num, nm, sel, nn, del);
     box.appendChild(row);
   });
 }
@@ -1314,7 +1321,7 @@ function drawOverlay(now) {
     octx.font = '500 11px "IBM Plex Mono", Consolas, monospace';
     octx.textAlign = 'left';
     parts.forEach((p, i) => {
-      if (!p.count) return;
+      if (!p.count || !p.visible) return;
       _v.set(p.cx, p.cy, p.cz).applyMatrix4(kit.matrixWorld).project(camera);
       if (_v.z > 1) return;
       const x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H;
@@ -1512,6 +1519,14 @@ $('btnUseNote').addEventListener('click', () => {
   buildPartList();
   setSoundStatus(`Part ${i + 1} (${parts[i].name}) now plays ${n} · ${GM_NAMES[n]}.`);
 });
+
+function setAllVisible(on) {
+  for (const p of parts) p.visible = on;
+  buildOverlay();
+  buildPartList();
+}
+$('btnShowAll').addEventListener('click', () => setAllVisible(true));
+$('btnHideAll').addEventListener('click', () => setAllVisible(false));
 
 $('chkSkeleton').addEventListener('change', (e) => { S.showSkeleton = e.target.checked; });
 
