@@ -923,7 +923,12 @@ function buildPartList() {
     box.appendChild(h);
     return;
   }
-  parts.forEach((p, i) => {
+  // Rows follow the order of the label list (Ride, Ride Bell, Tom 1 …). Each row keeps the number
+  // and colour of its part, so they still match the kit.
+  const labelRank = (label) => { const k = LABELS.findIndex(([x]) => x === label); return k < 0 ? 99 : k; };
+  const order = parts.map((_, i) => i).sort((a, b) => labelRank(parts[a].label) - labelRank(parts[b].label) || a - b);
+  order.forEach((i) => {
+    const p = parts[i];
     const row = el('div', 'part');
     row.title = `${p.count.toLocaleString()} triangles · note ${p.note}${GM_NAMES[p.note] ? ' · ' + GM_NAMES[p.note] : ''}`;
     const vis = document.createElement('input');
