@@ -284,6 +284,18 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
       </div>
     </section>
 
+    <!-- Pitch tracking: what happens when the index finger is lost for a moment -->
+    <section class="panel">
+      <div class="plabel">Pitch tracking</div>
+      <div class="row"><label class="lbl" for="rngHold">Hold during gaps</label>
+        <input type="range" id="rngHold" min="0" max="600" step="10" value="300" title="How long the last note is kept when the index finger is lost. After this the sound fades.">
+        <span class="val" id="valHold">300 ms</span>
+      </div>
+      <label class="chk" title="During a short gap (first 150 ms), continue the fingertip's recent movement. Off by default: it can overshoot if the finger changes direction.">
+        <input type="checkbox" id="chkPredict"> Predict fingertip in short gaps
+      </label>
+    </section>
+
     <!-- Effects panel: sliders only, the hands never change effects -->
     <section class="panel">
       <div class="plabel">Effects · sliders only</div>
@@ -339,7 +351,7 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
         A theremin is an instrument you play without touching it. The original senses where your hands are with two metal antennas. Here the camera does the sensing, and MediaPipe finds your hands.
       </p>
       <p>
-        Your right hand chooses the note by moving left and right. The stage is divided into one zone per note of the scale you picked, and the zones are evenly spaced on screen. Your left hand sets the loudness by moving up and down. Both hands are needed to make sound. Pitch follows the tip of your index finger. The height of your left hand sets the loudness: only the middle part of the height range is audible, and below it the sound is silent. The horizontal position of the volume hand is not used.
+        Your right hand chooses the note by moving left and right. The stage is divided into one zone per note of the scale you picked, and the zones are evenly spaced on screen. Your left hand sets the loudness by moving up and down. Both hands are needed to make sound. Pitch follows the tip of your index finger. If the finger is lost for a moment, the last note is held (see Pitch tracking). The height of your left hand sets the loudness: only the middle part of the height range is audible, and below it the sound is silent. The horizontal position of the volume hand is not used.
       </p>
       <p>
         Vibrato wobbles the pitch and tremolo wobbles the loudness. They are often confused, so watch the two indicators while you move the sliders.
@@ -471,7 +483,9 @@ const S = {
   vib:  { on: false, rate: 5.5, depth: 30 },   // depth in cents
   trem: { on: false, rate: 5,   depth: 40 },   // depth in percent
   master: 0.8,
-  camRes: '640x480', camFps: 30       // default: the most reliable on most laptops
+  camRes: '640x480', camFps: 30,      // default: the most reliable on most laptops
+  pitchHold: 300,                     // ms the last note is held when the fingertip is lost
+  predict: false                      // extrapolate the fingertip's motion in short gaps (off by default)
 };
 
 let notes = [];          // ascending MIDI note numbers, one per pitch zone
@@ -768,28 +782,78 @@ function pointFor(h, role) {
   return role === 'pitch' ? { u: h.tu, v: h.tv } : { u: h.u, v: h.v };
 }
 
-// One detection frame: assign roles, smooth their positions, and count missing frames.
-function handsUpdate(list) {
-  const r = assignRoles(list);
-  for (const role of ROLES) {
-    const h = r[role];
-    if (!h) { missing[role]++; continue; }                             // missing: keep the last position for now
-    h.role = role;
-    prevPalm[role] = { u: h.u, v: h.v };
-    if (missing[role] >= MISSING_FRAMES || !smooth[role]) {
-      smooth[role] = pointFor(h, role);                              // first sighting or returning hand: start here
-    } else {
-      const src = pointFor(h, role);
-      smooth[role].u += ALPHA[role] * (src.u - smooth[role].u);      // EMA: smoother, but a little lag
-      smooth[role].v += ALPHA[role] * (src.v - smooth[role].v);
-    }
-    missing[role] = 0;
+// Pitch memory: the fingertip's last time and velocity, so a gap can be bridged.
+const PREDICT_MAX_MS = 150;     // prediction is used only in the first 150 ms of a gap
+const PREDICT_DAMP   = 0.5;     // fraction of the extrapolated movement actually applied
+let pitchVel = { u: 0, v: 0 };  // fingertip velocity, stage fractions per millisecond (smoothed)
+let lastPitchSeen = -Infinity;  // time (ms) the fingertip was last detected
+let pitchPos = null;            // the pitch position this frame: measured, held, predicted, or null
+
+// Where the pitch is now, given how long the fingertip has been lost.
+// Within the hold: keep the note (optionally extrapolated for the first 150 ms).
+// After the hold: null, which means the pitch role is missing and the sound fades.
+function pitchEstimate(now) {
+  if (!smooth.pitch) return null;
+  const gap = now - lastPitchSeen;
+  if (gap <= 0) return smooth.pitch;
+  if (gap > S.pitchHold) return null;
+  if (S.predict && gap <= PREDICT_MAX_MS) {
+    return {
+      u: smooth.pitch.u + pitchVel.u * gap * PREDICT_DAMP,
+      v: smooth.pitch.v + pitchVel.v * gap * PREDICT_DAMP
+    };
   }
+  return smooth.pitch;
+}
+
+function handsUpdate(list, now) {
+  const r = assignRoles(list);
+
+  // Pitch: the index fingertip. The hold is measured in time, not in frames.
+  const hp = r.pitch;
+  if (hp) {
+    hp.role = 'pitch';
+    prevPalm.pitch = { u: hp.u, v: hp.v };
+    const tip = pointFor(hp, 'pitch');
+    const fresh = now - lastPitchSeen > S.pitchHold || !smooth.pitch;   // new finger, or the hold had run out
+    if (fresh) {
+      smooth.pitch = { u: tip.u, v: tip.v };
+      pitchVel = { u: 0, v: 0 };
+    } else {
+      const dt = Math.max(1, now - lastPitchSeen);
+      pitchVel.u += 0.5 * ((tip.u - smooth.pitch.u) / dt - pitchVel.u);
+      pitchVel.v += 0.5 * ((tip.v - smooth.pitch.v) / dt - pitchVel.v);
+      smooth.pitch.u += ALPHA.pitch * (tip.u - smooth.pitch.u);      // EMA smoothing of the fingertip
+      smooth.pitch.v += ALPHA.pitch * (tip.v - smooth.pitch.v);
+    }
+    lastPitchSeen = now;
+    missing.pitch = 0;
+  } else {
+    missing.pitch++;
+  }
+
+  // Volume: the palm height, with a short frame-based tolerance.
+  const hv = r.volume;
+  if (hv) {
+    hv.role = 'volume';
+    prevPalm.volume = { u: hv.u, v: hv.v };
+    if (missing.volume >= MISSING_FRAMES || !smooth.volume) {
+      smooth.volume = { u: hv.u, v: hv.v };
+    } else {
+      smooth.volume.u += ALPHA.volume * (hv.u - smooth.volume.u);
+      smooth.volume.v += ALPHA.volume * (hv.v - smooth.volume.v);
+    }
+    missing.volume = 0;
+  } else {
+    missing.volume++;
+  }
+
   hands = list;
+  pitchPos = pitchEstimate(now);
   applyMapping(
-    smooth.pitch ? smooth.pitch.u : null,
+    pitchPos ? pitchPos.u : null,
     smooth.volume ? smooth.volume.v : null,
-    missing.pitch < MISSING_FRAMES,
+    pitchPos !== null,
     missing.volume < MISSING_FRAMES
   );
 }
@@ -910,6 +974,7 @@ function stopCamera() {
   stream = null;
   video.srcObject = null;
   for (const r of ROLES) { smooth[r] = null; missing[r] = 999; prevPalm[r] = null; }
+  pitchVel = { u: 0, v: 0 }; lastPitchSeen = -Infinity; pitchPos = null;
   hands = [];
   present = false;
   targets.ampTarget = 0; targets.fadeOut = true;
@@ -931,7 +996,7 @@ function describeError(err) {
 // Detection on the mirrored frame. The frame is flipped BEFORE detection, so every landmark is
 // already in the selfie view: right on screen is right in the student's space, and the pitch
 // rises toward the right.
-function processLandmarks(res) {
+function processLandmarks(res, now) {
   const lms = (res && res.landmarks) ? res.landmarks : [];
   const cov = coverMap();
   if (!cov) return;
@@ -947,7 +1012,7 @@ function processLandmarks(res) {
       lm
     };
   });
-  handsUpdate(list);
+  handsUpdate(list, now);
 }
 
 // ───────────────────────────── STEP 9: audio start and stop ──────────────────
@@ -1052,6 +1117,9 @@ $('rngVibDepth').addEventListener('input', (e) => { S.vib.depth = Number(e.targe
 $('chkTrem').addEventListener('change', (e) => { S.trem.on = e.target.checked; $('tremDot').classList.toggle('on', S.trem.on); pushConfig(); });
 $('rngTremRate').addEventListener('input', (e) => { S.trem.rate = Number(e.target.value); $('valTremRate').textContent = `${S.trem.rate.toFixed(1)} Hz`; pushConfig(); });
 $('rngTremDepth').addEventListener('input', (e) => { S.trem.depth = Number(e.target.value); $('valTremDepth').textContent = `${S.trem.depth} %`; pushConfig(); });
+
+$('rngHold').addEventListener('input', (e) => { S.pitchHold = Number(e.target.value); $('valHold').textContent = `${S.pitchHold} ms`; });
+$('chkPredict').addEventListener('change', (e) => { S.predict = e.target.checked; });
 
 $('rngMaster').addEventListener('input', (e) => { S.master = Number(e.target.value); $('valMaster').textContent = S.master.toFixed(2); pushConfig(); });
 
@@ -1237,7 +1305,7 @@ function drawHands(W, H, cov) {
 let cursor = null;
 function drawCursorAndMarker(W, H, g, lvl) {
   cursor = null;
-  if (cameraOn && smooth.pitch && missing.pitch < MISSING_FRAMES) cursor = { x: smooth.pitch.u * W, y: smooth.pitch.v * H };
+  if (cameraOn && pitchPos) cursor = { x: pitchPos.u * W, y: pitchPos.v * H };
   else if (!cameraOn && mouse.down) cursor = { x: mouse.u * W, y: mouse.v * H };
 
   const fancy = S.detail !== 'minimal';
@@ -1311,7 +1379,13 @@ function drawParticles() {
 function drawHints(W, H) {
   const msgs = [];
   if (!cameraOn && !mouse.down) msgs.push('Camera off: press and hold the mouse on the stage to play');
-  else if (cameraOn && !present) msgs.push('Show both hands to play');
+  else if (cameraOn && !present) {
+    const pitchLost = pitchPos === null;
+    const volLost = missing.volume >= MISSING_FRAMES;
+    msgs.push(pitchLost && volLost ? 'Show both hands to play'
+      : pitchLost ? 'Pitch hand lost: bring the index finger back into view'
+      : 'Volume hand lost: bring the hand back into view');
+  }
   if (present && !synth.running) msgs.push('Press Start Audio');
   if (!msgs.length) return;
   sg.font = `500 12px ${MONO}`;
@@ -1459,7 +1533,7 @@ function frame(now) {
     try {
       const res = landmarker.detectForVideo(mirror, performance.now());
       detCount++;
-      processLandmarks(res);
+      processLandmarks(res, now);
     } catch (err) {
       console.warn('Hand detection failed for this frame:', err);
     }
@@ -1494,6 +1568,9 @@ if (!window.AudioWorkletNode || !navigator.mediaDevices) {
   audBtn.disabled = true;
   camBtn.disabled = true;
 }
+$('rngHold').value = S.pitchHold;
+$('valHold').textContent = `${S.pitchHold} ms`;
+$('chkPredict').checked = S.predict;
 $('selCamRes').value = S.camRes;
 $('selCamFps').value = String(S.camFps);
 updatePills();
