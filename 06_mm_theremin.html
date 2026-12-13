@@ -307,8 +307,8 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
     <section class="panel">
       <div class="plabel">Output</div>
       <div class="row"><label class="lbl" for="rngMaster">Master volume</label>
-        <input type="range" id="rngMaster" min="0" max="1" step="0.01" value="0.5" title="Keep this conservative, and use headphones.">
-        <span class="val" id="valMaster">0.50</span>
+        <input type="range" id="rngMaster" min="0" max="1" step="0.01" value="0.8" title="Keep this conservative, and use headphones.">
+        <span class="val" id="valMaster">0.80</span>
       </div>
       <div class="meter"><div id="meterFill"></div></div>
       <div class="meter-row"><span>output level</span><span id="meterDb">—</span></div>
@@ -321,7 +321,7 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
         A theremin is an instrument you play without touching it. The original senses where your hands are with two metal antennas. Here the camera does the sensing, and MediaPipe finds your hands.
       </p>
       <p>
-        Your right hand chooses the note by moving left and right. The stage is divided into one zone per note of the scale you picked, and the zones are evenly spaced on screen. Your left hand sets the loudness by moving up and down. Both hands are needed to make sound. The vertical position of the pitch hand is not used, and the horizontal position of the volume hand is not used.
+        Your right hand chooses the note by moving left and right. The stage is divided into one zone per note of the scale you picked, and the zones are evenly spaced on screen. Your left hand sets the loudness by moving up and down. Both hands are needed to make sound. Pitch follows the tip of your index finger. The height of your left hand sets the loudness: only the middle part of the height range is audible, and below it the sound is silent. The horizontal position of the volume hand is not used.
       </p>
       <p>
         Vibrato wobbles the pitch and tremolo wobbles the loudness. They are often confused, so watch the two indicators while you move the sliders.
@@ -351,16 +351,19 @@ const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10
 const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-// Palm smoothing: exponential moving average. Lower = smoother but laggier.
-const POS_ALPHA = 0.30;
+// Smoothing (exponential moving average; lower = smoother but laggier), per role.
+// Pitch follows the index fingertip, which jitters more, so it is smoothed more.
+// Volume follows the palm height and is smoothed less, so the response feels immediate.
+const ALPHA = { pitch: 0.25, volume: 0.6 };
 // Role debounce: a hand must be missing for this many detection frames before its role counts as missing.
 const MISSING_FRAMES = 4;
 // Hysteresis on the note zones, as a fraction of one zone width.
 const HYST = 0.18;
-// Volume strip: vertical range inside the stage (fractions of the height, measured from the top).
-const VOL_TOP = 0.15, VOL_BOTTOM = 0.85;
+// Volume strip: the audible band of the hand's height (fractions of the stage height, from the top).
+// Below VOL_BOTTOM the sound is silent, so a resting hand gives clean silence.
+const VOL_TOP = 0.25, VOL_BOTTOM = 0.80;
 // Decibel range of the volume hand: from −DB_RANGE dB just above the bottom, up to 0 dB at the top.
-const DB_RANGE = 50;
+const DB_RANGE = 40;
 // Note-history window in milliseconds.
 const WINDOW_MS = 9000;
 // Highest note allowed (MIDI 95 = B6 ≈ 1976 Hz): keeps the top of the scale below about 2 kHz.
@@ -446,7 +449,7 @@ const S = {
   swap: false, camBg: true, detail: 'normal',
   vib:  { on: false, rate: 5.5, depth: 30 },   // depth in cents
   trem: { on: false, rate: 5,   depth: 40 },   // depth in percent
-  master: 0.5
+  master: 0.8
 };
 
 let notes = [];          // ascending MIDI note numbers, one per pitch zone
@@ -472,6 +475,7 @@ const onVolumeSide = (u) => (S.swap ? u >= geom().divider : u <= geom().divider)
 const ROLES = ['pitch', 'volume'];
 const smooth  = { pitch: null, volume: null };   // smoothed palm position per role, stage fractions {u, v}
 const missing = { pitch: 999, volume: 999 };     // detection frames since the role was last seen
+const prevPalm = { pitch: null, volume: null }; // palm position of each role in the last frame (for sticky matching)
 let hands = [];              // detected hands for drawing: { u, v, lm, role }
 let noteIdx = null;          // current note index (after quantising with hysteresis)
 let vol = { amp: 0, db: -Infinity, level: 0 };   // latest volume reading from the volume hand
@@ -702,7 +706,7 @@ function quantise(u) {
 function volumeReading(v) {
   const level = clamp((VOL_BOTTOM - v) / (VOL_BOTTOM - VOL_TOP), 0, 1);
   if (level <= 0) return { amp: 0, db: -Infinity, level: 0 };           // bottom of the range = true silence
-  const db = -DB_RANGE + DB_RANGE * level;                              // −50 dB just above the bottom, 0 dB at the top
+  const db = -DB_RANGE + DB_RANGE * level;                              // −40 dB just above the bottom, 0 dB at the top
   return { amp: Math.pow(10, db / 20), db, level };
 }
 
@@ -715,12 +719,12 @@ function assignRoles(list) {
     const [a, b] = list;
     // Sticky: when both roles were tracked, keep the assignment that matches the previous positions,
     // so crossing the hands briefly does not swap the roles.
-    const tracked = smooth.pitch && smooth.volume &&
+    const tracked = prevPalm.pitch && prevPalm.volume &&
       missing.pitch < MISSING_FRAMES && missing.volume < MISSING_FRAMES;
     let aIsVolume;
     if (tracked) {
-      const straight = dist(a, smooth.volume) + dist(b, smooth.pitch);
-      const crossed  = dist(a, smooth.pitch)  + dist(b, smooth.volume);
+      const straight = dist(a, prevPalm.volume) + dist(b, prevPalm.pitch);
+      const crossed  = dist(a, prevPalm.pitch)  + dist(b, prevPalm.volume);
       aIsVolume = straight <= crossed;
     } else {
       // The volume hand is the one farther toward the volume side of the screen.
@@ -736,6 +740,12 @@ function assignRoles(list) {
   return res;
 }
 
+// Which point of the hand drives each role. Pitch: the index fingertip, for aiming.
+// Volume: the palm centre, which is steadier when the hand moves up and down.
+function pointFor(h, role) {
+  return role === 'pitch' ? { u: h.tu, v: h.tv } : { u: h.u, v: h.v };
+}
+
 // One detection frame: assign roles, smooth their positions, and count missing frames.
 function handsUpdate(list) {
   const r = assignRoles(list);
@@ -743,11 +753,13 @@ function handsUpdate(list) {
     const h = r[role];
     if (!h) { missing[role]++; continue; }                             // missing: keep the last position for now
     h.role = role;
+    prevPalm[role] = { u: h.u, v: h.v };
     if (missing[role] >= MISSING_FRAMES || !smooth[role]) {
-      smooth[role] = { u: h.u, v: h.v };                              // first sighting or returning hand: start here
+      smooth[role] = pointFor(h, role);                              // first sighting or returning hand: start here
     } else {
-      smooth[role].u += POS_ALPHA * (h.u - smooth[role].u);          // EMA: smoother, but a little lag
-      smooth[role].v += POS_ALPHA * (h.v - smooth[role].v);
+      const src = pointFor(h, role);
+      smooth[role].u += ALPHA[role] * (src.u - smooth[role].u);      // EMA: smoother, but a little lag
+      smooth[role].v += ALPHA[role] * (src.v - smooth[role].v);
     }
     missing[role] = 0;
   }
@@ -862,7 +874,7 @@ function stopCamera() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
-  for (const r of ROLES) { smooth[r] = null; missing[r] = 999; }
+  for (const r of ROLES) { smooth[r] = null; missing[r] = 999; prevPalm[r] = null; }
   hands = [];
   present = false;
   targets.ampTarget = 0; targets.fadeOut = true;
@@ -890,10 +902,13 @@ function processLandmarks(res) {
   if (!cov) return;
   const W = stage.clientWidth, H = stage.clientHeight;
   const list = lms.map((lm) => {
-    const p = palmOf(lm);
+    const p = palmOf(lm);                 // palm centre: volume, and role matching
+    const t = lm[8];                      // index fingertip: pitch
     return {
       u: (cov.dx + p.x * cov.dw) / W,
       v: (cov.dy + p.y * cov.dh) / H,
+      tu: (cov.dx + t.x * cov.dw) / W,
+      tv: (cov.dy + t.y * cov.dh) / H,
       lm
     };
   });
@@ -1104,7 +1119,7 @@ function drawVolumeStrip(W, H, g) {
   const top = VOL_TOP * H, bot = VOL_BOTTOM * H;
   // Track
   sg.fillStyle = 'rgba(255,152,0,0.06)';
-  sg.fillRect(x0, 0.06 * H, sw, 0.88 * H);
+  sg.fillRect(x0, top, sw, bot - top);
   // Filled portion, from the bottom up to the current level
   if (present && vol.level > 0) {
     const fillTop = bot - vol.level * (bot - top);
@@ -1129,6 +1144,12 @@ function drawVolumeStrip(W, H, g) {
     sg.strokeStyle = WARM;
     sg.lineWidth = 2;
     sg.beginPath(); sg.moveTo(x0 - 4, y); sg.lineTo(x0 + sw + 4, y); sg.stroke();
+    // Large dB readout, so the student can see what they are aiming for
+    sg.fillStyle = WARM;
+    sg.font = `600 14px ${MONO}`;
+    sg.textAlign = 'center';
+    const txt = Number.isFinite(vol.db) ? `${vol.db.toFixed(0)} dB` : 'silent';
+    sg.fillText(txt, x0 + sw / 2, Math.max(y - 8, 0.12 * H));
   }
 }
 
@@ -1148,6 +1169,11 @@ function drawHands(W, H, cov) {
     sg.fillStyle = col;
     for (const p of pts) { sg.beginPath(); sg.arc(p.x, p.y, 2.2, 0, TAU); sg.fill(); }
     sg.globalAlpha = 1;
+    if (h.role === 'pitch') {                 // ring on the fingertip that drives the pitch
+      sg.strokeStyle = ACC;
+      sg.lineWidth = 2;
+      sg.beginPath(); sg.arc(pts[8].x, pts[8].y, 7, 0, TAU); sg.stroke();
+    }
     if (h.role) {
       sg.font = `600 10px ${MONO}`;
       sg.textAlign = 'center';
