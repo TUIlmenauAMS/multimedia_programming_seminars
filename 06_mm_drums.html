@@ -59,6 +59,23 @@ body {
 .tb-badge { font-family: var(--mono); font-size: 10px; padding: 3px 10px; border-radius: 20px; color: var(--accent2); background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.28); white-space: nowrap; }
 .tb-spacer { flex: 1; }
 .tb-name { font-family: var(--mono); font-size: 10px; color: var(--text-2); }
+.tb-identity { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.tb-identity img { height: 30px; border-radius: 5px; display: block; }
+.tb-identity-text { display: flex; flex-direction: column; gap: 1px; }
+.tb-sep { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+.tb-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.tb-author { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.tb-author-label { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.tb-author-name { font-family: var(--mono); font-size: 10px; color: var(--text); font-weight: 500; white-space: nowrap; }
+.li-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(79,156,249,0.10); color: #4f9cf9; font-family: var(--mono);
+  font-size: 10px; padding: 2px 9px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+.li-badge:hover { background: rgba(79,156,249,0.2); }
+#topbar .tb-spacer { flex: 1; }
+@media (max-width: 900px) { .tb-chapter, .tb-sep, .tb-author-label { display: none; } }
 
 /* ── Layers: camera (z0) · kit in 3D (z1) · 2D overlay (z2) · panel (z10) ── */
 #video {
@@ -131,14 +148,26 @@ body {
 <body>
 
 <header id="topbar">
-  <div>
-    <div class="tb-line1">Multimediaprogrammierung</div>
-    <div class="tb-line2">Technische Universität Ilmenau</div>
+  <div class="tb-identity">
+    <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'">
+    <div class="tb-identity-text">
+      <div class="tb-line1">Multimediaprogrammierung</div>
+      <div class="tb-line2">Technische Universität Ilmenau</div>
+    </div>
   </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chapter">Chapter 06 · MediaPipe</div>
   <div class="tb-badge">Demo — 3D Drum Kit</div>
   <div class="tb-spacer"></div>
   <button class="tb-btn" id="hidePanelBtn">Hide panel</button>
-  <div class="tb-name">Demo by Renato Fera P.</div>
+  <div class="tb-author">
+    <span class="tb-author-label">Demo created by</span>
+    <span class="tb-author-name">Renato Fera P.</span>
+    <a class="li-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+      LinkedIn
+    </a>
+  </div>
 </header>
 
 <video id="video" playsinline muted autoplay></video>
@@ -167,6 +196,12 @@ body {
 
   <section>
     <div class="plabel">Playing</div>
+    <div class="row"><label class="lbl" for="selFinger">Finger mode</label>
+      <select id="selFinger">
+        <option value="pinch" selected>Pinch: thumb and index close</option>
+        <option value="touch">Touch: index enters a part</option>
+      </select>
+    </div>
     <div class="row"><label class="lbl" for="rngLock">Re-hit lockout</label>
       <input type="range" id="rngLock" min="40" max="300" step="5" value="120" title="Time after a hit before the same part can sound again (fingers only).">
       <span class="val" id="valLock">120 ms</span>
@@ -249,6 +284,13 @@ const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_land
 const KIT_SIZE   = 3.0;        // the kit's largest dimension, in scene units
 const CAM_Z      = 4;          // camera distance from the kit
 const TIP        = 8;          // index fingertip landmark
+const THUMB_TIP  = 4;          // thumb tip landmark
+const WRIST      = 0;
+const MIDDLE_MCP = 9;          // knuckle of the middle finger, used to measure the hand size
+const PINCH_CLOSE = 0.35;      // thumb-index distance, as a share of the hand size, that counts as a pinch
+const PINCH_OPEN  = 0.55;      // the fingers must open this far before the next pinch
+const PINCH_VELOCITY = 100;    // fixed loudness for a pinch
+const FINGER_VELOCITY = 100;   // fixed loudness for a touch with the index finger
 const MATCH_PX   = 120;        // max distance (px) to match a fingertip to the previous frame
 const MOUSE_VELOCITY = 100;    // fixed loudness for the right mouse button
 const DRAG_PX    = 4;          // a press that moves less than this counts as a click
@@ -270,7 +312,7 @@ const PART_COLORS = ['#ff7043', '#ffca28', '#66bb6a', '#29b6f6', '#ab47bc', '#ec
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
-const S = { lockMs: 120, showZones: true, calib: false, tool: 'paint', newLabel: 'Kick', edgeDeg: 40 };
+const S = { lockMs: 120, showZones: true, calib: false, tool: 'paint', newLabel: 'Kick', edgeDeg: 40, fingerMode: 'pinch' };
 const view = { ...DEFAULT_VIEW };
 
 // ───────────────────────────── DOM ───────────────────────────────────────────
@@ -970,6 +1012,7 @@ $('testBtn').addEventListener('click', () => {
 let visionMod = null, landmarker = null, stream = null;
 let running = false, lastVideoTime = -1;
 let trackers = [], trackId = 1, lastTips = [];
+let pinchTrackers = [];
 
 async function ensureLandmarker() {
   if (landmarker) return;
@@ -1004,6 +1047,7 @@ function stopCamera() {
   video.srcObject = null;
   video.classList.remove('on');
   trackers = [];
+  pinchTrackers = [];
   lastTips = [];
   setCamPill(false);
 }
@@ -1054,16 +1098,55 @@ function updateTips(tips, now) {
     if (p === tr.part) continue;
     tr.part = p;
     if (prev && p >= 0 && now >= parts[p].lockUntil) {
-      const dt = now - prev.t;
-      const speed = dt > 0 ? Math.hypot(tip.x - prev.x, tip.y - prev.y) / dt : 0;   // px per ms
-      const velocity = Math.max(30, Math.min(127, Math.round(30 + speed * 45)));
-      playPart(p, velocity);
+      playPart(p, FINGER_VELOCITY);
       parts[p].lockUntil = now + S.lockMs;
     }
   }
 }
 
 // ───────────────────────────── drawing the overlay ───────────────────────────
+// ───────────────────────────── pinch mode ───────────────────────────────────
+// A pinch is the thumb tip and the index tip coming together. The part under the middle of the
+// pinch plays once, when the fingers close. The fingers must open again before the next pinch.
+// The distance is measured against the hand's size, so it works at any distance from the camera.
+function updatePinch(hands, now) {
+  if (!tri) return;
+  const used = new Set();
+  const entries = [];
+  for (const h of hands) {
+    let best = null, bestD = MATCH_PX;
+    for (const t of pinchTrackers) {
+      if (used.has(t)) continue;
+      const d = Math.hypot(h.index.x - t.x, h.index.y - t.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    if (!best) {
+      best = { x: h.index.x, y: h.index.y, closed: false };
+      pinchTrackers.push(best);
+    }
+    best.x = h.index.x; best.y = h.index.y;
+    used.add(best);
+    entries.push({ tr: best, h });
+  }
+  pinchTrackers = pinchTrackers.filter((t) => used.has(t));
+  if (!entries.length) return;
+
+  renderPick();
+  for (const { tr, h } of entries) {
+    const ratio = Math.hypot(h.thumb.x - h.index.x, h.thumb.y - h.index.y) / h.size;
+    if (!tr.closed && ratio < PINCH_CLOSE) {
+      tr.closed = true;
+      const p = partAt((h.thumb.x + h.index.x) / 2, (h.thumb.y + h.index.y) / 2);
+      if (p >= 0 && now >= parts[p].lockUntil) {
+        playPart(p, PINCH_VELOCITY);
+        parts[p].lockUntil = now + S.lockMs;
+      }
+    } else if (tr.closed && ratio > PINCH_OPEN) {
+      tr.closed = false;
+    }
+  }
+}
+
 const _v = new THREE.Vector3();
 let lassoPts = null;     // the loop being drawn, in screen pixels
 
@@ -1256,6 +1339,12 @@ startBtn.addEventListener('click', async () => {
   }
 });
 
+$('selFinger').addEventListener('change', (e) => {
+  S.fingerMode = e.target.value;
+  trackers = [];
+  pinchTrackers = [];
+});
+
 $('rngLock').addEventListener('input', (e) => { S.lockMs = Number(e.target.value); $('valLock').textContent = `${S.lockMs} ms`; });
 $('chkZones').addEventListener('change', (e) => {
   S.showZones = e.target.checked;
@@ -1284,9 +1373,17 @@ function frame() {
     lastVideoTime = video.currentTime;
     try {
       const res = landmarker.detectForVideo(video, performance.now());
-      const tips = (res.landmarks || []).map((lm) => toScreen(lm[TIP].x, lm[TIP].y));
-      lastTips = tips;
-      updateTips(tips, performance.now());
+      const hands = (res.landmarks || []).map((lm) => {
+        const index = toScreen(lm[TIP].x, lm[TIP].y);
+        const thumb = toScreen(lm[THUMB_TIP].x, lm[THUMB_TIP].y);
+        const wrist = toScreen(lm[WRIST].x, lm[WRIST].y);
+        const knuckle = toScreen(lm[MIDDLE_MCP].x, lm[MIDDLE_MCP].y);
+        const size = Math.max(1, Math.hypot(wrist.x - knuckle.x, wrist.y - knuckle.y));
+        return { index, thumb, size };
+      });
+      lastTips = hands.map((h) => h.index);
+      if (S.fingerMode === 'pinch') updatePinch(hands, performance.now());
+      else updateTips(lastTips, performance.now());
     } catch (err) {
       console.warn('Hand detection failed for this frame:', err);
     }
