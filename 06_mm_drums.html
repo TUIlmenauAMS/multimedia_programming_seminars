@@ -122,6 +122,10 @@ body {
 #fileBox input { font-family: var(--mono); font-size: 11px; color: var(--text); }
 #calFile { display: none; }
 #edgeRow { display: flex; }
+#panel.hidden { display: none; }
+.tb-btn { font-family: var(--mono); font-size: 11px; padding: 5px 12px; border-radius: 8px; cursor: pointer; background: transparent; color: var(--accent2); border: 1px solid var(--accent2); white-space: nowrap; }
+.tb-btn:hover { background: rgba(167,139,250,0.12); }
+.part .pname { width: 84px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -133,6 +137,7 @@ body {
   </div>
   <div class="tb-badge">Demo — 3D Drum Kit</div>
   <div class="tb-spacer"></div>
+  <button class="tb-btn" id="hidePanelBtn">Hide panel</button>
   <div class="tb-name">Demo by Renato Fera P.</div>
 </header>
 
@@ -153,7 +158,7 @@ body {
       <div class="hint" style="margin:8px 0 4px;">Opened from disk, so choose the kit file (tama_drum_kit.glb):</div>
       <input type="file" id="glbFile" accept=".glb">
     </div>
-    <button class="btn" id="startBtn" disabled>Start Drums</button>
+    <button class="btn" id="startBtn" disabled>Start Camera</button>
     <div class="btn-pair">
       <button class="btn small" id="testBtn" disabled title="Plays a kick, to check the sound">Test sound</button>
       <button class="btn small" id="resetBtn" title="Return the kit to its starting view">Reset view</button>
@@ -425,7 +430,24 @@ function onKitLoaded(scene) {
 
   startBtn.disabled = false;
   $('testBtn').disabled = false;
-  setStatus('Kit loaded. Turn on Calibration mode to mark the drum parts, or load a saved calibration. Then press Start Drums.');
+  setStatus('Kit loaded. Turn on Calibration mode to mark the drum parts, or load a saved calibration.');
+  loadSounds();
+}
+
+// The sounds are loaded as soon as the kit is, so the mouse can play without the camera
+async function loadSounds() {
+  try {
+    if (!audioCtx) audioCtx = new AudioContext();   // may start suspended until the first click
+    if (!samples.length) await loadSoundfont();
+    setStatus(`Sounds ready. Right click a part to play it, or press Start Camera for finger play.`);
+  } catch (err) {
+    setStatus(`Sound problem: ${err.message}`);
+  }
+}
+
+// Browsers only let sound start after a click, so every click that plays a sound calls this
+function unlockAudio() {
+  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
 }
 
 // ───────────────────────────── the triangles of the kit ──────────────────────
@@ -632,8 +654,19 @@ function commitLasso(pts) {
 }
 
 // ───────────────────────────── parts: storing, compacting, undo ──────────────
-function newPart(label) {
-  return { label, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
+// A part has a name (shown on the screen and in the list, e.g. "Crash 2") and a label (its sound).
+// Parts with the same label keep separate names, so two crashes can play the same sound.
+function newPart(label, name) {
+  return { label, name, count: 0, cx: 0, cy: 0, cz: 0, lockUntil: 0, flashUntil: 0 };
+}
+
+// The next free name for a label, e.g. "Crash 1", then "Crash 2"
+function nextName(label, ignore) {
+  const used = new Set(parts.filter((p) => p !== ignore).map((p) => p.name));
+  for (let k = 1; ; k++) {
+    const n = `${label} ${k}`;
+    if (!used.has(n)) return n;
+  }
 }
 
 function pushUndo() {
@@ -655,7 +688,7 @@ function undoLast() {
 function commitPart(list, label) {
   if (!list || !list.length) return 0;
   pushUndo();
-  parts.push(newPart(label));
+  parts.push(newPart(label, nextName(label)));
   const id = parts.length;
   for (let i = 0; i < list.length; i++) zoneOf[list[i]] = id;
   compact();
@@ -762,20 +795,25 @@ function buildPartList() {
   }
   parts.forEach((p, i) => {
     const row = el('div', 'part');
+    row.title = `${p.count.toLocaleString()} triangles`;
     const num = el('span', 'num');
     num.textContent = String(i + 1);
     num.style.background = PART_COLORS[i % PART_COLORS.length];
-    const meta = el('span', 'meta');
-    meta.textContent = `${p.count.toLocaleString()} tris`;
+    const nm = el('span', 'pname');
+    nm.textContent = p.name;
     const sel = document.createElement('select');
     for (const [label] of LABELS) sel.appendChild(new Option(label, label));
     sel.value = p.label;
-    sel.addEventListener('change', () => { p.label = sel.value; });
+    sel.addEventListener('change', () => {
+      p.label = sel.value;
+      p.name = nextName(sel.value, p);
+      buildPartList();
+    });
     const del = el('button', 'del');
     del.textContent = '×';
     del.title = 'Delete this part';
     del.addEventListener('click', () => deletePart(i));
-    row.append(num, meta, sel, del);
+    row.append(num, nm, sel, del);
     box.appendChild(row);
   });
 }
@@ -806,7 +844,7 @@ function saveCalibration() {
       min: tri.box.min.map(round3),
       max: tri.box.max.map(round3)
     },
-    parts: parts.map((p, i) => ({ label: p.label, ranges: rangesOf(i + 1) }))
+    parts: parts.map((p, i) => ({ label: p.label, name: p.name, ranges: rangesOf(i + 1) }))
   };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -840,7 +878,9 @@ async function loadCalibration(file) {
   parts = [];
   for (const entry of data.parts) {
     const label = LABEL_MIDI[entry.label] !== undefined ? entry.label : 'Off';
-    parts.push(newPart(label));
+    const saved = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const name = saved && !parts.some((p) => p.name === saved) ? saved : nextName(label);
+    parts.push(newPart(label, name));
     const id = parts.length;
     const r = Array.isArray(entry.ranges) ? entry.ranges : [];
     for (let i = 0; i + 1 < r.length; i += 2) {
@@ -915,16 +955,11 @@ function playPart(p, velocity) {
   part.flashUntil = performance.now() + 160;
 }
 
-$('testBtn').addEventListener('click', async () => {
-  try {
-    if (!audioCtx) audioCtx = new AudioContext();
-    await audioCtx.resume();
-    if (!samples.length) await loadSoundfont();
-    playNote(36, 110);
-    setStatus(`Sounds ready (${samples.length} samples). Test kick played.`);
-  } catch (err) {
-    setStatus(`Sound problem: ${err.message}`);
-  }
+$('testBtn').addEventListener('click', () => {
+  unlockAudio();
+  if (!samples.length) { setStatus('The sounds are still loading. Try again in a moment.'); return; }
+  playNote(36, 110);
+  setStatus(`Test kick played (${samples.length} samples).`);
 });
 
 // ───────────────────────────── hand tracking ─────────────────────────────────
@@ -1052,7 +1087,7 @@ function drawOverlay(now) {
       const color = PART_COLORS[i % PART_COLORS.length];
       const active = p.label !== 'Off';
       const flash = p.flashUntil > now;
-      const text = `${i + 1} ${p.label}`;
+      const text = p.name;
       const tw = octx.measureText(text).width + 10;
       octx.fillStyle = flash ? 'rgba(255,255,255,0.35)' : 'rgba(10,10,14,0.8)';
       octx.fillRect(x - tw / 2, y - 8, tw, 16);
@@ -1099,6 +1134,7 @@ canvas3d.addEventListener('pointerdown', (e) => {
   if (e.button === 2) {
     // Right click: play the part under the pointer at a fixed loudness
     e.preventDefault();
+    unlockAudio();
     if (!tri) return;
     renderPick();
     const p = partAt(e.clientX, e.clientY);
@@ -1196,20 +1232,18 @@ $('calFile').addEventListener('change', (e) => {
 
 // ───────────────────────────── start / stop ──────────────────────────────────
 startBtn.addEventListener('click', async () => {
-  if (running) { stopCamera(); startBtn.textContent = 'Start Drums'; setStatus('Stopped.'); return; }
+  if (running) { stopCamera(); startBtn.textContent = 'Start Camera'; setStatus('Camera stopped. Right click still plays the parts.'); return; }
   startBtn.disabled = true;
   try {
-    if (!audioCtx) audioCtx = new AudioContext();
-    await audioCtx.resume();                                  // the browser allows sound after this click
-    if (!samples.length) await loadSoundfont();
+    unlockAudio();                                            // the browser allows sound after this click
     setStatus('Loading hand tracking…');
     await ensureLandmarker();
     setStatus('Opening the camera…');
     await startCamera();
     running = true;
     setCamPill(true);
-    startBtn.textContent = 'Stop Drums';
-    setStatus('Ready. Touch a part with your index finger, or right click a part.');
+    startBtn.textContent = 'Stop Camera';
+    setStatus('Camera on. Touch a part with your index finger, or right click a part.');
   } catch (err) {
     setStatus(`Could not start: ${err && err.message ? err.message : err}`);
     stopCamera();
@@ -1222,6 +1256,11 @@ $('rngLock').addEventListener('input', (e) => { S.lockMs = Number(e.target.value
 $('chkZones').addEventListener('change', (e) => {
   S.showZones = e.target.checked;
   overlayMesh.visible = S.showZones && parts.length > 0;
+});
+
+$('hidePanelBtn').addEventListener('click', () => {
+  const hidden = $('panel').classList.toggle('hidden');
+  $('hidePanelBtn').textContent = hidden ? 'Show panel' : 'Hide panel';
 });
 
 window.addEventListener('resize', () => {
