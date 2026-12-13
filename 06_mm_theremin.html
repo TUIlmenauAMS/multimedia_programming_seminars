@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimediaprogrammierung — Chapter 06: MediaPipe — Theremin</title>
+
+<!--
+  author:    Renato Fera P.
+  course:    Multimediaprogrammierung
+  chapter:   Chapter 06: MediaPipe
+  institute: TU Ilmenau AMS
+
+  Two-Hand Scale Theremin (web version of Demo 06.4).
+  Right hand = pitch, locked to a scale. Left hand = volume, on a decibel curve.
+  Sound is made by an AudioWorklet. Hand tracking is MediaPipe Tasks (HandLandmarker).
+  Shared techniques with the AR Da Vinci Globe demo (06_mm_ar_globe.html): the pinned
+  MediaPipe Tasks setup and the cover-crop mapping of the camera image to the screen.
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0a0a0e;
+  --surface:   #12121a;
+  --border:    #252b38;
+  --text:      #d8dce6;
+  --text-2:    #8a91a6;
+  --muted:     #5a6175;
+  --accent:    #4fc3f7;     /* pitch hand and its elements */
+  --warm:      #ff9800;     /* volume hand and the volume strip */
+  --green:     #76ff03;     /* detected / active */
+  --accent2:   #a78bfa;
+  --mono:      'IBM Plex Mono', 'JetBrains Mono', Consolas, Menlo, monospace;
+  --sans:      'IBM Plex Sans', system-ui, sans-serif;
+}
+
+html, body { background: var(--bg); color: var(--text); font-family: var(--sans); }
+body { min-height: 100vh; }
+
+/* ═══════════ TOP BAR ═══════════ */
+#topbar {
+  position: sticky; top: 0; z-index: 20; height: 52px;
+  display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  background: rgba(13,15,20,0.96); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.tb-identity { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.tb-identity img { height: 30px; border-radius: 5px; display: block; }
+.tb-identity-text { display: flex; flex-direction: column; gap: 1px; }
+.tb-line1 { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.03em; white-space: nowrap; }
+.tb-line2 { font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.tb-sep   { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+.tb-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.tb-badge {
+  font-family: var(--mono); font-size: 10px; white-space: nowrap; padding: 3px 10px; border-radius: 20px;
+  color: var(--accent2); background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.28);
+}
+.tb-spacer { flex: 1; }
+.tb-author { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.tb-muted  { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.tb-name   { font-family: var(--mono); font-size: 10px; font-weight: 500; }
+.li-badge {
+  font-family: var(--mono); font-size: 10px; padding: 2px 9px; border-radius: 20px; text-decoration: none;
+  color: var(--accent); background: rgba(79,156,249,0.10); border: 1px solid rgba(79,156,249,0.22);
+}
+.li-badge:hover { background: rgba(79,156,249,0.2); }
+
+/* ═══════════ LAYOUT: two columns ═══════════ */
+.layout {
+  display: grid; grid-template-columns: minmax(520px, 1fr) 390px; gap: 18px;
+  padding: 18px 20px; min-width: 1000px;
+}
+.main-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+
+#stage {
+  width: 100%; height: auto; aspect-ratio: 4 / 3; display: block;
+  border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+  touch-action: none; cursor: crosshair;
+}
+#history {
+  width: 100%; height: 140px; display: block;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--bg);
+}
+.caption { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.06em; }
+
+.side {
+  min-width: 0; display: flex; flex-direction: column; gap: 12px;
+  max-height: calc(100vh - 88px); overflow-y: auto; padding-right: 4px;
+}
+
+/* ═══════════ PANELS ═══════════ */
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+}
+.plabel {
+  font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.10em; text-transform: uppercase;
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+}
+.head h1 { font-size: 19px; font-weight: 500; line-height: 1.25; }
+.head .sub { font-size: 12.5px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
+.head .author { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 6px; }
+
+/* status */
+.status-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.s-label { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+.pill {
+  font-family: var(--mono); font-size: 10px; padding: 2px 10px; border-radius: 20px;
+  color: var(--muted); border: 1px solid var(--border);
+}
+.pill.on   { color: var(--green); border-color: rgba(118,255,3,0.4); background: rgba(118,255,3,0.08); }
+.pill.busy { color: var(--warm);  border-color: rgba(255,152,0,0.4); background: rgba(255,152,0,0.08); }
+.btn-row { display: flex; gap: 8px; margin: 10px 0; }
+.btn {
+  flex: 1; font-family: var(--mono); font-size: 12px; padding: 9px 8px; border-radius: 8px; cursor: pointer;
+  background: transparent; color: var(--accent2); border: 1px solid var(--accent2); transition: background 0.15s;
+}
+.btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.status-text { font-family: var(--mono); font-size: 11px; color: var(--text-2); line-height: 1.5; min-height: 2.6em; }
+
+/* readouts */
+.readout-note { font-family: var(--mono); font-size: 40px; font-weight: 500; line-height: 1; color: var(--accent); text-align: center; padding: 6px 0 10px; }
+.readout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.readout-grid span { display: block; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.readout-grid b    { display: block; font-family: var(--mono); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* controls */
+.row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 12.5px; }
+.row > label.lbl { width: 116px; flex-shrink: 0; color: var(--text-2); }
+.row input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.row select {
+  flex: 1; font-family: var(--mono); font-size: 12px; padding: 5px 8px; border-radius: 7px;
+  background: #0d0d14; color: var(--text); border: 1px solid var(--border);
+}
+.val { width: 58px; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; margin-bottom: 8px; }
+.chk input { accent-color: var(--accent); }
+.pattern { font-family: var(--mono); font-size: 11px; color: var(--text-2); margin: -2px 0 10px 124px; }
+.fx-title { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; }
+.fx-title span.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+.fx-title span.dot.on { background: var(--green); }
+.fx-title span.name { font-family: var(--mono); font-size: 11.5px; }
+.lfo { width: 100%; height: 44px; display: block; border-radius: 6px; background: #0c0c12; border: 1px solid #20263a; margin: 4px 0 10px; }
+
+/* output meter */
+.meter { height: 8px; border-radius: 4px; background: #0c0c12; border: 1px solid var(--border); overflow: hidden; margin-top: 8px; }
+#meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--warm)); transition: width 0.05s linear; }
+.meter-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+/* info */
+details.info summary { cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text); list-style: none; }
+details.info summary::-webkit-details-marker { display: none; }
+details.info summary::before { content: '＋ '; color: var(--accent); }
+details.info[open] summary::before { content: '－ '; }
+details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); margin-top: 10px; }
+.credits { font-family: var(--mono); font-size: 10px; color: var(--muted); text-align: center; }
+
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: 1fr; min-width: 0; }
+  .side { max-height: none; overflow: visible; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<header id="topbar">
+  <div class="tb-identity">
+    <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'">
+    <div class="tb-identity-text">
+      <div class="tb-line1">Multimediaprogrammierung</div>
+      <div class="tb-line2">Technische Universität Ilmenau</div>
+    </div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chapter">Chapter 06 · MediaPipe</div>
+  <div class="tb-badge">Demo 06.4 — Two-Hand Scale Theremin</div>
+  <div class="tb-spacer"></div>
+  <div class="tb-author">
+    <span class="tb-muted">Demo created by</span>
+    <span class="tb-name">Renato Fera P.</span>
+    <a class="li-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ═══════════ LEFT (main) column ═══════════ -->
+  <section class="main-col">
+    <canvas id="stage" aria-label="Theremin stage"></canvas>
+    <div class="caption">NOTE HISTORY · last 9 seconds · pitch rises upward · thickness follows the volume</div>
+    <canvas id="history" aria-label="Note history"></canvas>
+    <!-- Hidden helpers: the camera feed (video) and the mirrored frame that MediaPipe reads -->
+    <video id="video" playsinline muted autoplay style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
+  </section>
+
+  <!-- ═══════════ RIGHT column ═══════════ -->
+  <aside class="side">
+
+    <div class="panel head">
+      <h1>Two-Hand Scale Theremin</h1>
+      <p class="sub">Right hand plays the pitch, locked to a scale. Left hand sets the volume. Both hands are needed to make sound.</p>
+      <p class="author">Demo by Renato Fera P. · TU Ilmenau AMS</p>
+    </div>
+
+    <!-- Status and the two start buttons. Nothing starts until a button is pressed. -->
+    <section class="panel">
+      <div class="status-row"><span class="s-label">Camera</span><span class="pill" id="camPill">Off</span></div>
+      <div class="status-row"><span class="s-label">Audio</span><span class="pill" id="audPill">Off</span></div>
+      <div class="btn-row">
+        <button class="btn" id="camBtn" title="Opens the webcam and starts hand tracking. The hand model is downloaded the first time.">Start Camera</button>
+        <button class="btn" id="audBtn" title="Opens the audio output. Sound is produced only after this.">Start Audio</button>
+      </div>
+      <div class="status-text" id="statusText">Nothing is running. Press Start Camera or Start Audio when you are ready.</div>
+    </section>
+
+    <!-- Readouts -->
+    <section class="panel">
+      <div class="readout-note" id="noteName">—</div>
+      <div class="readout-grid">
+        <div><span>Frequency</span><b id="rFreq">—</b></div>
+        <div><span>Cents from exact note</span><b id="rCents">—</b></div>
+        <div><span>Output level</span><b id="rDb">—</b></div>
+        <div><span>Playable notes</span><b id="rCount">—</b></div>
+      </div>
+    </section>
+
+    <!-- Scale panel -->
+    <section class="panel">
+      <div class="plabel">Scale</div>
+      <div class="row"><label class="lbl" for="selScale">Scale</label>
+        <select id="selScale" title="Major and minor are the common ones. Hover a scale in the list to read its character."></select>
+      </div>
+      <div class="pattern" id="pattern"></div>
+      <div class="row"><label class="lbl" for="selRoot">Root note</label>
+        <select id="selRoot" title="The note the scale starts on. Sharps only."></select>
+      </div>
+      <div class="row"><label class="lbl" for="selBase">Base octave</label>
+        <select id="selBase" title="The octave where the lowest note of the scale sits."></select>
+      </div>
+      <div class="row"><label class="lbl" for="selRange">Range (octaves)</label>
+        <select id="selRange" title="How many octaves the scale spans. The top root is always included."></select>
+      </div>
+      <div class="row"><label class="lbl" for="rngPorta">Portamento</label>
+        <input type="range" id="rngPorta" min="0" max="300" step="5" value="70" title="Glide time between notes. 0 = immediate steps.">
+        <span class="val" id="valPorta">70 ms</span>
+      </div>
+      <label class="chk" title="Swap the roles: the volume strip goes to the right and the pitch zones move left. Pitch still rises to the right.">
+        <input type="checkbox" id="chkSwap"> Swap hands (left-handed play)
+      </label>
+      <label class="chk" title="Show the dimmed camera image behind the stage.">
+        <input type="checkbox" id="chkCam" checked> Camera background
+      </label>
+      <div class="row"><label class="lbl" for="selDetail">Visual detail</label>
+        <select id="selDetail" title="Minimal: no particles, lower frame rate. High: more particles and extra glow.">
+          <option value="minimal">Minimal</option>
+          <option value="normal" selected>Normal</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Effects panel: sliders only, the hands never change effects -->
+    <section class="panel">
+      <div class="plabel">Effects · sliders only</div>
+
+      <div class="fx-title">
+        <span class="name"><span class="dot" id="vibDot"></span>Vibrato · pitch wobble</span>
+      </div>
+      <label class="chk" title="Wobble the pitch up and down around the note.">
+        <input type="checkbox" id="chkVib"> On
+      </label>
+      <div class="row"><label class="lbl" for="rngVibRate">Rate</label>
+        <input type="range" id="rngVibRate" min="2" max="10" step="0.1" value="5.5">
+        <span class="val" id="valVibRate">5.5 Hz</span>
+      </div>
+      <div class="row"><label class="lbl" for="rngVibDepth">Depth</label>
+        <input type="range" id="rngVibDepth" min="0" max="100" step="1" value="30">
+        <span class="val" id="valVibDepth">30 ct</span>
+      </div>
+      <canvas class="lfo" id="lfoVib"></canvas>
+
+      <div class="fx-title">
+        <span class="name"><span class="dot" id="tremDot"></span>Tremolo · loudness wobble</span>
+      </div>
+      <label class="chk" title="Wobble the loudness. At 100 % depth the sound dips to silence on each cycle.">
+        <input type="checkbox" id="chkTrem"> On
+      </label>
+      <div class="row"><label class="lbl" for="rngTremRate">Rate</label>
+        <input type="range" id="rngTremRate" min="0.5" max="12" step="0.1" value="5">
+        <span class="val" id="valTremRate">5.0 Hz</span>
+      </div>
+      <div class="row"><label class="lbl" for="rngTremDepth">Depth</label>
+        <input type="range" id="rngTremDepth" min="0" max="100" step="1" value="40">
+        <span class="val" id="valTremDepth">40 %</span>
+      </div>
+      <canvas class="lfo" id="lfoTrem"></canvas>
+    </section>
+
+    <!-- Output -->
+    <section class="panel">
+      <div class="plabel">Output</div>
+      <div class="row"><label class="lbl" for="rngMaster">Master volume</label>
+        <input type="range" id="rngMaster" min="0" max="1" step="0.01" value="0.5" title="Keep this conservative, and use headphones.">
+        <span class="val" id="valMaster">0.50</span>
+      </div>
+      <div class="meter"><div id="meterFill"></div></div>
+      <div class="meter-row"><span>output level</span><span id="meterDb">—</span></div>
+    </section>
+
+    <!-- Info text -->
+    <details class="panel info">
+      <summary>How it works</summary>
+      <p>
+        A theremin is an instrument you play without touching it. The original senses where your hands are with two metal antennas. Here the camera does the sensing, and MediaPipe finds your hands.
+      </p>
+      <p>
+        Your right hand chooses the note by moving left and right. The stage is divided into one zone per note of the scale you picked, and the zones are evenly spaced on screen. Your left hand sets the loudness by moving up and down. Both hands are needed to make sound. The vertical position of the pitch hand is not used, and the horizontal position of the volume hand is not used.
+      </p>
+      <p>
+        Vibrato wobbles the pitch and tremolo wobbles the loudness. They are often confused, so watch the two indicators while you move the sliders.
+      </p>
+    </details>
+
+    <div class="credits">MediaPipe (Google, Apache 2.0)</div>
+  </aside>
+</div>
+
+<script type="module">
+// ═══════════════════════════════════════════════════════════════════════════
+// Two-Hand Scale Theremin — Multimediaprogrammierung, Chapter 06 (MediaPipe)
+//
+// Web version of the plan 06_mm_theremin_plan.md (originally Python/PySide6).
+// Three threads: the main thread (UI, hand tracking, drawing), the AudioWorklet
+// thread (the sound), and the browser's rendering loop. The audio thread has hard
+// deadlines, so all sound is made there, and the main thread only sends it numbers.
+//
+// See also the AR Da Vinci Globe demo (06_mm_ar_globe.html): the MediaPipe Tasks
+// setup and the mapping of the cover-cropped camera image to the screen.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ───────────────────────────── STEP 2: constants ─────────────────────────────
+// Pinned versions. The hand model is fetched only when the student presses Start Camera.
+const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+// Palm smoothing: exponential moving average. Lower = smoother but laggier.
+const POS_ALPHA = 0.30;
+// Role debounce: a hand must be missing for this many detection frames before its role counts as missing.
+const MISSING_FRAMES = 4;
+// Hysteresis on the note zones, as a fraction of one zone width.
+const HYST = 0.18;
+// Volume strip: vertical range inside the stage (fractions of the height, measured from the top).
+const VOL_TOP = 0.15, VOL_BOTTOM = 0.85;
+// Decibel range of the volume hand: from −DB_RANGE dB just above the bottom, up to 0 dB at the top.
+const DB_RANGE = 50;
+// Note-history window in milliseconds.
+const WINDOW_MS = 9000;
+// Highest note allowed (MIDI 95 = B6 ≈ 1976 Hz): keeps the top of the scale below about 2 kHz.
+const MAX_NOTE_MIDI = 95;
+
+// Hand skeleton connections (21 landmarks), as in the AR Globe demo.
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17]
+];
+
+// Colours (CSS values for the canvas). Role colours: pitch blue, volume orange.
+const ACC_RGB = '79,195,247', WARM_RGB = '255,152,0';
+const ACC = `rgb(${ACC_RGB})`, WARM = `rgb(${WARM_RGB})`;
+const MONO = "'IBM Plex Mono', 'JetBrains Mono', Consolas, Menlo, monospace";
+const TAU = Math.PI * 2;
+
+// Particle pool sizes per visual-detail setting (the pool is a fixed array; no allocation while playing).
+const POOL = { minimal: 0, normal: 260, high: 600 };
+const POOL_MAX = 600;
+
+// ───────────────────────────── STEP 3: musical helpers ───────────────────────
+// Sharps only: a simplification, flats are not shown.
+const PC_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const pc = (m) => ((m % 12) + 12) % 12;                       // pitch class 0..11
+const pcColor = (p, a) => `hsla(${p * 30}, 72%, 62%, ${a})`;   // 12-step hue wheel: 30° per pitch class
+const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);      // equal temperament: f = 440 · 2^((m − 69)/12)
+const noteName = (m) => PC_NAMES[pc(m)] + (Math.floor(m / 12) - 1);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const dist = (p, q) => Math.hypot(p.u - q.u, p.v - q.v);
+
+// Scales as lists of semitone steps from the root. "theory" is the tooltip line.
+const SCALES = {
+  major:         { name: 'Major',                steps: [0,2,4,5,7,9,11],          theory: 'Bright and stable: the do-re-mi scale.' },
+  naturalMinor:  { name: 'Natural minor',        steps: [0,2,3,5,7,8,10],          theory: 'Darker than major: the same notes as the relative major, from the sixth degree.' },
+  harmonicMinor: { name: 'Harmonic minor',       steps: [0,2,3,5,7,8,11],          theory: 'Natural minor with a raised seventh: the leading tone pulls strongly to the root.' },
+  melodicMinor:  { name: 'Melodic minor (asc.)', steps: [0,2,3,5,7,9,11],          theory: 'Raised sixth and seventh going up: the classical ascending form.' },
+  majorPenta:    { name: 'Major pentatonic',     steps: [0,2,4,7,9],               theory: 'Five notes with no half steps: hard to play a wrong note.' },
+  minorPenta:    { name: 'Minor pentatonic',     steps: [0,3,5,7,10],              theory: 'Five notes, the basis of much rock and blues soloing.' },
+  blues:         { name: 'Blues',                steps: [0,3,5,6,7,10],            theory: 'Minor pentatonic plus the blue note (the flat fifth) between fourth and fifth.' },
+  dorian:        { name: 'Dorian',               steps: [0,2,3,5,7,9,10],          theory: 'A minor scale with a raised sixth: minor, but brighter.' },
+  phrygian:      { name: 'Phrygian',             steps: [0,1,3,5,7,8,10],          theory: 'A minor scale with a flat second: dark and Spanish-sounding.' },
+  lydian:        { name: 'Lydian',               steps: [0,2,4,6,7,9,11],          theory: 'A major scale with a raised fourth: dreamy and floating.' },
+  mixolydian:    { name: 'Mixolydian',           steps: [0,2,4,5,7,9,10],          theory: 'A major scale with a flat seventh: common in blues and rock.' },
+  wholeTone:     { name: 'Whole tone',           steps: [0,2,4,6,8,10],            theory: 'Six notes, all whole steps: no pull toward a root, so it sounds unresolved.' },
+  chromatic:     { name: 'Chromatic',            steps: [0,1,2,3,4,5,6,7,8,9,10,11], theory: 'All twelve semitones: every key on the piano.' }
+};
+
+// Pattern text: 1 semitone = H (half step), 2 = W (whole step), others as a number.
+function patternText(steps) {
+  const s = [...steps, 12];
+  const out = [];
+  for (let i = 0; i < s.length - 1; i++) {
+    const d = s[i + 1] - s[i];
+    out.push(d === 1 ? 'H' : d === 2 ? 'W' : d + 'st');
+  }
+  return out.join(' ');
+}
+
+// Notes: root in the base octave, through the chosen number of octaves, plus the top root.
+// MIDI numbers: C4 = 60, so octave(m) = floor(m / 12) − 1.
+function buildNotes(root, steps, baseOct, range) {
+  const base = 12 * (baseOct + 1) + root;
+  const list = [];
+  for (let o = 0; o < range; o++) for (const st of steps) list.push(base + 12 * o + st);
+  list.push(base + 12 * range);
+  return list;
+}
+// Lower the base octave if the top note would be above MAX_NOTE_MIDI.
+function fitBaseOctave(root, steps, baseOct, range) {
+  let b = baseOct;
+  while (b > 0 && buildNotes(root, steps, b, range).at(-1) > MAX_NOTE_MIDI) b--;
+  return b;
+}
+
+// ───────────────────────────── STEP 4: settings and state ────────────────────
+const S = {
+  scale: 'major', root: 0, base: 3, range: 2, portaMs: 70,
+  swap: false, camBg: true, detail: 'normal',
+  vib:  { on: false, rate: 5.5, depth: 30 },   // depth in cents
+  trem: { on: false, rate: 5,   depth: 40 },   // depth in percent
+  master: 0.5
+};
+
+let notes = [];          // ascending MIDI note numbers, one per pitch zone
+let effBase = S.base;    // base octave actually used
+function rebuildNotes() {
+  const steps = SCALES[S.scale].steps;
+  effBase = fitBaseOctave(S.root, steps, S.base, S.range);
+  notes = buildNotes(S.root, steps, effBase, S.range);
+}
+
+// Stage geometry, as fractions of the stage width.
+// Default: volume strip on the LEFT (the student's left hand), pitch zones on the right.
+// Swapped: the layout is mirrored. In both layouts the pitch rises toward the RIGHT of the screen.
+function geom() {
+  return S.swap
+    ? { stripX0: 0.82, stripX1: 0.96, divider: 0.79, pitchL: 0.04, pitchR: 0.75 }
+    : { stripX0: 0.04, stripX1: 0.18, divider: 0.21, pitchL: 0.25, pitchR: 0.96 };
+}
+// Is a hand on the volume side of the stage? (Used for a single hand.)
+const onVolumeSide = (u) => (S.swap ? u >= geom().divider : u <= geom().divider);
+
+// Hand state
+const ROLES = ['pitch', 'volume'];
+const smooth  = { pitch: null, volume: null };   // smoothed palm position per role, stage fractions {u, v}
+const missing = { pitch: 999, volume: 999 };     // detection frames since the role was last seen
+let hands = [];              // detected hands for drawing: { u, v, lm, role }
+let noteIdx = null;          // current note index (after quantising with hysteresis)
+let vol = { amp: 0, db: -Infinity, level: 0 };   // latest volume reading from the volume hand
+let present = false;         // both roles active, so sound may play
+const targets = { ampTarget: 0, fadeOut: true }; // what the audio thread should move toward
+let mouse = { down: false, u: 0.5, v: 0.5 };     // mouse fallback (camera off)
+
+// ───────────────────────────── STEP 5: the audio worklet ─────────────────────
+// CONCEPT: AudioWorklet runs on the browser's audio thread. The processor below is written as text,
+// so the whole demo stays in one HTML file (the text becomes a Blob URL). The audio thread has hard
+// deadlines: a missed one is an audible dropout. So the worklet does no DOM work, no logging and no
+// waiting, and it never throws.
+// Web audio renders in blocks of 128 frames (the render quantum). The plan's Python version used
+// 512-frame blocks; the web block size is fixed by the browser.
+const WORKLET_SRC = `
+const TAU = 2 * Math.PI;
+// Partials: the fundamental plus a few weak harmonics, all from one phase so they stay locked together.
+const HARM = [1.0, 0.30, 0.12, 0.05];
+// Dividing by the sum keeps the sum of the partials within ±1, so the oscillator cannot exceed full scale.
+// The highest partial of the highest note stays far below Nyquist, so no band-limiting is needed.
+const HARM_SUM = HARM[0] + HARM[1] + HARM[2] + HARM[3];
+
+class ThereminProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.sr = sampleRate;                       // the actual rate of the context
+    this.cfg = {
+      semi: 60, ampTarget: 0, fadeOut: true, glideTau: 0.07, master: 0.5,
+      vibOn: false, vibRate: 5.5, vibDepth: 30,
+      tremOn: false, tremRate: 5, tremDepth: 0.4
+    };
+    this.semi = null;          // smoothed note in MIDI units, set on the first block
+    this.phase = 0;            // oscillator phase in cycles (0..1), kept across blocks
+    this.vibPhase = 0;         // LFO phases, kept across blocks
+    this.tremPhase = 0;
+    this.amp = 0;              // smoothed amplitude
+    this.master = this.cfg.master;
+    this.vibAmt = 0;           // ramped depths: 0 when off, the depth when on
+    this.tremAmt = 0;
+    this.lastFreq = 0; this.lastVib = 0; this.lastGain = 0;
+    this.blocks = 0; this.peakAcc = 0;
+    this.port.onmessage = (e) => { Object.assign(this.cfg, e.data); };
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    if (!out) return true;
+    const c = this.cfg, sr = this.sr, n = out.length;
+    if (this.semi === null) this.semi = c.semi;
+
+    // CONCEPT: exponential approach. Each sample moves a fraction of the remaining distance
+    // to the target: x ← T + (x − T)·k, where k = exp(−1/(τ·sr)). The target is constant within a
+    // block, so this is the closed form of the approach, evaluated one step at a time.
+    // A zero time constant means an immediate step.
+    const glideK = c.glideTau > 0 ? Math.exp(-1 / (c.glideTau * sr)) : 0;
+    const ampK   = Math.exp(-1 / ((c.fadeOut ? 0.02 : 0.03) * sr));  // a fade-out is a little faster
+    const rampK  = Math.exp(-1 / (0.02 * sr));                       // 20 ms ramps for effect depths and master
+    const vibTarget  = c.vibOn ? c.vibDepth : 0;
+    const tremTarget = c.tremOn ? c.tremDepth : 0;
+    const vibInc  = c.vibRate / sr;
+    const tremInc = c.tremRate / sr;
+
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      // 1. Portamento: glide in the semitone (logarithmic) domain, so the glide sounds even across the range.
+      this.semi = c.semi + (this.semi - c.semi) * glideK;
+
+      // 2. Vibrato LFO (a sine) and its ramped depth.
+      this.vibPhase += vibInc; if (this.vibPhase >= 1) this.vibPhase -= 1;
+      this.vibAmt = vibTarget + (this.vibAmt - vibTarget) * rampK;
+      const vibCents = this.vibAmt * Math.sin(TAU * this.vibPhase);
+
+      // 3. Signal chain, step 1: instantaneous frequency = glided note + vibrato.
+      //    Vibrato is applied BEFORE the phase accumulates, so it is true frequency modulation.
+      const note = this.semi + vibCents / 100;
+      const f = 440 * Math.pow(2, (note - 69) / 12);
+
+      // 4. Phase accumulation: phase += f / sr, one sample at a time. This keeps the phase continuous
+      //    across blocks and across frequency changes. A phase computed from a block-relative time
+      //    would jump whenever the frequency changes, and that is an audible click.
+      this.phase += f / sr; if (this.phase >= 1) this.phase -= 1;
+      const th = TAU * this.phase;
+      const osc = (Math.sin(th) + HARM[1] * Math.sin(2 * th) + HARM[2] * Math.sin(3 * th) + HARM[3] * Math.sin(4 * th)) / HARM_SUM;
+
+      // 5. Amplitude smoothing (zipper-free level changes; a hand that is lost fades out).
+      this.amp = c.ampTarget + (this.amp - c.ampTarget) * ampK;
+
+      // 6. Signal chain, step 2: tremolo multiplies the amplitude AFTER the oscillator.
+      //    At depth 1 the gain dips to 0 on each cycle.
+      this.tremPhase += tremInc; if (this.tremPhase >= 1) this.tremPhase -= 1;
+      this.tremAmt = tremTarget + (this.tremAmt - tremTarget) * rampK;
+      const trem = 1 - this.tremAmt * (0.5 + 0.5 * Math.sin(TAU * this.tremPhase));
+
+      // 7. Master volume (smoothed), then a soft clip. With all partials at full level the input
+      //    never exceeds 1, and tanh keeps the output below 1 in every case.
+      this.master = c.master + (this.master - c.master) * rampK;
+      const gain = this.amp * trem * this.master;
+      const y = Math.tanh(osc * gain);
+      out[i] = y;
+      const ay = y < 0 ? -y : y;
+      if (ay > peak) peak = ay;
+
+      this.lastFreq = f; this.lastVib = vibCents; this.lastGain = gain;
+    }
+    for (let ch = 1; ch < outputs[0].length; ch++) outputs[0][ch].set(out);
+
+    // Publish a few numbers to the UI about every 6 blocks (≈ 57 times per second at 44.1 kHz).
+    // The UI reads the latest values; it never calls into this thread.
+    this.blocks++;
+    if (peak > this.peakAcc) this.peakAcc = peak;
+    if (this.blocks % 6 === 0) {
+      this.port.postMessage({
+        semi: this.semi, freq: this.lastFreq, gain: this.lastGain, vibCents: this.lastVib,
+        vibPhase: this.vibPhase, tremPhase: this.tremPhase, vibAmt: this.vibAmt, tremAmt: this.tremAmt,
+        peak: this.peakAcc
+      });
+      this.peakAcc = 0;
+    }
+    return true;
+  }
+}
+registerProcessor('theremin-processor', ThereminProcessor);
+`;
+
+// ───────────────────────────── STEP 5b: the synth (main-thread side) ─────────
+// CONCEPT: addModule() needs a URL for the worklet text. A blob: URL works on http(s) and localhost.
+// When the page is opened from disk (file://), the origin is "null" and Chrome blocks blob: URLs, so a
+// data: URL is tried next. If both are blocked, the page must be served over http.
+async function loadWorklet(ctx) {
+  const blobUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
+  try {
+    await ctx.audioWorklet.addModule(blobUrl);
+    return;
+  } catch (err) {
+    console.warn('blob worklet URL was blocked, trying a data URL:', err);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+  const dataUrl = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SRC);
+  try {
+    await ctx.audioWorklet.addModule(dataUrl);
+  } catch (err) {
+    throw new Error('the browser blocked the audio module because the page is opened from a file. ' +
+      'Serve the folder over http: run "python3 -m http.server 8000" in that folder, ' +
+      'then open http://localhost:8000/06_mm_theremin.html');
+  }
+}
+
+// CONCEPT: the main thread writes plain numbers into the worklet via port.postMessage, and the worklet
+// reads them at the start of each block. The UI never waits for the audio thread, and the audio thread
+// never waits for the UI.
+class ThereminSynth {
+  constructor() { this.ctx = null; this.node = null; this.latest = {}; }
+  get running() { return !!this.ctx; }
+
+  async start() {
+    if (this.ctx) return;
+    let ctx;
+    try { ctx = new AudioContext({ sampleRate: 44100 }); }   // request 44.1 kHz…
+    catch (e) { ctx = new AudioContext(); }                  // …or use the device default
+    try {
+      await loadWorklet(ctx);
+      const node = new AudioWorkletNode(ctx, 'theremin-processor', {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]
+      });
+      node.port.onmessage = (e) => { this.latest = e.data; };
+      node.connect(ctx.destination);
+      this.ctx = ctx; this.node = node;
+      await ctx.resume();
+    } catch (err) {
+      await ctx.close().catch(() => {});
+      throw err;
+    }
+  }
+
+  send(msg) { if (this.node) this.node.port.postMessage(msg); }
+
+  // Stopping: the caller first fades the amplitude to zero (see stopAudio), then closes the context.
+  async stop() {
+    if (!this.ctx) return;
+    const { ctx, node } = this;
+    this.ctx = null; this.node = null; this.latest = {};
+    node.disconnect();
+    await ctx.close();
+  }
+}
+const synth = new ThereminSynth();
+
+// Send the complete set of parameters. The worklet keeps what it has, so partial updates work too.
+function pushConfig() {
+  synth.send({
+    semi: noteIdx !== null ? notes[noteIdx] : 60,
+    ampTarget: targets.ampTarget, fadeOut: targets.fadeOut,
+    glideTau: S.portaMs / 1000, master: S.master,
+    vibOn: S.vib.on, vibRate: S.vib.rate, vibDepth: S.vib.depth,
+    tremOn: S.trem.on, tremRate: S.trem.rate, tremDepth: S.trem.depth / 100
+  });
+}
+
+// ───────────────────────────── STEP 6: DOM references ────────────────────────
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), sg = stage.getContext('2d');
+const hist  = $('history'), hg = hist.getContext('2d');
+const video = $('video');
+const mirror = document.createElement('canvas'), mg = mirror.getContext('2d');   // mirrored frame for MediaPipe
+const camBtn = $('camBtn'), audBtn = $('audBtn');
+
+// ───────────────────────────── STEP 7: gesture mapping ───────────────────────
+// This group of functions is the mapping: roles, smoothing, zones, volume, hand loss, mouse fallback.
+// It runs on the main thread when hand data arrives, and its output goes to the synth.
+
+// Quantise a position (stage fraction u, 0..1) to a note index, with hysteresis.
+// Hysteresis: the note changes only after the position has moved past the boundary by HYST of a zone.
+// This is the same problem as debouncing a finger count (Demo 3), solved on a continuous signal.
+function quantise(u) {
+  const N = notes.length, g = geom();
+  const p = clamp((u - g.pitchL) / (g.pitchR - g.pitchL), 0, 1) * N;   // position in note units, 0..N
+  const cand = Math.min(N - 1, Math.floor(p));
+  if (noteIdx === null || noteIdx >= N) return cand;                    // first reading: no hysteresis
+  if (cand > noteIdx && p - noteIdx >= 1 + HYST) return cand;           // moving up past the boundary above
+  if (cand < noteIdx && p - noteIdx <= -HYST) return cand;              // moving down past the boundary below
+  return noteIdx;
+}
+
+// Volume: the hand's height (v, 0 at the top) mapped onto a decibel scale, then to amplitude.
+// CONCEPT: loudness is perceived logarithmically, so the level is mapped to decibels first.
+// Image Y grows downward, so "hand high" is a small v: the level is inverted.
+function volumeReading(v) {
+  const level = clamp((VOL_BOTTOM - v) / (VOL_BOTTOM - VOL_TOP), 0, 1);
+  if (level <= 0) return { amp: 0, db: -Infinity, level: 0 };           // bottom of the range = true silence
+  const db = -DB_RANGE + DB_RANGE * level;                              // −50 dB just above the bottom, 0 dB at the top
+  return { amp: Math.pow(10, db / 20), db, level };
+}
+
+// Role assignment. The mirrored image puts the student's right hand on the right of the screen.
+// Roles are assigned by position, not by MediaPipe's left/right labels, because the labels can flip
+// when hands cross or when a hand is partly visible.
+function assignRoles(list) {
+  const res = { pitch: null, volume: null };
+  if (list.length >= 2) {
+    const [a, b] = list;
+    // Sticky: when both roles were tracked, keep the assignment that matches the previous positions,
+    // so crossing the hands briefly does not swap the roles.
+    const tracked = smooth.pitch && smooth.volume &&
+      missing.pitch < MISSING_FRAMES && missing.volume < MISSING_FRAMES;
+    let aIsVolume;
+    if (tracked) {
+      const straight = dist(a, smooth.volume) + dist(b, smooth.pitch);
+      const crossed  = dist(a, smooth.pitch)  + dist(b, smooth.volume);
+      aIsVolume = straight <= crossed;
+    } else {
+      // The volume hand is the one farther toward the volume side of the screen.
+      aIsVolume = S.swap ? a.u > b.u : a.u < b.u;
+    }
+    res.volume = aIsVolume ? a : b;
+    res.pitch  = aIsVolume ? b : a;
+  } else if (list.length === 1) {
+    // One hand: inside the volume strip it is the volume hand, anywhere else the pitch hand.
+    const h = list[0];
+    if (onVolumeSide(h.u)) res.volume = h; else res.pitch = h;
+  }
+  return res;
+}
+
+// One detection frame: assign roles, smooth their positions, and count missing frames.
+function handsUpdate(list) {
+  const r = assignRoles(list);
+  for (const role of ROLES) {
+    const h = r[role];
+    if (!h) { missing[role]++; continue; }                             // missing: keep the last position for now
+    h.role = role;
+    if (missing[role] >= MISSING_FRAMES || !smooth[role]) {
+      smooth[role] = { u: h.u, v: h.v };                              // first sighting or returning hand: start here
+    } else {
+      smooth[role].u += POS_ALPHA * (h.u - smooth[role].u);          // EMA: smoother, but a little lag
+      smooth[role].v += POS_ALPHA * (h.v - smooth[role].v);
+    }
+    missing[role] = 0;
+  }
+  hands = list;
+  applyMapping(
+    smooth.pitch ? smooth.pitch.u : null,
+    smooth.volume ? smooth.volume.v : null,
+    missing.pitch < MISSING_FRAMES,
+    missing.volume < MISSING_FRAMES
+  );
+}
+
+// The core of the mapping. Pitch and volume are updated only when their role is present.
+// When a role is missing, the last pitch is kept, and the volume target goes to zero (a fade-out).
+// The pitch hand's vertical position and the volume hand's horizontal position are not used.
+function applyMapping(pitchU, volV, pitchOK, volOK) {
+  if (pitchOK && pitchU !== null && notes.length) noteIdx = quantise(pitchU);
+  if (volOK && volV !== null) vol = volumeReading(volV);
+  present = pitchOK && volOK && noteIdx !== null;
+  targets.ampTarget = present ? vol.amp : 0;
+  targets.fadeOut = !present;
+  pushConfig();
+}
+
+// ───────────────────────────── STEP 8: hand tracking ─────────────────────────
+let visionMod = null, landmarker = null, stream = null;
+let cameraOn = false, lastVideoTime = -1;
+
+// The MediaPipe library and the model are loaded only when the student presses Start Camera.
+// The model is downloaded with progress, then given to MediaPipe as bytes.
+async function ensureLandmarker(onProgress) {
+  if (landmarker) return;
+  visionMod = visionMod || await import(VISION_MODULE);
+  const { HandLandmarker, FilesetResolver } = visionMod;
+  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+
+  const res = await fetch(MODEL_URL);
+  if (!res.ok) throw new Error(`the hand model could not be downloaded (HTTP ${res.status}) from ${MODEL_URL}`);
+  const total = Number(res.headers.get('Content-Length')) || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (total) onProgress(got / total);
+  }
+  const bytes = new Uint8Array(got);
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+
+  // VIDEO mode keeps tracking between frames, and detectForVideo() returns synchronously.
+  // The GPU delegate is faster; if it is not available, the CPU is used.
+  const opts = (delegate) => ({
+    baseOptions: { modelAssetBuffer: bytes, delegate },
+    runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  try { landmarker = await HandLandmarker.createFromOptions(vision, opts('GPU')); }
+  catch (e) { landmarker = await HandLandmarker.createFromOptions(vision, opts('CPU')); }
+}
+
+// Palm centre: the average of the wrist and the four knuckle bases (0, 5, 9, 13, 17).
+// It is steadier than a fingertip and does not move when the fingers move.
+function palmOf(lm) {
+  let x = 0, y = 0;
+  for (const i of [0, 5, 9, 13, 17]) { x += lm[i].x; y += lm[i].y; }
+  return { x: x / 5, y: y / 5 };
+}
+
+// The mirrored frame is drawn into the stage with "cover" (the same crop as the AR Globe demo).
+// Coordinates in the stage are then fractions u, v of its width and height.
+function coverMap() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const vw = mirror.width, vh = mirror.height;
+  if (!vw || !vh) return null;
+  const s = Math.max(W / vw, H / vh);
+  const dw = vw * s, dh = vh * s;
+  return { dx: (W - dw) / 2, dy: (H - dh) / 2, dw, dh };
+}
+
+async function startCamera() {
+  camBtn.disabled = true;
+  try {
+    setStatus('Loading the hand model…');
+    await ensureLandmarker((p) => setStatus(`Downloading the hand model… ${Math.round(p * 100)} %`));
+    setStatus('Opening the camera…');
+    // CONCEPT: the camera is requested only from this button's click. Nothing opens at page load.
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    mirror.width = video.videoWidth || 640;
+    mirror.height = video.videoHeight || 480;
+    lastVideoTime = -1;
+    cameraOn = true;
+    setStatus('Camera on. Show both hands: pitch with the right hand, volume with the left.');
+  } catch (err) {
+    setStatus(describeError(err));
+    stopCamera();
+  } finally {
+    camBtn.disabled = false;
+    updatePills();
+  }
+}
+
+function stopCamera() {
+  cameraOn = false;
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  video.srcObject = null;
+  for (const r of ROLES) { smooth[r] = null; missing[r] = 999; }
+  hands = [];
+  present = false;
+  targets.ampTarget = 0; targets.fadeOut = true;
+  pushConfig();
+  updatePills();
+}
+
+function describeError(err) {
+  const name = err && err.name;
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+    return 'Camera permission was denied. Allow the camera for this page in the browser settings, then try again.';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+    return 'No camera was found. Connect a webcam and try again.';
+  if (name === 'NotReadableError' || name === 'TrackStartError')
+    return 'The camera is in use by another application. Close it and try again.';
+  return `Could not start: ${err && err.message ? err.message : err}`;
+}
+
+// Detection on the mirrored frame. The frame is flipped BEFORE detection, so every landmark is
+// already in the selfie view: right on screen is right in the student's space, and the pitch
+// rises toward the right.
+function processLandmarks(res) {
+  const lms = (res && res.landmarks) ? res.landmarks : [];
+  const cov = coverMap();
+  if (!cov) return;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const list = lms.map((lm) => {
+    const p = palmOf(lm);
+    return {
+      u: (cov.dx + p.x * cov.dw) / W,
+      v: (cov.dy + p.y * cov.dh) / H,
+      lm
+    };
+  });
+  handsUpdate(list);
+}
+
+// ───────────────────────────── STEP 9: audio start and stop ──────────────────
+async function startAudio() {
+  audBtn.disabled = true;
+  try {
+    setStatus('Starting the audio output…');
+    await synth.start();
+    targets.ampTarget = present ? vol.amp : 0;
+    targets.fadeOut = !present;
+    pushConfig();
+    setStatus(present ? 'Sound on.' : 'Audio is on. Show both hands to play.');
+  } catch (err) {
+    setStatus(`Audio could not start: ${err && err.message ? err.message : err}`);
+  } finally {
+    audBtn.disabled = false;
+    updatePills();
+  }
+}
+
+async function stopAudio() {
+  audBtn.disabled = true;
+  // Fade out first, so the device is not closed in the middle of a sound (no click).
+  targets.ampTarget = 0; targets.fadeOut = true;
+  pushConfig();
+  await new Promise((r) => setTimeout(r, 150));
+  await synth.stop();
+  audBtn.disabled = false;
+  setStatus('Audio stopped.');
+  updatePills();
+}
+
+// ───────────────────────────── STEP 10: UI wiring ────────────────────────────
+function setStatus(msg) { $('statusText').textContent = msg; }
+
+function updatePills() {
+  const cam = $('camPill');
+  cam.textContent = cameraOn ? 'On' : 'Off';
+  cam.className = 'pill' + (cameraOn ? ' on' : '');
+  camBtn.textContent = cameraOn ? 'Stop Camera' : 'Start Camera';
+  const aud = $('audPill');
+  aud.textContent = synth.running ? 'On' : 'Off';
+  aud.className = 'pill' + (synth.running ? ' on' : '');
+  audBtn.textContent = synth.running ? 'Stop Audio' : 'Start Audio';
+}
+
+camBtn.addEventListener('click', () => { if (cameraOn) stopCamera(); else startCamera(); });
+audBtn.addEventListener('click', () => { if (synth.running) stopAudio(); else startAudio(); });
+
+// Options for the selectors
+for (const [key, sc] of Object.entries(SCALES)) {
+  const o = document.createElement('option');
+  o.value = key; o.textContent = sc.name; o.title = sc.theory;
+  $('selScale').appendChild(o);
+}
+PC_NAMES.forEach((name, i) => { const o = document.createElement('option'); o.value = i; o.textContent = name; $('selRoot').appendChild(o); });
+[2, 3, 4, 5].forEach((b) => { const o = document.createElement('option'); o.value = b; o.textContent = `C${b} (base)`; $('selBase').appendChild(o); });
+[1, 2, 3].forEach((r) => { const o = document.createElement('option'); o.value = r; o.textContent = `${r} octave${r > 1 ? 's' : ''}`; $('selRange').appendChild(o); });
+
+function syncControlsFromSettings() {
+  $('selScale').value = S.scale;
+  $('selRoot').value = S.root;
+  $('selBase').value = S.base;
+  $('selRange').value = S.range;
+  $('selScale').title = SCALES[S.scale].theory;
+}
+function refreshScale() {
+  rebuildNotes();
+  if (noteIdx !== null) noteIdx = Math.min(noteIdx, notes.length - 1);   // the sounding note glides to the new target
+  $('pattern').textContent = `${patternText(SCALES[S.scale].steps)}  ·  ${SCALES[S.scale].steps.length} per octave`;
+  pushConfig();
+  updateReadouts();
+}
+
+$('selScale').addEventListener('change', (e) => { S.scale = e.target.value; e.target.title = SCALES[S.scale].theory; refreshScale(); });
+$('selRoot').addEventListener('change', (e) => { S.root = Number(e.target.value); refreshScale(); });
+$('selBase').addEventListener('change', (e) => { S.base = Number(e.target.value); refreshScale(); });
+$('selRange').addEventListener('change', (e) => { S.range = Number(e.target.value); refreshScale(); });
+
+$('rngPorta').addEventListener('input', (e) => { S.portaMs = Number(e.target.value); $('valPorta').textContent = `${S.portaMs} ms`; pushConfig(); });
+$('chkSwap').addEventListener('change', (e) => { S.swap = e.target.checked; pushConfig(); });
+$('chkCam').addEventListener('change', (e) => { S.camBg = e.target.checked; });
+$('selDetail').addEventListener('change', (e) => { S.detail = e.target.value; });
+
+$('chkVib').addEventListener('change', (e) => { S.vib.on = e.target.checked; $('vibDot').classList.toggle('on', S.vib.on); pushConfig(); });
+$('rngVibRate').addEventListener('input', (e) => { S.vib.rate = Number(e.target.value); $('valVibRate').textContent = `${S.vib.rate.toFixed(1)} Hz`; pushConfig(); });
+$('rngVibDepth').addEventListener('input', (e) => { S.vib.depth = Number(e.target.value); $('valVibDepth').textContent = `${S.vib.depth} ct`; pushConfig(); });
+$('chkTrem').addEventListener('change', (e) => { S.trem.on = e.target.checked; $('tremDot').classList.toggle('on', S.trem.on); pushConfig(); });
+$('rngTremRate').addEventListener('input', (e) => { S.trem.rate = Number(e.target.value); $('valTremRate').textContent = `${S.trem.rate.toFixed(1)} Hz`; pushConfig(); });
+$('rngTremDepth').addEventListener('input', (e) => { S.trem.depth = Number(e.target.value); $('valTremDepth').textContent = `${S.trem.depth} %`; pushConfig(); });
+
+$('rngMaster').addEventListener('input', (e) => { S.master = Number(e.target.value); $('valMaster').textContent = S.master.toFixed(2); pushConfig(); });
+
+// Mouse fallback (camera off only): hold the left button on the stage. Horizontal = note, vertical = volume.
+// CONCEPT: the same mapping as the hands, so the mouse is a stand-in for both roles.
+stage.addEventListener('pointerdown', (e) => {
+  if (cameraOn) return;
+  mouse.down = true;
+  setMouse(e);
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', (e) => { if (!cameraOn) setMouse(e); });
+window.addEventListener('pointerup', () => { mouse.down = false; });
+window.addEventListener('pointercancel', () => { mouse.down = false; });
+function setMouse(e) {
+  const r = stage.getBoundingClientRect();
+  mouse.u = clamp((e.clientX - r.left) / r.width, 0, 1);
+  mouse.v = clamp((e.clientY - r.top) / r.height, 0, 1);
+}
+
+// Shutdown: stop the camera and the audio when the page closes. No device is left running.
+window.addEventListener('pagehide', () => { stopCamera(); synth.stop(); });
+
+// ───────────────────────────── STEP 11: drawing helpers ──────────────────────
+// Canvas size follows CSS size × device pixel ratio, so the drawing stays sharp.
+function fitCanvas(c) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return dpr;
+}
+
+// Current sounding note in MIDI units: the synth's glided value, or the target when there is no sound yet.
+function currentSemi() {
+  if (synth.running && synth.latest.semi !== undefined) return synth.latest.semi;
+  return noteIdx !== null ? notes[noteIdx] : null;
+}
+
+// Position of a MIDI value in note units (0..N−1), interpolated between notes. Used for the marker
+// that slides between bands during the portamento.
+function fractionalIndex(sem) {
+  const N = notes.length;
+  if (sem <= notes[0]) return 0;
+  if (sem >= notes[N - 1]) return N - 1;
+  let i = 0;
+  while (i < N - 2 && notes[i + 1] <= sem) i++;
+  return i + (sem - notes[i]) / (notes[i + 1] - notes[i]);
+}
+
+// A soft glow: three translucent discs with additive blending. No blur filter (it costs too much CPU
+// next to hand tracking and audio).
+function glow(x, y, r, rgb, alpha) {
+  sg.save();
+  sg.globalCompositeOperation = 'lighter';
+  for (const [k, a] of [[3, 0.10], [2, 0.18], [1, 0.9]]) {
+    sg.beginPath(); sg.arc(x, y, r * k, 0, TAU);
+    sg.fillStyle = `rgba(${rgb},${a * alpha})`; sg.fill();
+  }
+  sg.restore();
+}
+
+// ───────────────────────────── STEP 12: the stage ────────────────────────────
+// Layers, bottom to top: camera (dimmed) → scale bands → volume strip → hand skeletons → cursor
+// and marker → particles → hints.
+function drawStage(now) {
+  const dpr = fitCanvas(stage);
+  const W = stage.clientWidth, H = stage.clientHeight;
+  sg.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sg.fillStyle = '#0a0a0e';
+  sg.fillRect(0, 0, W, H);
+
+  const cov = cameraOn ? coverMap() : null;
+  if (cov && S.camBg) {
+    sg.drawImage(mirror, cov.dx, cov.dy, cov.dw, cov.dh);
+    sg.fillStyle = 'rgba(10,10,14,0.60)';                 // dimmed, so the overlays read clearly
+    sg.fillRect(0, 0, W, H);
+  }
+
+  const g = geom();
+  const lvl = present ? vol.level : 0;
+  drawBands(W, H, g, lvl);
+  drawVolumeStrip(W, H, g);
+  drawHands(W, H, cov);
+  drawCursorAndMarker(W, H, g, lvl);
+  drawParticles();
+  drawHints(W, H);
+}
+
+function drawBands(W, H, g, lvl) {
+  if (!notes.length) return;
+  const N = notes.length;
+  const x0 = g.pitchL * W, zw = (g.pitchR - g.pitchL) * W / N;
+  sg.textAlign = 'center';
+  sg.textBaseline = 'alphabetic';
+  for (let i = 0; i < N; i++) {
+    const m = notes[i], p = pc(m), isRoot = p === S.root, active = i === noteIdx;
+    const bx = x0 + i * zw;
+    // The active band lights up with the volume. Root notes are brighter.
+    const a = active ? 0.08 + 0.32 * lvl : (isRoot ? 0.13 : 0.06);
+    sg.fillStyle = pcColor(p, a);
+    sg.fillRect(bx, 0, zw, H);
+    sg.fillStyle = 'rgba(255,255,255,0.07)';
+    sg.fillRect(bx, 0, 1, H);                              // thin divider between bands
+    if (isRoot || zw >= 22) {
+      sg.font = `${isRoot ? 600 : 400} ${Math.max(7, Math.min(12, zw * 0.55))}px ${MONO}`;
+      sg.fillStyle = isRoot ? pcColor(p, 1) : 'rgba(216,220,230,0.55)';
+      sg.fillText(noteName(m), bx + zw / 2, H - 10);
+    }
+  }
+}
+
+function drawVolumeStrip(W, H, g) {
+  const x0 = g.stripX0 * W, sw = (g.stripX1 - g.stripX0) * W;
+  const top = VOL_TOP * H, bot = VOL_BOTTOM * H;
+  // Track
+  sg.fillStyle = 'rgba(255,152,0,0.06)';
+  sg.fillRect(x0, 0.06 * H, sw, 0.88 * H);
+  // Filled portion, from the bottom up to the current level
+  if (present && vol.level > 0) {
+    const fillTop = bot - vol.level * (bot - top);
+    sg.fillStyle = 'rgba(255,152,0,0.38)';
+    sg.fillRect(x0, fillTop, sw, bot - fillTop);
+  }
+  // Usable range limits
+  sg.strokeStyle = 'rgba(255,152,0,0.35)';
+  sg.lineWidth = 1;
+  for (const y of [top, bot]) { sg.beginPath(); sg.moveTo(x0, y); sg.lineTo(x0 + sw, y); sg.stroke(); }
+  // Divider between the strip and the pitch area
+  sg.fillStyle = 'rgba(255,255,255,0.10)';
+  sg.fillRect(g.divider * W, 0, 1, H);
+  // Label
+  sg.fillStyle = WARM;
+  sg.font = `600 10px ${MONO}`;
+  sg.textAlign = 'center';
+  sg.fillText('VOLUME', x0 + sw / 2, 0.05 * H);
+  // Marker at the volume hand's height
+  if (smooth.volume && missing.volume < MISSING_FRAMES) {
+    const y = smooth.volume.v * H;
+    sg.strokeStyle = WARM;
+    sg.lineWidth = 2;
+    sg.beginPath(); sg.moveTo(x0 - 4, y); sg.lineTo(x0 + sw + 4, y); sg.stroke();
+  }
+}
+
+// Hand skeletons in the role colours, with the role label at the palm.
+function drawHands(W, H, cov) {
+  if (!cov) return;
+  for (const h of hands) {
+    const col = h.role === 'pitch' ? ACC : h.role === 'volume' ? WARM : 'rgba(216,220,230,0.6)';
+    const pts = h.lm.map((p) => ({ x: cov.dx + p.x * cov.dw, y: cov.dy + p.y * cov.dh }));
+    sg.globalAlpha = 0.75;
+    sg.strokeStyle = col;
+    sg.lineWidth = 2;
+    sg.lineCap = 'round';
+    for (const [a, b] of HAND_CONNECTIONS) {
+      sg.beginPath(); sg.moveTo(pts[a].x, pts[a].y); sg.lineTo(pts[b].x, pts[b].y); sg.stroke();
+    }
+    sg.fillStyle = col;
+    for (const p of pts) { sg.beginPath(); sg.arc(p.x, p.y, 2.2, 0, TAU); sg.fill(); }
+    sg.globalAlpha = 1;
+    if (h.role) {
+      sg.font = `600 10px ${MONO}`;
+      sg.textAlign = 'center';
+      sg.fillStyle = col;
+      sg.fillText(h.role === 'pitch' ? 'PITCH' : 'VOLUME', h.u * W, h.v * H - 22);
+    }
+  }
+}
+
+// Pitch cursor (blue) at the pitch hand or the mouse. A second marker, in the note's colour, sits on
+// the active band and slides between bands during the portamento. Particles come from the cursor.
+let cursor = null;
+function drawCursorAndMarker(W, H, g, lvl) {
+  cursor = null;
+  if (cameraOn && smooth.pitch && missing.pitch < MISSING_FRAMES) cursor = { x: smooth.pitch.u * W, y: smooth.pitch.v * H };
+  else if (!cameraOn && mouse.down) cursor = { x: mouse.u * W, y: mouse.v * H };
+
+  const fancy = S.detail !== 'minimal';
+  if (cursor) {
+    const r = 8 + 8 * lvl;
+    if (fancy) glow(cursor.x, cursor.y, r, ACC_RGB, 0.5 + 0.5 * lvl);
+    sg.fillStyle = ACC;
+    sg.beginPath(); sg.arc(cursor.x, cursor.y, r * 0.35, 0, TAU); sg.fill();
+  }
+
+  const sem = currentSemi();
+  if (sem !== null && notes.length) {
+    const idx = fractionalIndex(sem);
+    const gx = g.pitchL * W + (idx + 0.5) * (g.pitchR - g.pitchL) * W / notes.length;
+    const gy = 0.78 * H;
+    const p = pc(Math.round(sem));
+    if (fancy) glow(gx, gy, 6, rgbOfPc(p), 0.6 + 0.4 * lvl);
+    sg.fillStyle = pcColor(p, 1);
+    sg.beginPath(); sg.arc(gx, gy, 5, 0, TAU); sg.fill();
+  }
+
+  // Particles: only while sound is audible. The horizontal offset follows the vibrato,
+  // so the trail wobbles sideways when vibrato is on.
+  const cap = POOL[S.detail];
+  if (cursor && cap > 0 && present && lvl > 0.02 && sem !== null) {
+    const dev = synth.latest.vibCents || 0;
+    for (let k = 0; k < 2; k++) emitParticle(cursor.x + dev * 0.35, cursor.y, pc(Math.round(sem)), lvl, cap);
+  }
+}
+
+function rgbOfPc(p) {
+  // Matches pcColor(): convert the hue to RGB once, so the glow can use an rgba() string.
+  const h = (p * 30) / 60, c = 0.72 * (1 - Math.abs(2 * 0.62 - 1)), x = c * (1 - Math.abs((h % 2) - 1));
+  const m = 0.62 - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 1) [r, g, b] = [c, x, 0];
+  else if (h < 2) [r, g, b] = [x, c, 0];
+  else if (h < 3) [r, g, b] = [0, c, x];
+  else if (h < 4) [r, g, b] = [0, x, c];
+  else if (h < 5) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return `${Math.round((r + m) * 255)},${Math.round((g + m) * 255)},${Math.round((b + m) * 255)}`;
+}
+
+// Fixed particle pool (no allocation while playing). The oldest particle is overwritten.
+const pool = Array.from({ length: POOL_MAX }, () => ({ life: 0, max: 1, x: 0, y: 0, vx: 0, vy: 0, r: 1, p: 0, lvl: 0 }));
+let poolNext = 0;
+function emitParticle(x, y, p, lvl, cap) {
+  const q = pool[poolNext % cap];
+  poolNext++;
+  q.x = x; q.y = y;
+  q.vx = (Math.random() - 0.5) * 0.6;
+  q.vy = -0.4 - Math.random() * 0.8;
+  q.max = q.life = 0.9 + Math.random() * 0.4;     // about one second of life
+  q.r = 1.5 + 3 * lvl;
+  q.p = p; q.lvl = lvl;
+}
+function drawParticles() {
+  if (S.detail === 'minimal') return;
+  for (const q of pool) {
+    if (q.life <= 0) continue;
+    q.life -= 1 / 60;
+    q.x += q.vx; q.y += q.vy;
+    const t = Math.max(0, q.life / q.max);
+    sg.fillStyle = pcColor(q.p, t * (0.3 + 0.7 * q.lvl));
+    sg.beginPath(); sg.arc(q.x, q.y, q.r * (0.6 + 0.4 * t), 0, TAU); sg.fill();
+  }
+}
+
+// Hints: "Show both hands", "Press Start Audio", the mouse fallback when the camera is off.
+function drawHints(W, H) {
+  const msgs = [];
+  if (!cameraOn && !mouse.down) msgs.push('Camera off: press and hold the mouse on the stage to play');
+  else if (cameraOn && !present) msgs.push('Show both hands to play');
+  if (present && !synth.running) msgs.push('Press Start Audio');
+  if (!msgs.length) return;
+  sg.font = `500 12px ${MONO}`;
+  sg.textAlign = 'center';
+  sg.textBaseline = 'middle';
+  msgs.forEach((text, i) => {
+    const tw = sg.measureText(text).width + 24;
+    const y = 22 + i * 30;
+    sg.fillStyle = 'rgba(10,10,14,0.82)';
+    sg.fillRect(W / 2 - tw / 2, y - 12, tw, 24);
+    sg.fillStyle = 'rgba(216,220,230,0.9)';
+    sg.fillText(text, W / 2, y);
+  });
+  sg.textBaseline = 'alphabetic';
+}
+
+// ───────────────────────────── STEP 13: note-history strip ───────────────────
+// Each frame pushes one sample (time, pitch in MIDI units, output gain) into a ring buffer.
+// The buffer keeps the last WINDOW_MS. Silence is a gap, glides are slopes, vibrato makes wiggles,
+// and tremolo makes the line thick and thin.
+const hbuf = [];
+function pushHistory(now) {
+  const running = synth.running;
+  hbuf.push({
+    t: now,
+    sem: running && synth.latest.semi !== undefined ? synth.latest.semi : null,
+    gain: running && synth.latest.gain !== undefined ? synth.latest.gain : 0
+  });
+  while (hbuf.length && now - hbuf[0].t > WINDOW_MS) hbuf.shift();
+}
+
+function drawHistory(now) {
+  const dpr = fitCanvas(hist);
+  const W = hist.clientWidth, H = hist.clientHeight;
+  hg.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hg.fillStyle = '#0a0a0e';
+  hg.fillRect(0, 0, W, H);
+  if (!notes.length) return;
+
+  const lo = notes[0] - 1, hi = notes[notes.length - 1] + 1;
+  const yOf = (s) => H - 6 - (s - lo) / (hi - lo) * (H - 12);
+
+  // Rows: one line per note (or per root when there are many notes), so they match the stage bands.
+  const showAll = notes.length <= 16;
+  hg.font = `10px ${MONO}`;
+  hg.textAlign = 'left';
+  hg.textBaseline = 'middle';
+  for (const m of notes) {
+    if (!showAll && pc(m) !== S.root) continue;
+    const y = yOf(m);
+    hg.fillStyle = 'rgba(255,255,255,0.06)';
+    hg.fillRect(0, y, W, 1);
+    hg.fillStyle = pc(m) === S.root ? pcColor(pc(m), 1) : 'rgba(138,145,166,0.7)';
+    hg.fillText(noteName(m), 4, y - 7);
+  }
+
+  // Trace: colour = pitch class, thickness and opacity = gain
+  const xOf = (t) => W - (now - t) / WINDOW_MS * W;
+  for (let i = 1; i < hbuf.length; i++) {
+    const a = hbuf[i - 1], b = hbuf[i];
+    if (a.sem === null || b.sem === null || a.gain < 0.002 || b.gain < 0.002) continue;
+    const gn = clamp(b.gain / Math.max(S.master, 0.05), 0, 1);
+    hg.strokeStyle = pcColor(pc(Math.round(b.sem)), 0.35 + 0.6 * gn);
+    hg.lineWidth = 1 + 4 * gn;
+    hg.beginPath();
+    hg.moveTo(xOf(a.t), yOf(a.sem));
+    hg.lineTo(xOf(b.t), yOf(b.sem));
+    hg.stroke();
+  }
+  // "Now" edge
+  hg.fillStyle = 'rgba(255,255,255,0.15)';
+  hg.fillRect(W - 1, 0, 1, H);
+}
+
+// ───────────────────────────── STEP 14: LFO indicators and meter ─────────────
+// Each effect shows its LFO as a sine, with a dot at the phase the synth is actually using.
+// The curve's height reflects the depth.
+function drawLfo(canvas, enabled, depthNorm, phase, rgb) {
+  const dpr = fitCanvas(canvas);
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const mid = H / 2, A = (H / 2 - 5) * Math.max(depthNorm, 0.06);
+  c.strokeStyle = enabled ? `rgba(${rgb},0.9)` : 'rgba(138,145,166,0.35)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  for (let x = 0; x <= W; x += 2) {
+    const y = mid - A * Math.sin(TAU * x / W);
+    x === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
+  }
+  c.stroke();
+  const x = phase * W, y = mid - A * Math.sin(TAU * phase);
+  c.fillStyle = enabled ? `rgb(${rgb})` : 'rgba(138,145,166,0.6)';
+  c.beginPath(); c.arc(x, y, 3.5, 0, TAU); c.fill();
+}
+function drawLfos() {
+  const L = synth.latest;
+  drawLfo($('lfoVib'),  S.vib.on,  S.vib.depth / 100,  L.vibPhase  || 0, ACC_RGB);
+  drawLfo($('lfoTrem'), S.trem.on, S.trem.depth / 100, L.tremPhase || 0, WARM_RGB);
+}
+
+// ───────────────────────────── STEP 15: readouts ─────────────────────────────
+function updateReadouts() {
+  const sem = currentSemi();
+  if (sem === null) {
+    $('noteName').textContent = '—';
+    $('rFreq').textContent = '—';
+    $('rCents').textContent = '—';
+  } else {
+    const n = Math.round(sem);
+    $('noteName').textContent = noteName(n);
+    $('rFreq').textContent = `${midiToHz(sem).toFixed(1)} Hz`;
+    const cents = Math.round((sem - n) * 100);
+    $('rCents').textContent = `${cents >= 0 ? '+' : ''}${cents} ct`;
+  }
+
+  const pk = synth.latest.peak || 0;
+  const db = pk > 1e-5 ? 20 * Math.log10(pk) : -Infinity;
+  $('rDb').textContent = Number.isFinite(db) ? `${db.toFixed(1)} dB` : '—';
+  $('meterDb').textContent = Number.isFinite(db) ? `${db.toFixed(1)} dB` : '—';
+  $('meterFill').style.width = `${clamp((db + 60) / 60, 0, 1) * 100}%`;
+
+  const capped = effBase < S.base ? ' (top note capped)' : '';
+  $('rCount').textContent = `${notes.length} notes${capped}`;
+}
+
+// ───────────────────────────── STEP 16: the frame loop ───────────────────────
+// Video and hand tracking run in the browser's animation loop. Each new camera frame is mirrored
+// and sent to MediaPipe. The stage, history and readouts are then drawn from the latest state.
+let frameNo = 0, lastUi = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  frameNo++;
+
+  if (cameraOn && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    // Mirror BEFORE detection: flip the frame horizontally into the mirror canvas.
+    mg.save();
+    mg.translate(mirror.width, 0);
+    mg.scale(-1, 1);
+    mg.drawImage(video, 0, 0, mirror.width, mirror.height);
+    mg.restore();
+    try {
+      processLandmarks(landmarker.detectForVideo(mirror, performance.now()));
+    } catch (err) {
+      console.warn('Hand detection failed for this frame:', err);
+    }
+  }
+
+  // Mouse fallback: only while the camera is off, and only when something changes.
+  if (!cameraOn && (mouse.down || present)) applyMapping(mouse.u, mouse.v, mouse.down, mouse.down);
+
+  pushHistory(now);
+  // Minimal detail: half the frame rate (about 30 fps).
+  if (!(S.detail === 'minimal' && frameNo % 2)) { drawStage(now); drawHistory(now); }
+  drawLfos();
+  if (now - lastUi > 100) { updateReadouts(); lastUi = now; }
+}
+
+// ───────────────────────────── STEP 17: start the UI ─────────────────────────
+rebuildNotes();
+syncControlsFromSettings();
+$('pattern').textContent = `${patternText(SCALES[S.scale].steps)}  ·  ${SCALES[S.scale].steps.length} per octave`;
+$('valPorta').textContent = `${S.portaMs} ms`;
+$('valVibRate').textContent = `${S.vib.rate.toFixed(1)} Hz`;
+$('valVibDepth').textContent = `${S.vib.depth} ct`;
+$('valTremRate').textContent = `${S.trem.rate.toFixed(1)} Hz`;
+$('valTremDepth').textContent = `${S.trem.depth} %`;
+$('valMaster').textContent = S.master.toFixed(2);
+if (!window.AudioWorkletNode || !navigator.mediaDevices) {
+  setStatus('This browser cannot run the theremin (it needs AudioWorklet and camera access). Use a current Chrome, Edge, Firefox or Safari.');
+  audBtn.disabled = true;
+  camBtn.disabled = true;
+}
+updatePills();
+updateReadouts();
+requestAnimationFrame(frame);
+</script>
+
+</body>
+</html>
