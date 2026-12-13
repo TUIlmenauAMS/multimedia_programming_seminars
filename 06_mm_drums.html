@@ -312,8 +312,8 @@ const MAX_UNDO   = 30;
 
 // What a part can be, and its General MIDI drum note (Off = never plays)
 const LABELS = [
-  ['Off', 0], ['Kick', 36], ['Snare', 38], ['Hi-hat', 42], ['Crash 1', 49], ['Crash 2', 49],
-  ['Ride', 51], ['Tom 1', 50], ['Tom 2', 47], ['Floor tom', 43]
+  ['Off', 0], ['Kick', 36], ['Snare', 38], ['Hi-hat', 42], ['Crash 1', 49], ['Crash 2', 57],
+  ['Ride', 51], ['Ride Bell', 53], ['Tom 1', 50], ['Tom 2', 47], ['Floor tom', 43]
 ];
 const LABEL_MIDI = Object.fromEntries(LABELS);
 // Starting view. Adjust by dragging, then tell me the values to keep as the default.
@@ -516,7 +516,8 @@ async function loadSounds() {
   try {
     if (!audioCtx) audioCtx = new AudioContext();   // may start suspended until the first click
     if (!samples.length) await loadSoundfont();
-    setStatus('Sounds ready. Right click a part to play it, or press Start Camera for finger play.');
+    const gone = missingNotes.length ? ` Missing notes (no samples downloaded): ${missingNotes.join(', ')}.` : '';
+    setStatus('Sounds ready. Right click a part to play it, or press Start Camera for finger play.' + gone);
   } catch (err) {
     setStatus(`Sound problem: ${err.message}`);
   }
@@ -983,7 +984,8 @@ function applyCalibration(text, name) {
 
 // ───────────────────────────── sound: General MIDI samples from a CDN ─────────
 let audioCtx = null;
-let samples = [];        // { midi, layer, buffer } for each note in the soundfont
+let samples = [];
+let missingNotes = [];     // notes whose samples could not be downloaded        // { midi, layer, buffer } for each note in the soundfont
 
 // The velocity layer in the kit nearest to a value
 function nearestLayer(target) {
@@ -1014,7 +1016,8 @@ async function loadSoundfont() {
     throw new Error('no Jazz Kit samples could be loaded. First problems: ' + failed.slice(0, 2).join(' | '));
   }
   samples.sort((a, b) => a.midi - b.midi || a.layer - b.layer);
-  if (failed.length) setStatus(`Loaded ${samples.length} samples, ${failed.length} were missing.`);
+  const have = new Set(samples.map((x) => x.midi));
+  missingNotes = midis.filter((m) => !have.has(m));
 }
 
 // Play the Jazz Kit sample for a General MIDI drum note, at the velocity layer nearest the hit.
