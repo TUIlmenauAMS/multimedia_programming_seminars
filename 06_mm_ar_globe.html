@@ -107,6 +107,28 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 #threeCanvas    { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; display: block; background: transparent; }
 
 /* ═══════════ GLASS PANEL ═══════════ */
+/* ═══════════ RESET BUTTON (top-right, under the top bar) ═══════════
+   A real HTML button: a mouse click works, and so does a pinch whose fingertip is over it
+   (the fingertip is tested against this rectangle every frame). */
+#resetBtn {
+  position: fixed; top: 64px; right: 16px; width: 244px; height: 54px; z-index: 100; display: none;
+  align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; color: var(--text);
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 12px;
+  backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
+  cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+#resetBtn:hover, #resetBtn.hover { color: var(--accent-warm); border-color: rgba(255,152,0,0.6); background: rgba(255,152,0,0.10); }
+#resetBtn.pressed { color: var(--accent-warm); border-color: var(--accent-warm); background: rgba(255,152,0,0.22); }
+#resetBtn.fired   { animation: resetFlash 0.4s ease-out; }
+@keyframes resetFlash { from { box-shadow: 0 0 0 0 rgba(255,152,0,0.7); } to { box-shadow: 0 0 0 16px rgba(255,152,0,0); } }
+/* Fingertip cursor: the solid orange dot marks the point the camera sees over the button */
+#fingerDot {
+  position: fixed; width: 18px; height: 18px; border-radius: 50%; transform: translate(-50%,-50%);
+  background: var(--accent-warm); border: 2px solid #fff; box-shadow: 0 0 8px rgba(0,0,0,0.6);
+  z-index: 150; pointer-events: none; display: none;
+}
+
 .gpanel {
   background: var(--panel-bg); border: 1px solid var(--panel-border);
   backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
@@ -119,7 +141,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 }
 
 /* ═══════════ HUD (top-right) ═══════════ */
-#hudPanel { position: fixed; top: 64px; right: 16px; width: 244px; padding: 12px 14px; z-index: 100; display: none; }
+#hudPanel { position: fixed; top: 132px; right: 16px; width: 244px; padding: 12px 14px; z-index: 100; display: none; }
 .hud-pill {
   display: inline-flex; align-items: center; gap: 6px;
   font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em;
@@ -259,6 +281,11 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 <canvas id="landmarkCanvas"></canvas>
 <canvas id="threeCanvas"></canvas>
 
+<!-- ── Reset button (top-right, under the top bar): click, or pinch over it with a hand ── -->
+<button id="resetBtn" type="button" title="Reset the globe to its starting position, size and rotation">⟲ RESET GLOBE</button>
+<!-- Orange dot on the fingertip when it hovers the button -->
+<div id="fingerDot"></div>
+
 <!-- ── HUD (top-right) ── -->
 <div class="gpanel" id="hudPanel">
   <div class="hud-pill" id="hudPill">NO HANDS</div>
@@ -279,8 +306,9 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   <button id="infoToggle" aria-expanded="false">ℹ HOW TO INTERACT</button>
   <div id="infoBody">
     <div class="how-row"><span class="how-icon">✋✋</span><span>Hold both hands open, as if holding a ball <span class="how-effect">→ the globe sits between your palms and its size follows the gap</span></span></div>
-    <div class="how-row"><span class="how-icon">🤏</span><span>Pinch thumb + index (one or both hands), then drag <span class="how-effect">→ rotate the globe like grabbing its surface</span></div>
+    <div class="how-row"><span class="how-icon">🤏</span><span>Pinch thumb + index (one or both hands), then drag <span class="how-effect">→ rotate the globe like grabbing its surface</span></span></div>
     <div class="how-row"><span class="how-icon">✋</span><span>Release the pinch <span class="how-effect">→ the globe glides back to your hands</span></span></div>
+    <div class="how-row"><span class="how-icon">⟲</span><span>Pinch the RESET button (top right) <span class="how-effect">→ the globe glides back to its start position, size and rotation</span></span></div>
     <div class="how-row"><span class="how-icon">⚪</span><span>Cyan lines = open hand · green lines = pinching · white rings = palm centers</span></div>
   </div>
 </div>
@@ -395,6 +423,9 @@ const PINCH_ON  = 0.30;   // below this → pinch starts
 const PINCH_OFF = 0.45;   // above this → pinch ends
 const PINCH_WARMUP_FRAMES = 3;   // ignore the first frames of a pinch (the fingers are still closing)
 
+const RESET_MS  = 600;           // reset glide duration
+const BTN_MARGIN = 10;           // extra px around the reset button that still counts as "over"
+
 const ROTATION_GAIN = 1.0;       // 1.0 = surface follows the pinch point 1:1
 const MIN_RADIUS_PX = 60;        // avoids wild spinning when the globe is tiny
 
@@ -417,6 +448,8 @@ const ctx            = landmarkCanvas.getContext('2d');
 const startBtn       = document.getElementById('startBtn');
 const loadOverlay    = document.getElementById('loadOverlay');
 const modeChip       = document.getElementById('modeChip');
+const resetBtn       = document.getElementById('resetBtn');
+const fingerDot      = document.getElementById('fingerDot');
 
 function showError(msg, title = 'Could not start demo') {
   loadOverlay.style.display = 'none';
@@ -456,7 +489,8 @@ loadingManager.onLoad = () => {
 // ═══════════════════════════════════════════════════════════════════════════
 let globe = null;                 // THREE.Group pivot — positioned, rotated and scaled by the hands
 let globeBaseScale = 1;           // normalization factor (1 / largest model dimension)
-let smoothedScale = 1.0;          // globe diameter in world units (EMA-smoothed)
+const START_SCALE = 1.0;          // the globe's starting size (reset target)
+let smoothedScale = START_SCALE;          // globe diameter in world units (EMA-smoothed)
 const targetPos = new THREE.Vector3(0, 0, 0);
 
 let latestResults = null;         // shared between inference loop and animation loop
@@ -469,6 +503,8 @@ let lastHandCount = 0;
 let pinchState = [false, false];  // per hand slot (hands sorted left → right on screen)
 let pinchSmooth = null;           // smoothed pinch point (screen px) while rotating
 let pinchWarmup = 0;
+let btnHeld = [false, false];      // per hand slot: a pinch that started over the reset button
+let resetAnim = null;             // active reset glide (null when not resetting)
 
 // HUD values
 let lastDistance = null;          // palm gap as fraction of screen width
@@ -866,6 +902,7 @@ function analyzeHand(lm) {
     pinchRaw: { x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 },
     pinchRatio: dist(lm[4], lm[8]) / handSize,
     palm:  toScreen(px, py),
+    tip:   toScreen(lm[8].x, lm[8].y),   // index fingertip, screen px (used for button hover)
     pinch: toScreen((lm[4].x + lm[8].x) / 2, (lm[4].y + lm[8].y) / 2)
   };
 }
@@ -962,7 +999,9 @@ const CHIP_TEXT = {
   IDLE:   { cls: '',       text: 'Show your hands to the camera' },
   READY:  { cls: 'ready',  text: '✋ Bring your second hand in — or pinch 🤏 to rotate' },
   CARRY:  { cls: 'carry',  text: '✋✋ Carrying — the globe follows your open hands' },
-  ROTATE: { cls: 'rotate', text: '🤏 Rotating — drag to turn the globe, release to let go' }
+  ROTATE: { cls: 'rotate', text: '🤏 Rotating — drag to turn the globe, release to let go' },
+  BUTTON: { cls: 'ready',  text: 'Button pressed — release the pinch' },
+  RESET:  { cls: 'carry',  text: 'Resetting the globe…' }
 };
 
 const _euler = new THREE.Euler();
@@ -1008,6 +1047,62 @@ function updateHUD(handCount) {
 // removes the ambiguity of the first version, where moving both hands changed
 // position, size AND rotation at the same time.
 // ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+// RESET BUTTON — glide the globe back to its starting pose
+// The fingertip is tested against the button rectangle each frame. A pinch that STARTS
+// over the button is a click: it fires once and the hand is held (no rotation) until release.
+// ═══════════════════════════════════════════════════════════════════════════
+const _zero = new THREE.Vector3();
+const _identityQ = new THREE.Quaternion();
+
+function isOverButton(p) {
+  const r = resetBtn.getBoundingClientRect();
+  return p.x >= r.left - BTN_MARGIN && p.x <= r.right + BTN_MARGIN &&
+         p.y >= r.top - BTN_MARGIN  && p.y <= r.bottom + BTN_MARGIN;
+}
+
+function setButtonFeedback(hands) {
+  const hovering = hands.find(h => isOverButton(h.tip));
+  resetBtn.classList.toggle('hover', !!hovering);
+  resetBtn.classList.toggle('pressed', hands.some(h => h.onButton));
+  if (hovering) {
+    fingerDot.style.display = 'block';
+    fingerDot.style.left = hovering.tip.x + 'px';
+    fingerDot.style.top  = hovering.tip.y + 'px';
+  } else {
+    fingerDot.style.display = 'none';
+  }
+}
+
+function startReset() {
+  if (!globe || resetAnim) return;
+  resetAnim = {
+    t0: performance.now(),
+    fromPos: globe.position.clone(),
+    fromQuat: globe.quaternion.clone(),
+    fromScale: smoothedScale
+  };
+  pinchSmooth = null;
+  pinchWarmup = 0;
+  resetBtn.classList.add('fired');
+  setTimeout(() => resetBtn.classList.remove('fired'), 400);
+}
+
+function stepReset(now) {
+  const k = Math.min(1, (now - resetAnim.t0) / RESET_MS);
+  const e = 1 - Math.pow(1 - k, 3);   // ease-out cubic: quick start, soft landing
+  globe.position.lerpVectors(resetAnim.fromPos, _zero, e);
+  globe.quaternion.slerpQuaternions(resetAnim.fromQuat, _identityQ, e);
+  smoothedScale = resetAnim.fromScale + (START_SCALE - resetAnim.fromScale) * e;
+  globe.scale.setScalar(globeBaseScale * smoothedScale);
+  if (k >= 1) {
+    targetPos.set(0, 0, 0);
+    resetAnim = null;
+  }
+}
+
+resetBtn.addEventListener('click', startReset);   // mouse fallback
+
 const _qx = new THREE.Quaternion();
 const _qy = new THREE.Quaternion();
 const AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -1016,6 +1111,16 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 function updateFromHands() {
   const results = latestResults;
   const landmarks = (results && results.landmarks) ? results.landmarks : [];
+
+  // ── Reset glide: runs for RESET_MS and ignores the hands until it ends ──
+  if (resetAnim) {
+    stepReset(performance.now());
+    mode = 'RESET';
+    setButtonFeedback([]);
+    drawLandmarks(results, []);
+    updateHUD(landmarks.length);
+    return;
+  }
 
   // ── No hands: the globe is completely still ──
   // CONCEPT: Stillness when not interacting makes the interaction feel precise and
@@ -1027,6 +1132,8 @@ function updateFromHands() {
     pinchState = [false, false];
     pinchSmooth = null;
     lastDistance = null; lastMid = null;
+    btnHeld = [false, false];
+    setButtonFeedback([]);
     drawLandmarks(results, []);
     updateHUD(0);
     return;
@@ -1045,15 +1152,25 @@ function updateFromHands() {
   // When the number of hands changes, slot assignments change — restart pinch tracking
   if (hands.length !== lastHandCount) {
     pinchState = [false, false];
+    btnHeld = [false, false];
     pinchSmooth = null;
     lastHandCount = hands.length;
   }
 
-  // Pinch with hysteresis
+  // Pinch with hysteresis. A pinch that STARTS over the reset button is a click:
+  // it fires once, and that hand is held (no rotation) until the pinch is released.
   hands.forEach((h, i) => {
-    pinchState[i] = pinchState[i] ? (h.pinchRatio < PINCH_OFF) : (h.pinchRatio < PINCH_ON);
+    const wasPinching = pinchState[i];
+    pinchState[i] = wasPinching ? (h.pinchRatio < PINCH_OFF) : (h.pinchRatio < PINCH_ON);
     h.pinching = pinchState[i];
+    if (!wasPinching && h.pinching && isOverButton(h.tip)) {
+      btnHeld[i] = true;
+      startReset();
+    }
+    if (!h.pinching) btnHeld[i] = false;
+    h.onButton = btnHeld[i];
   });
+  setButtonFeedback(hands);
   const pinching = hands.filter(h => h.pinching);
 
   const W = window.innerWidth, H = window.innerHeight;
@@ -1065,6 +1182,15 @@ function updateFromHands() {
     lastDistance = gapPx / W;
     lastMid = { x: (hands[0].palm.x + hands[1].palm.x) / 2 / W, y: (hands[0].palm.y + hands[1].palm.y) / 2 / H };
   } else { lastDistance = null; lastMid = null; }
+
+  // While a press is held the globe stays still: the pinch is a click, not a grab
+  if (hands.some(h => h.onButton)) {
+    mode = 'BUTTON';
+    pinchSmooth = null;
+    drawLandmarks(results, hands);
+    updateHUD(hands.length);
+    return;
+  }
 
   if (pinching.length > 0) {
     // ───────── ROTATE ─────────
@@ -1191,6 +1317,7 @@ startBtn.addEventListener('click', async () => {
   }
 
   hud.cam.textContent = `${video.videoWidth}×${video.videoHeight}`;
+  document.getElementById('resetBtn').style.display = 'flex';
   document.getElementById('hudPanel').style.display  = 'block';
   document.getElementById('infoPanel').style.display = 'block';
   modeChip.style.display = 'block';
