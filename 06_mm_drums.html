@@ -209,6 +209,7 @@ body {
       <span class="val" id="valLock">120 ms</span>
     </div>
     <label class="chk"><input type="checkbox" id="chkZones" checked> Show part colours and numbers</label>
+    <label class="chk"><input type="checkbox" id="chkSkeleton"> Show hand skeleton</label>
     <div class="hint" id="viewVals" style="font-family: var(--mono); font-size: 10.5px;"></div>
     <div class="hint">Left drag turns the kit. Shift + left drag or middle drag moves it. The wheel zooms. Right click plays the part under the pointer at a fixed loudness.</div>
   </section>
@@ -324,7 +325,7 @@ const PART_COLORS = ['#ff7043', '#ffca28', '#66bb6a', '#29b6f6', '#ab47bc', '#ec
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
-const S = { lockMs: 120, showZones: true, calib: false, tool: 'paint', newLabel: 'Kick', edgeDeg: 40, fingerMode: 'pinch' };
+const S = { lockMs: 120, showZones: true, calib: false, tool: 'paint', newLabel: 'Kick', edgeDeg: 40, fingerMode: 'pinch', showSkeleton: false };
 const view = { ...DEFAULT_VIEW };
 
 // ───────────────────────────── DOM ───────────────────────────────────────────
@@ -488,7 +489,6 @@ function onKitLoaded(scene) {
   $('testBtn').disabled = false;
   setStatus('Kit loaded. Turn on Calibration mode to mark the drum parts, or load a saved calibration.');
   loadSounds();
-  loadDefaultCalibration();
 }
 
 // If drum_calibration_default.json sits next to the page, its parts are marked when the kit loads.
@@ -497,13 +497,17 @@ function onKitLoaded(scene) {
 const DEFAULT_CALIBRATION = 'drum_calibration_default.json';
 
 async function loadDefaultCalibration() {
-  if (location.protocol === 'file:') return;
+  if (!tri) return;
+  if (location.protocol === 'file:') {
+    setStatus('Opened from disk, so the default calibration cannot be loaded automatically. Serve the folder over http(s), or use Load calibration.');
+    return;
+  }
   try {
     const res = await fetch(DEFAULT_CALIBRATION, { cache: 'no-cache' });
-    if (!res.ok) return;                       // no default file: start with no parts
+    if (!res.ok) { setStatus(`No ${DEFAULT_CALIBRATION} next to this page. Starting with no parts.`); return; }
     applyCalibration(await res.text(), DEFAULT_CALIBRATION);
   } catch (err) {
-    // no default file, or the network failed: start with no parts
+    setStatus(`Could not read ${DEFAULT_CALIBRATION} (${err.message}). Starting with no parts.`);
   }
 }
 
@@ -512,10 +516,11 @@ async function loadSounds() {
   try {
     if (!audioCtx) audioCtx = new AudioContext();   // may start suspended until the first click
     if (!samples.length) await loadSoundfont();
-    setStatus(`Sounds ready. Right click a part to play it, or press Start Camera for finger play.`);
+    setStatus('Sounds ready. Right click a part to play it, or press Start Camera for finger play.');
   } catch (err) {
     setStatus(`Sound problem: ${err.message}`);
   }
+  loadDefaultCalibration();
 }
 
 // Browsers only let sound start after a click, so every click that plays a sound calls this
@@ -1050,6 +1055,8 @@ let visionMod = null, landmarker = null, stream = null;
 let running = false, lastVideoTime = -1;
 let trackers = [], trackId = 1, lastTips = [];
 let pinchTrackers = [];
+let lastHands = [];      // the hands seen in the last frame, for the skeleton
+let lastPinch = [];      // the pinch points of the last frame, for the readout
 
 async function ensureLandmarker() {
   if (landmarker) return;
@@ -1085,6 +1092,8 @@ function stopCamera() {
   video.classList.remove('on');
   trackers = [];
   pinchTrackers = [];
+  lastHands = [];
+  lastPinch = [];
   lastTips = [];
   setCamPill(false);
 }
@@ -1166,14 +1175,16 @@ function updatePinch(hands, now) {
     entries.push({ tr: best, h });
   }
   pinchTrackers = pinchTrackers.filter((t) => used.has(t));
+  lastPinch = [];
   if (!entries.length) return;
 
   renderPick();
   for (const { tr, h } of entries) {
     const ratio = Math.hypot(h.thumb.x - h.index.x, h.thumb.y - h.index.y) / h.size;
+    const mx = (h.thumb.x + h.index.x) / 2, my = (h.thumb.y + h.index.y) / 2;
+    const p = partAt(mx, my);
     if (!tr.closed && ratio < PINCH_CLOSE) {
       tr.closed = true;
-      const p = partAt((h.thumb.x + h.index.x) / 2, (h.thumb.y + h.index.y) / 2);
       if (p >= 0 && now >= parts[p].lockUntil) {
         playPart(p, PINCH_VELOCITY);
         parts[p].lockUntil = now + S.lockMs;
@@ -1181,6 +1192,7 @@ function updatePinch(hands, now) {
     } else if (tr.closed && ratio > PINCH_OPEN) {
       tr.closed = false;
     }
+    lastPinch.push({ x: mx, y: my, ratio, closed: tr.closed, part: p });
   }
 }
 
@@ -1192,6 +1204,37 @@ function fitOverlay() {
   const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
   if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// MediaPipe's 21 hand landmarks, joined in pairs to draw the skeleton
+const HAND_BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+                    [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function drawSkeleton() {
+  for (const h of lastHands) {
+    const P = h.points;
+    octx.strokeStyle = 'rgba(255,255,255,0.75)';
+    octx.lineWidth = 2;
+    for (const [a, b] of HAND_BONES) {
+      octx.beginPath(); octx.moveTo(P[a].x, P[a].y); octx.lineTo(P[b].x, P[b].y); octx.stroke();
+    }
+    octx.fillStyle = '#76ff03';
+    for (const q of P) { octx.beginPath(); octx.arc(q.x, q.y, 3, 0, Math.PI * 2); octx.fill(); }
+  }
+  // Pinch points: green when closed. The readout shows the pinch ratio and the part under it.
+  octx.font = '500 10px "IBM Plex Mono", Consolas, monospace';
+  octx.textAlign = 'left';
+  for (const pk of lastPinch) {
+    octx.beginPath(); octx.arc(pk.x, pk.y, 7, 0, Math.PI * 2);
+    octx.strokeStyle = pk.closed ? '#76ff03' : '#ffffff';
+    octx.lineWidth = 2; octx.stroke();
+    const text = `pinch ${pk.ratio.toFixed(2)} · ${pk.part >= 0 ? parts[pk.part].name : 'no part here'}`;
+    const tw = octx.measureText(text).width + 10;
+    octx.fillStyle = 'rgba(10,10,14,0.8)';
+    octx.fillRect(pk.x + 12, pk.y - 8, tw, 16);
+    octx.fillStyle = pk.part >= 0 ? '#ffffff' : 'rgba(216,220,230,0.5)';
+    octx.fillText(text, pk.x + 17, pk.y + 4);
+  }
 }
 
 function drawOverlay(now) {
@@ -1230,6 +1273,8 @@ function drawOverlay(now) {
     octx.stroke();
     octx.setLineDash([]);
   }
+
+  if (S.showSkeleton) drawSkeleton();
 
   // The index fingertips
   for (const tip of lastTips) {
@@ -1376,6 +1421,8 @@ startBtn.addEventListener('click', async () => {
   }
 });
 
+$('chkSkeleton').addEventListener('change', (e) => { S.showSkeleton = e.target.checked; });
+
 $('selFinger').addEventListener('change', (e) => {
   S.fingerMode = e.target.value;
   trackers = [];
@@ -1416,11 +1463,13 @@ function frame() {
         const wrist = toScreen(lm[WRIST].x, lm[WRIST].y);
         const knuckle = toScreen(lm[MIDDLE_MCP].x, lm[MIDDLE_MCP].y);
         const size = Math.max(1, Math.hypot(wrist.x - knuckle.x, wrist.y - knuckle.y));
-        return { index, thumb, size };
+        const points = lm.map((p) => toScreen(p.x, p.y));
+        return { index, thumb, size, points };
       });
+      lastHands = hands;
       lastTips = hands.map((h) => h.index);
       if (S.fingerMode === 'pinch') updatePinch(hands, performance.now());
-      else updateTips(lastTips, performance.now());
+      else { lastPinch = []; updateTips(lastTips, performance.now()); }
     } catch (err) {
       console.warn('Hand detection failed for this frame:', err);
     }
