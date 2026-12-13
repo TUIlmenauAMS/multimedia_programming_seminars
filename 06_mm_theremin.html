@@ -153,6 +153,9 @@ body { min-height: 100vh; }
 #meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--warm)); transition: width 0.05s linear; }
 .meter-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
 
+select:disabled { opacity: 0.4; cursor: not-allowed; }
+.cam-readout { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); line-height: 1.6; white-space: pre-line; margin: 2px 0 10px; }
+
 /* info */
 details.info summary { cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text); list-style: none; }
 details.info summary::-webkit-details-marker { display: none; }
@@ -213,6 +216,21 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
     <section class="panel">
       <div class="status-row"><span class="s-label">Camera</span><span class="pill" id="camPill">Off</span></div>
       <div class="status-row"><span class="s-label">Audio</span><span class="pill" id="audPill">Off</span></div>
+      <div class="row"><label class="lbl" for="selCamRes">Resolution</label>
+        <select id="selCamRes" title="Requested camera resolution. Applied when the camera starts. Locked while the camera runs.">
+          <option value="640x480" selected>640 × 480</option>
+          <option value="960x540">960 × 540</option>
+          <option value="1280x720">1280 × 720</option>
+        </select>
+      </div>
+      <div class="row"><label class="lbl" for="selCamFps">Frame rate</label>
+        <select id="selCamFps" title="Requested camera frame rate. Many webcams cannot do 60 fps at high resolution, so check the actual value below.">
+          <option value="15">15 fps</option>
+          <option value="30" selected>30 fps</option>
+          <option value="60">60 fps</option>
+        </select>
+      </div>
+      <div class="cam-readout" id="camReadout">Camera off</div>
       <div class="btn-row">
         <button class="btn" id="camBtn" title="Opens the webcam and starts hand tracking. The hand model is downloaded the first time.">Start Camera</button>
         <button class="btn" id="audBtn" title="Opens the audio output. Sound is produced only after this.">Start Audio</button>
@@ -389,6 +407,9 @@ const TAU = Math.PI * 2;
 const POOL = { minimal: 0, normal: 260, high: 600 };
 const POOL_MAX = 600;
 
+// Camera presets: resolution (width, height). The frame rate is chosen separately.
+const CAM_RES = { '640x480': [640, 480], '960x540': [960, 540], '1280x720': [1280, 720] };
+
 // ───────────────────────────── STEP 3: musical helpers ───────────────────────
 // Sharps only: a simplification, flats are not shown.
 const PC_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
@@ -449,7 +470,8 @@ const S = {
   swap: false, camBg: true, detail: 'normal',
   vib:  { on: false, rate: 5.5, depth: 30 },   // depth in cents
   trem: { on: false, rate: 5,   depth: 40 },   // depth in percent
-  master: 0.8
+  master: 0.8,
+  camRes: '640x480', camFps: 30       // default: the most reliable on most laptops
 };
 
 let notes = [];          // ascending MIDI note numbers, one per pitch zone
@@ -787,6 +809,9 @@ function applyMapping(pitchU, volV, pitchOK, volOK) {
 // ───────────────────────────── STEP 8: hand tracking ─────────────────────────
 let visionMod = null, landmarker = null, stream = null;
 let cameraOn = false, lastVideoTime = -1;
+let camStarting = false;               // true while the camera is being opened (settings stay locked)
+let camActual = null;                  // settings the camera really delivered: { w, h, fps }
+let detCount = 0, detT0 = 0, detRate = 0;   // detection frames per second, measured
 
 // The MediaPipe library and the model are loaded only when the student presses Start Camera.
 // The model is downloaded with progress, then given to MediaPipe as bytes.
@@ -844,20 +869,27 @@ function coverMap() {
 
 async function startCamera() {
   camBtn.disabled = true;
+  camStarting = true;
+  updatePills();
   try {
     setStatus('Loading the hand model…');
     await ensureLandmarker((p) => setStatus(`Downloading the hand model… ${Math.round(p * 100)} %`));
     setStatus('Opening the camera…');
     // CONCEPT: the camera is requested only from this button's click. Nothing opens at page load.
+    const [rw, rh] = CAM_RES[S.camRes];
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+      video: { width: { ideal: rw }, height: { ideal: rh }, frameRate: { ideal: S.camFps }, facingMode: 'user' },
       audio: false
     });
+    // The camera picks the closest mode it supports. Read back what it really delivered.
+    const st = stream.getVideoTracks()[0].getSettings();
+    camActual = { w: st.width || rw, h: st.height || rh, fps: Math.round(st.frameRate || S.camFps) };
     video.srcObject = stream;
     await video.play();
-    mirror.width = video.videoWidth || 640;
-    mirror.height = video.videoHeight || 480;
+    mirror.width = video.videoWidth || rw;
+    mirror.height = video.videoHeight || rh;
     lastVideoTime = -1;
+    detCount = 0; detT0 = performance.now(); detRate = 0;
     cameraOn = true;
     setStatus('Camera on. Show both hands: pitch with the right hand, volume with the left.');
   } catch (err) {
@@ -865,12 +897,15 @@ async function startCamera() {
     stopCamera();
   } finally {
     camBtn.disabled = false;
+    camStarting = false;
     updatePills();
   }
 }
 
 function stopCamera() {
   cameraOn = false;
+  camActual = null;
+  detRate = 0;
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
@@ -948,11 +983,23 @@ async function stopAudio() {
 // ───────────────────────────── STEP 10: UI wiring ────────────────────────────
 function setStatus(msg) { $('statusText').textContent = msg; }
 
+function updateCamReadout() {
+  const [rw, rh] = CAM_RES[S.camRes];
+  const req = `requested ${rw}×${rh} @ ${S.camFps} fps`;
+  if (!cameraOn || !camActual) { $('camReadout').textContent = `Camera off · ${req}`; return; }
+  $('camReadout').textContent =
+    `actual ${camActual.w}×${camActual.h} @ ${camActual.fps} fps · ${req}\n` +
+    `hand detection ${detRate} frames/s`;
+}
+
 function updatePills() {
   const cam = $('camPill');
   cam.textContent = cameraOn ? 'On' : 'Off';
   cam.className = 'pill' + (cameraOn ? ' on' : '');
   camBtn.textContent = cameraOn ? 'Stop Camera' : 'Start Camera';
+  const locked = cameraOn || camStarting;
+  $('selCamRes').disabled = locked;
+  $('selCamFps').disabled = locked;
   const aud = $('audPill');
   aud.textContent = synth.running ? 'On' : 'Off';
   aud.className = 'pill' + (synth.running ? ' on' : '');
@@ -996,6 +1043,8 @@ $('rngPorta').addEventListener('input', (e) => { S.portaMs = Number(e.target.val
 $('chkSwap').addEventListener('change', (e) => { S.swap = e.target.checked; pushConfig(); });
 $('chkCam').addEventListener('change', (e) => { S.camBg = e.target.checked; });
 $('selDetail').addEventListener('change', (e) => { S.detail = e.target.value; });
+$('selCamRes').addEventListener('change', (e) => { S.camRes = e.target.value; updateCamReadout(); });
+$('selCamFps').addEventListener('change', (e) => { S.camFps = Number(e.target.value); updateCamReadout(); });
 
 $('chkVib').addEventListener('change', (e) => { S.vib.on = e.target.checked; $('vibDot').classList.toggle('on', S.vib.on); pushConfig(); });
 $('rngVibRate').addEventListener('input', (e) => { S.vib.rate = Number(e.target.value); $('valVibRate').textContent = `${S.vib.rate.toFixed(1)} Hz`; pushConfig(); });
@@ -1388,6 +1437,7 @@ function updateReadouts() {
 
   const capped = effBase < S.base ? ' (top note capped)' : '';
   $('rCount').textContent = `${notes.length} notes${capped}`;
+  updateCamReadout();
 }
 
 // ───────────────────────────── STEP 16: the frame loop ───────────────────────
@@ -1407,7 +1457,9 @@ function frame(now) {
     mg.drawImage(video, 0, 0, mirror.width, mirror.height);
     mg.restore();
     try {
-      processLandmarks(landmarker.detectForVideo(mirror, performance.now()));
+      const res = landmarker.detectForVideo(mirror, performance.now());
+      detCount++;
+      processLandmarks(res);
     } catch (err) {
       console.warn('Hand detection failed for this frame:', err);
     }
@@ -1416,6 +1468,10 @@ function frame(now) {
   // Mouse fallback: only while the camera is off, and only when something changes.
   if (!cameraOn && (mouse.down || present)) applyMapping(mouse.u, mouse.v, mouse.down, mouse.down);
 
+  if (cameraOn && now - detT0 >= 1000) {
+    detRate = Math.round(detCount * 1000 / (now - detT0));
+    detCount = 0; detT0 = now;
+  }
   pushHistory(now);
   // Minimal detail: half the frame rate (about 30 fps).
   if (!(S.detail === 'minimal' && frameNo % 2)) { drawStage(now); drawHistory(now); }
@@ -1438,8 +1494,11 @@ if (!window.AudioWorkletNode || !navigator.mediaDevices) {
   audBtn.disabled = true;
   camBtn.disabled = true;
 }
+$('selCamRes').value = S.camRes;
+$('selCamFps').value = String(S.camFps);
 updatePills();
 updateReadouts();
+updateCamReadout();
 requestAnimationFrame(frame);
 </script>
 
