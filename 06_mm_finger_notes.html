@@ -132,6 +132,10 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .key.active .kc { color: var(--accent); }
 .kkeys-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
 
+/* ═══ INDICATOR SWITCHES ═══ */
+.ind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 12px; color: var(--text-2); }
+.ind-grid label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
 /* ═══ FORMANT TABLE ═══ */
 .ftable { width: 100%; border-collapse: collapse; margin-top: 6px; font-family: var(--mono); font-size: 11px; }
 .ftable th { text-align: left; color: var(--text-2); font-weight: 400; padding: 3px 4px; }
@@ -255,6 +259,19 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <video id="video" playsinline muted></video>
         <canvas id="skel"></canvas>
         <div id="camPlaceholder">Camera off</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Indicators</div>
+      <div class="ind-grid">
+        <label><input type="checkbox" id="shHand" checked> Hand skeleton</label>
+        <label><input type="checkbox" id="shTips" checked> Raised fingertips</label>
+        <label><input type="checkbox" id="shMouth" checked> Mouth outline</label>
+        <label><input type="checkbox" id="shJaw" checked> Jaw meter</label>
+        <label><input type="checkbox" id="shCutBar" checked> Cutoff bar</label>
+        <label><input type="checkbox" id="shCurve" checked> Jaw-to-cutoff curve</label>
+        <label><input type="checkbox" id="shVowel" checked> Vowel map</label>
       </div>
     </div>
 
@@ -944,10 +961,11 @@ function pushTalkUI() {
 // ── Wah-wah ──
 // The cutoff: pos 0 is the minimum frequency, pos 1 the maximum. Exponential is the default,
 // because pitch and brightness are heard on a log scale.
-function wahFreq() {
+function wahFreqAt(p) {
   const w = S.wah;
-  return w.curve === 'exp' ? w.min * Math.pow(w.max / w.min, w.pos) : w.min + (w.max - w.min) * w.pos;
+  return w.curve === 'exp' ? w.min * Math.pow(w.max / w.min, p) : w.min + (w.max - w.min) * p;
 }
+function wahFreq() { return wahFreqAt(S.wah.pos); }
 
 // Does the wah apply to this channel? It needs the wah switched on and the channel chosen.
 const wahOnFor = name => S.wah.on && (S.wah.target === 'all' || S.wah.target === name);
@@ -1288,6 +1306,8 @@ async function startCamera() {
 function stopCamera() {
   camRunning = false;
   stopMouth();
+  lastHands = [];
+  lastInfos = [];
   if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; }
   video.srcObject = null;
   video.classList.remove('on');
@@ -1368,7 +1388,8 @@ function processHands(res) {
   const sides = assignSides(res.handedness || [], hands.length);
   seenHands = hands.length;
   seenSide = { left: sides.includes('left'), right: sides.includes('right') };
-  drawHands(hands, infos);
+  lastHands = hands;
+  lastInfos = infos;
 
   if (S.mode === 'total') {
     const raw = feedRaw('main', hands.length ? infos.reduce((a, i) => a + i.total, 0) : null);
@@ -1397,37 +1418,203 @@ const CONNECTIONS = [
 ];
 const FINGER_TIPS = [4, 8, 12, 16, 20];
 
-function drawHands(hands, infos) {
-  const w = skel.width, h = skel.height;
-  skelCtx.clearRect(0, 0, w, h);
+// ── Indicators ──
+// Each one has its own switch in the Indicators card. The switches only hide the drawing;
+// the tracking keeps running.
+const SHOW = { hand: true, tips: true, mouth: true, jaw: true, cutBar: true, curve: true, vowel: true };
+// Lip contours in the Face Landmarker's numbering (outer and inner ring)
+const MOUTH_OUTER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185, 61];
+const MOUTH_INNER = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191, 78];
+const CUT_MIN = 200, CUT_MAX = 5000;     // the scale of the cutoff bar, in Hz (logarithmic)
+let lastHands = [], lastInfos = [], lastFace = null;   // latest tracking results, drawn every frame
+
+// Draw the indicators over the camera. The canvas follows the size shown on screen.
+function drawOverlay() {
+  const W = skel.clientWidth, H = skel.clientHeight;
+  if (!W || !H) return;
+  if (skel.width !== W) skel.width = W;
+  if (skel.height !== H) skel.height = H;
+  skelCtx.clearRect(0, 0, W, H);
   if (!camRunning) return;
-  hands.forEach((lm, i) => {
-    // CONCEPT: the video is shown mirrored (selfie view). Landmarks are mirrored here with
-    // x → 1 − x, so the skeleton sits exactly on the hand the student sees.
-    const P = lm.map(p => ({ x: (1 - p.x) * w, y: p.y * h }));
-    skelCtx.strokeStyle = '#4f9cf9';
-    skelCtx.lineWidth = 3;
-    for (const [a, b] of CONNECTIONS) {
-      skelCtx.beginPath();
-      skelCtx.moveTo(P[a].x, P[a].y);
-      skelCtx.lineTo(P[b].x, P[b].y);
-      skelCtx.stroke();
-    }
-    skelCtx.fillStyle = '#fb923c';
-    for (const p of P) {
-      skelCtx.beginPath();
-      skelCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-      skelCtx.fill();
+  drawHandIndicators(W, H);
+  drawMouthIndicators(W, H);
+}
+
+// The hand: the video is mirrored, so landmarks are mirrored too (x → 1 − x)
+function drawHandIndicators(W, H) {
+  if (!SHOW.hand && !SHOW.tips) return;
+  lastHands.forEach((lm, i) => {
+    const P = lm.map(p => ({ x: (1 - p.x) * W, y: p.y * H }));
+    if (SHOW.hand) {
+      skelCtx.strokeStyle = '#4f9cf9';
+      skelCtx.lineWidth = 3;
+      for (const [a, b] of CONNECTIONS) {
+        skelCtx.beginPath();
+        skelCtx.moveTo(P[a].x, P[a].y);
+        skelCtx.lineTo(P[b].x, P[b].y);
+        skelCtx.stroke();
+      }
+      skelCtx.fillStyle = '#fb923c';
+      for (const p of P) {
+        skelCtx.beginPath();
+        skelCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        skelCtx.fill();
+      }
     }
     // Raised fingertips in green, so the student sees what is counted
-    FINGER_TIPS.forEach((tip, k) => {
-      if (!infos[i].up[k]) return;
-      skelCtx.fillStyle = '#34d399';
-      skelCtx.beginPath();
-      skelCtx.arc(P[tip].x, P[tip].y, 9, 0, Math.PI * 2);
-      skelCtx.fill();
-    });
+    if (SHOW.tips && lastInfos[i]) {
+      FINGER_TIPS.forEach((tip, k) => {
+        if (!lastInfos[i].up[k]) return;
+        skelCtx.fillStyle = '#34d399';
+        skelCtx.beginPath();
+        skelCtx.arc(P[tip].x, P[tip].y, 9, 0, Math.PI * 2);
+        skelCtx.fill();
+      });
+    }
   });
+}
+
+// The mouth: outline, jaw meter, cutoff bar, the jaw-to-cutoff curve and the vowel map
+function drawMouthIndicators(W, H) {
+  const f = lastFace;
+  if (f && SHOW.mouth && f.lm) drawMouth(f.lm, W, H);
+  if (f && SHOW.jaw) drawJawMeter(f.jaw, W, H);
+  if (SHOW.cutBar) drawCutoffBar(W, H);
+  if (SHOW.curve) drawCurve(W, H, f);
+  if (SHOW.vowel) drawVowelMap(W, H);
+}
+
+function drawMouth(lm, W, H) {
+  const P = i => ({ x: (1 - lm[i].x) * W, y: lm[i].y * H });
+  const loop = (ids, width, colour) => {
+    skelCtx.strokeStyle = colour;
+    skelCtx.lineWidth = width;
+    skelCtx.beginPath();
+    ids.forEach((id, k) => {
+      const p = P(id);
+      if (k === 0) skelCtx.moveTo(p.x, p.y); else skelCtx.lineTo(p.x, p.y);
+    });
+    skelCtx.stroke();
+  };
+  loop(MOUTH_OUTER, 2, '#a78bfa');
+  loop(MOUTH_INNER, 1.5, 'rgba(167,139,250,0.6)');
+}
+
+// Vertical bar: the jaw value, with the closed and open points marked
+function drawJawMeter(j, W, H) {
+  const x = W - 18, w = 8, top = 40, bottom = H - 10, h = bottom - top;
+  skelCtx.fillStyle = 'rgba(10,10,14,0.75)';
+  skelCtx.fillRect(x, top, w, h);
+  const v = clamp(j, 0, 1);
+  skelCtx.fillStyle = '#a78bfa';
+  skelCtx.fillRect(x, bottom - v * h, w, v * h);
+  skelCtx.strokeStyle = '#8a91a6';
+  skelCtx.lineWidth = 1;
+  for (const mark of [S.wah.openMin, S.wah.openMax]) {
+    const y = bottom - clamp(mark, 0, 1) * h;
+    skelCtx.beginPath();
+    skelCtx.moveTo(x - 3, y); skelCtx.lineTo(x + w + 3, y);
+    skelCtx.stroke();
+  }
+  skelCtx.fillStyle = '#8a91a6';
+  skelCtx.font = '10px ' + 'IBM Plex Mono, monospace';
+  skelCtx.fillText('jaw', x - 4, top - 6);
+}
+
+// Position on the cutoff scale, 0 at CUT_MIN and 1 at CUT_MAX, logarithmic
+const cutPos = hz => clamp((Math.log(hz) - Math.log(CUT_MIN)) / (Math.log(CUT_MAX) - Math.log(CUT_MIN)), 0, 1);
+
+// Horizontal bar: the wah's range shaded, and the current cutoff as a marker
+function drawCutoffBar(W, H) {
+  const x = 10, y = 10, bh = 12, bw = Math.max(40, W - 130);
+  skelCtx.fillStyle = 'rgba(10,10,14,0.75)';
+  skelCtx.fillRect(x, y, bw, bh);
+  const a = cutPos(S.wah.min), b = cutPos(S.wah.max);
+  skelCtx.fillStyle = 'rgba(167,139,250,0.35)';
+  skelCtx.fillRect(x + a * bw, y, (b - a) * bw, bh);
+  const hz = wahFreq(), mx = x + cutPos(hz) * bw;
+  skelCtx.strokeStyle = '#a78bfa';
+  skelCtx.lineWidth = 2;
+  skelCtx.beginPath();
+  skelCtx.moveTo(mx, y - 3); skelCtx.lineTo(mx, y + bh + 3);
+  skelCtx.stroke();
+  skelCtx.fillStyle = '#d8dce6';
+  skelCtx.font = '11px IBM Plex Mono, monospace';
+  skelCtx.fillText(Math.round(hz) + ' Hz', x + bw + 8, y + bh - 1);
+}
+
+// The wah's position for a jaw value, the same mapping the frame loop uses
+function wahPosFromJaw(j) {
+  const w = S.wah;
+  const p = clamp((j - w.openMin) / Math.max(0.01, w.openMax - w.openMin), 0, 1);
+  return w.invert ? 1 - p : p;
+}
+
+// The jaw-to-cutoff curve: jaw value across, cutoff up the log scale. The dot is the current state.
+function drawCurve(W, H, f) {
+  const vs = Math.round(H * 0.36);
+  const cx = 10 + vs + 14, cy = H - 10 - vs, cw = W - cx - 30, ch = vs;
+  if (cw < 50 || ch < 40) return;
+  skelCtx.fillStyle = 'rgba(10,10,14,0.75)';
+  skelCtx.fillRect(cx, cy, cw, ch);
+  // closed and open points
+  skelCtx.strokeStyle = 'rgba(138,145,166,0.5)';
+  skelCtx.lineWidth = 1;
+  for (const mark of [S.wah.openMin, S.wah.openMax]) {
+    skelCtx.beginPath();
+    skelCtx.moveTo(cx + clamp(mark, 0, 1) * cw, cy);
+    skelCtx.lineTo(cx + clamp(mark, 0, 1) * cw, cy + ch);
+    skelCtx.stroke();
+  }
+  // the curve
+  skelCtx.strokeStyle = '#a78bfa';
+  skelCtx.lineWidth = 2;
+  skelCtx.beginPath();
+  for (let i = 0; i <= 50; i++) {
+    const j = i / 50;
+    const px = cx + j * cw, py = cy + ch - cutPos(wahFreqAt(wahPosFromJaw(j))) * ch;
+    if (i === 0) skelCtx.moveTo(px, py); else skelCtx.lineTo(px, py);
+  }
+  skelCtx.stroke();
+  // the current state
+  if (f) {
+    const px = cx + clamp(f.jaw, 0, 1) * cw, py = cy + ch - cutPos(wahFreq()) * ch;
+    skelCtx.fillStyle = '#fb923c';
+    skelCtx.beginPath();
+    skelCtx.arc(px, py, 4, 0, Math.PI * 2);
+    skelCtx.fill();
+  }
+  skelCtx.fillStyle = '#8a91a6';
+  skelCtx.font = '10px IBM Plex Mono, monospace';
+  skelCtx.fillText('cutoff vs jaw', cx + 4, cy + 12);
+}
+
+// The vowel map: the five vowels, and the dot for the current mouth position
+function drawVowelMap(W, H) {
+  const vs = Math.round(H * 0.36), vx = 10, vy = H - 10 - vs;
+  skelCtx.fillStyle = 'rgba(10,10,14,0.75)';
+  skelCtx.fillRect(vx, vy, vs, vs);
+  skelCtx.strokeStyle = 'rgba(138,145,166,0.35)';
+  skelCtx.lineWidth = 1;
+  skelCtx.strokeRect(vx + 0.5, vy + 0.5, vs - 1, vs - 1);
+  const at = (x, y) => ({ x: vx + x * vs, y: vy + (1 - y) * vs });
+  skelCtx.font = '10px IBM Plex Mono, monospace';
+  VOWEL_POS.forEach(([x, y], i) => {
+    const p = at(x, y);
+    skelCtx.fillStyle = '#5a6175';
+    skelCtx.beginPath();
+    skelCtx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    skelCtx.fill();
+    skelCtx.fillStyle = '#8a91a6';
+    skelCtx.fillText(VOWEL_NAMES[i], p.x + 4, p.y - 4);
+  });
+  const c = at(S.talk.x, S.talk.y);
+  skelCtx.fillStyle = '#34d399';
+  skelCtx.beginPath();
+  skelCtx.arc(c.x, c.y, 5, 0, Math.PI * 2);
+  skelCtx.fill();
+  skelCtx.fillStyle = '#d8dce6';
+  skelCtx.fillText(dominantVowel(), vx + 6, vy + 13);
 }
 
 const scope = $('scope');
@@ -2076,6 +2263,12 @@ function wireControls() {
   }
   $('btnMouth').addEventListener('click', toggleMouth);
 
+  // Indicator switches: hide or show one drawing (the tracking keeps running)
+  for (const [id, key] of [['shHand', 'hand'], ['shTips', 'tips'], ['shMouth', 'mouth'], ['shJaw', 'jaw'],
+                           ['shCutBar', 'cutBar'], ['shCurve', 'curve'], ['shVowel', 'vowel']]) {
+    $(id).addEventListener('change', e => { SHOW[key] = e.target.checked; });
+  }
+
   // Talk box: shared settings, applied to the channels chosen
   document.querySelectorAll('input[name="talkTarget"]').forEach(r => r.addEventListener('change', e => {
     S.talk.target = e.target.value; applyAllTalk();
@@ -2236,6 +2429,7 @@ async function toggleMouth() {
 function stopMouth() {
   mouthOn = false;
   faceSeen = false;
+  lastFace = null;
   const btn = $('btnMouth');
   btn.textContent = 'Start Mouth Tracking';
   btn.disabled = !camRunning;
@@ -2249,6 +2443,7 @@ function processFace(res) {
   const faces = res && res.faceBlendshapes;
   if (!faces || !faces.length) {
     faceSeen = false;
+    lastFace = null;
     if (S.wah.lost === 'min') setWahPos(0);
     if (S.talk.lost === 'ah') setTalkPos(0.5, 1);
     setWahStatus(S.wah.lost === 'min' || S.talk.lost === 'ah' ? 'No face: returning to rest' : 'No face: holding position');
@@ -2259,6 +2454,7 @@ function processFace(res) {
   const round = Math.max(cat('mouthPucker'), cat('mouthFunnel'));
   const spread = (cat('mouthSmileLeft') + cat('mouthSmileRight')) / 2;
   faceSeen = true;
+  lastFace = { lm: res.faceLandmarks && res.faceLandmarks[0], jaw, round, spread };
 
   const w = S.wah;
   let wx = clamp((jaw - w.openMin) / Math.max(0.01, w.openMax - w.openMin), 0, 1);
@@ -2275,6 +2471,7 @@ function processFace(res) {
 function frame() {
   requestAnimationFrame(frame);
   drawScope();
+  drawOverlay();
   if (camRunning && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const now = performance.now();              // one clock for both detectors
