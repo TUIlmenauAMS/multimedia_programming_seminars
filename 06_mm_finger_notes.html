@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimediaprogrammierung — Chapter 06: MediaPipe — Finger Notes</title>
+
+<!--
+  author:    Renato Fera P.
+  course:    Multimediaprogrammierung
+  chapter:   Chapter 06: MediaPipe
+  institute: TU Ilmenau AMS
+
+  Finger Notes. The raised fingers of both hands are counted (0 to 10). The total selects one
+  note of the chosen scale (0 = silence). The sound is either a waveform synth or a General MIDI
+  instrument from a soundfont. The ADSR envelope shapes both.
+
+  Hand tracking: MediaPipe Hand Landmarker (Google, Apache 2.0).
+  Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).
+  The page needs ams_group_tui.png next to it (the logo hides itself if the file is missing).
+  The camera needs localhost or HTTPS.
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #0d0f14;
+  --surface:      #161a22;
+  --border:       #252b38;
+  --text:         #d8dce6;
+  --text-2:       #8a91a6;
+  --muted:        #5a6175;
+  --accent:       #4f9cf9;
+  --accent2:      #a78bfa;
+  --green:        #34d399;
+  --orange:       #fb923c;
+  --red:          #f87171;
+  --mono:         'IBM Plex Mono', Consolas, Menlo, monospace;
+  --sans:         'IBM Plex Sans', system-ui, sans-serif;
+  --panel-bg:     rgba(10,10,14,0.90);
+  --panel-border: rgba(255,255,255,0.08);
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+/* ═══ TOP BAR ═══ */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 30;
+  display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  background: rgba(13,15,20,0.96); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.tb-identity { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.tb-identity img { height: 30px; border-radius: 5px; display: block; }
+.tb-identity-text { display: flex; flex-direction: column; gap: 1px; }
+.tb-line1 { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.tb-line2 { font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.tb-sep { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+.tb-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.tb-badge {
+  font-family: var(--mono); font-size: 10px; padding: 3px 10px; border-radius: 20px; white-space: nowrap; flex-shrink: 0;
+  color: var(--accent2); background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.28);
+}
+.tb-spacer { flex: 1; }
+.tb-author { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.tb-author-label { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.tb-author-name { font-family: var(--mono); font-size: 10px; color: var(--text); font-weight: 500; white-space: nowrap; }
+.li-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(79,156,249,0.10); color: var(--accent); font-family: var(--mono);
+  font-size: 10px; padding: 2px 9px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+.li-badge:hover { background: rgba(79,156,249,0.2); }
+@media (max-width: 900px) {
+  .tb-chapter, .tb-sep, .tb-author-label { display: none; }
+}
+
+/* ═══ LAYOUT ═══ */
+#layout {
+  position: fixed; top: 52px; left: 0; right: 0; bottom: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 14px; padding: 14px;
+}
+#left { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
+#right { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-right: 2px; }
+
+.card {
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 12px;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 14px;
+}
+.plabel {
+  font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.10em; text-transform: uppercase;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 10px;
+}
+
+/* ═══ CAMERA ═══ */
+.cam-wrap {
+  position: relative; width: 100%; aspect-ratio: 4 / 3;
+  background: #07080d; border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+}
+#video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); display: none;            /* selfie view */
+}
+#video.on { display: block; }
+#skel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#camPlaceholder {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 13px; color: var(--muted);
+}
+#camPlaceholder.hidden { display: none; }
+
+/* ═══ KEYBOARD ═══ */
+.keys { display: flex; gap: 6px; }
+.key {
+  flex: 1 1 0; min-width: 46px; height: 104px;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; user-select: none; touch-action: none; transition: background 0.06s, border-color 0.06s;
+}
+.key:hover { border-color: var(--accent2); }
+.key.active, .key.held { background: rgba(79,156,249,0.18); border-color: var(--accent); }
+.kc { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.kn { font-family: var(--mono); font-size: 15px; color: var(--text); }
+.key.active .kc { color: var(--accent); }
+.kkeys-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 8px; }
+
+/* ═══ SCOPE ═══ */
+#scope { display: block; width: 100%; height: 120px; border-radius: 8px; background: #0c0e14; border: 1px solid var(--border); }
+
+/* ═══ RIGHT PANEL ═══ */
+.head h1 { font-size: 19px; font-weight: 500; }
+.head p  { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin-top: 4px; }
+.head .author { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+
+.status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.dot.on   { background: var(--green); box-shadow: 0 0 6px rgba(52,211,153,0.5); }
+.dot.warn { background: var(--orange); }
+.dot.err  { background: var(--red); }
+.stext { font-family: var(--mono); font-size: 11px; color: var(--text-2); line-height: 1.5; flex: 1; min-width: 0; }
+.btn {
+  font-family: var(--mono); font-size: 11.5px; padding: 6px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  background: transparent; color: var(--accent2); border: 1px solid var(--accent2);
+}
+.btn:hover:not(:disabled) { background: rgba(167,139,250,0.12); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.readouts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center; }
+.ro-label { font-family: var(--mono); font-size: 9.5px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.ro-big { font-family: var(--mono); font-size: 32px; font-weight: 500; color: var(--text); line-height: 1.2; margin-top: 2px; }
+.ro-val { font-family: var(--mono); font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.hands-line { font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+.row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 12.5px; }
+.row > label.lbl { width: 84px; flex-shrink: 0; color: var(--text-2); }
+.row input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.row select {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 5px 6px; border-radius: 6px;
+  background: #0d0d14; color: var(--text); border: 1px solid var(--border);
+}
+.val { width: 58px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+
+.notelist { font-family: var(--mono); font-size: 11px; color: var(--accent); line-height: 1.6; margin-top: 4px; word-spacing: 3px; }
+
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.seg label {
+  flex: 1; text-align: center; padding: 6px 8px; cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text-2);
+  background: #0d0d14;
+}
+.seg input { display: none; }
+.seg input:checked + span { color: var(--accent2); }
+.seg label:has(input:checked) { background: rgba(167,139,250,0.12); }
+
+.adsr { display: flex; justify-content: space-between; gap: 4px; margin: 6px 0 8px; }
+.adsr-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.adsr-name { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.vbox { position: relative; width: 28px; height: 120px; }
+.vbox input[type=range] {
+  position: absolute; width: 120px; height: 28px; left: -46px; top: 46px;
+  transform: rotate(-90deg); margin: 0; accent-color: var(--accent2);
+}
+.adsr-val { font-family: var(--mono); font-size: 10px; color: var(--text-2); text-align: center; }
+
+.meter { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin-top: 4px; }
+#meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--orange), var(--red)); }
+
+details.info summary { cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text-2); list-style: none; }
+details.info summary::-webkit-details-marker { display: none; }
+details.info summary::after { content: ' ▸'; color: var(--muted); }
+details.info[open] summary::after { content: ' ▾'; }
+details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin-top: 8px; }
+.credits { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 10px; }
+.credits a { color: var(--accent); text-decoration: none; }
+
+/* ═══ NARROW SCREENS ═══ */
+@media (max-width: 900px) {
+  html, body { overflow: auto; }
+  #layout { position: relative; top: auto; left: auto; right: auto; bottom: auto; grid-template-columns: 1fr; margin-top: 52px; height: auto; }
+  #left, #right { overflow: visible; }
+  .key { min-width: 40px; height: 92px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ TOP BAR ═══ -->
+<header id="topbar">
+  <div class="tb-identity">
+    <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'">
+    <div class="tb-identity-text">
+      <div class="tb-line1">Multimediaprogrammierung</div>
+      <div class="tb-line2">Technische Universität Ilmenau</div>
+    </div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chapter">Chapter 06 · MediaPipe</div>
+  <div class="tb-badge">Demo — Finger Notes</div>
+  <div class="tb-spacer"></div>
+  <div class="tb-author">
+    <span class="tb-author-label">Demo created by</span>
+    <span class="tb-author-name">Renato Fera P.</span>
+    <a class="li-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </div>
+</header>
+
+<main id="layout">
+
+  <!-- ═══ LEFT: camera, keyboard, scope ═══ -->
+  <section id="left">
+    <div class="card">
+      <div class="cam-wrap">
+        <video id="video" playsinline muted></video>
+        <canvas id="skel"></canvas>
+        <div id="camPlaceholder">Camera off</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Keyboard · the ten notes of the scale</div>
+      <div class="keys" id="keys"></div>
+      <div class="kkeys-hint">Click a key, or press 1 to 9 and 0 on the computer keyboard. Each key is one finger count.</div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Oscilloscope</div>
+      <canvas id="scope" width="900" height="120"></canvas>
+    </div>
+  </section>
+
+  <!-- ═══ RIGHT: controls ═══ -->
+  <aside id="right">
+
+    <div class="card head">
+      <h1>Finger Notes</h1>
+      <p>Raise fingers on one or both hands. The total (0 to 10) plays one note of the scale. Zero is silence.</p>
+      <div class="author">Demo by Renato Fera P. · TU Ilmenau AMS</div>
+    </div>
+
+    <div class="card">
+      <div class="status-row">
+        <span class="dot" id="camDot"></span>
+        <span class="stext" id="camText">Camera off</span>
+        <button class="btn" id="btnCam">Start Camera</button>
+      </div>
+      <div class="status-row">
+        <span class="dot" id="audDot"></span>
+        <span class="stext" id="audText">Audio off</span>
+        <button class="btn" id="btnAudio">Start Audio</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Readouts</div>
+      <div class="readouts">
+        <div><div class="ro-label">Fingers</div><div class="ro-big" id="total">0</div></div>
+        <div><div class="ro-label">Note</div><div class="ro-big" id="noteName">—</div></div>
+        <div><div class="ro-label">Frequency</div><div class="ro-val" id="freq">—</div></div>
+      </div>
+      <div class="hands-line" id="handsLine">no hands</div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Scale</div>
+      <div class="row">
+        <label class="lbl" for="selRoot">Root</label>
+        <select id="selRoot"></select>
+      </div>
+      <div class="row">
+        <label class="lbl" for="selScale">Scale</label>
+        <select id="selScale"></select>
+      </div>
+      <div class="notelist" id="noteList"></div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Sound</div>
+      <div class="seg" role="radiogroup" aria-label="Sound source">
+        <label title="Oscillator waveforms with the ADSR envelope"><input type="radio" name="src" value="wave" checked><span>Waveform</span></label>
+        <label title="General MIDI instruments from a soundfont, with the ADSR envelope"><input type="radio" name="src" value="sf"><span>Instrument</span></label>
+      </div>
+      <div class="row" id="rowWave">
+        <label class="lbl" for="selWave">Waveform</label>
+        <select id="selWave">
+          <option value="sine">Sine</option>
+          <option value="square">Square</option>
+          <option value="sawtooth">Sawtooth</option>
+          <option value="triangle" selected>Triangle</option>
+        </select>
+      </div>
+      <div class="row" id="rowInst" style="display:none">
+        <label class="lbl" for="selInst">Instrument</label>
+        <select id="selInst"></select>
+      </div>
+
+      <div class="adsr">
+        <div class="adsr-col">
+          <div class="vbox"><input type="range" id="attack" min="0.001" max="2" step="0.001" value="0.01" title="Attack: time to rise from silence to full level after a note starts"></div>
+          <div class="adsr-name">A</div>
+          <div class="adsr-val" id="attackVal">0.010 s</div>
+        </div>
+        <div class="adsr-col">
+          <div class="vbox"><input type="range" id="decay" min="0.001" max="2" step="0.001" value="0.10" title="Decay: time to fall from full level to the sustain level"></div>
+          <div class="adsr-name">D</div>
+          <div class="adsr-val" id="decayVal">0.100 s</div>
+        </div>
+        <div class="adsr-col">
+          <div class="vbox"><input type="range" id="sustain" min="0" max="1" step="0.01" value="0.70" title="Sustain: the level held while the note is held"></div>
+          <div class="adsr-name">S</div>
+          <div class="adsr-val" id="sustainVal">0.70</div>
+        </div>
+        <div class="adsr-col">
+          <div class="vbox"><input type="range" id="release" min="0.001" max="3" step="0.001" value="0.30" title="Release: time to fade to silence after the note is released"></div>
+          <div class="adsr-name">R</div>
+          <div class="adsr-val" id="releaseVal">0.300 s</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="lbl" for="volume">Volume</label>
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.50">
+        <span class="val" id="volumeVal">0.50</span>
+      </div>
+      <div class="meter"><div id="meterFill"></div></div>
+    </div>
+
+    <div class="card">
+      <details class="info">
+        <summary>About this demo</summary>
+        <p>The raised fingers of both hands are counted, from 0 to 10. The total selects one note of the chosen scale, played by a small synthesizer or by a General MIDI instrument from a soundfont.</p>
+        <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. The two counts are added and debounced, so that short flickers do not change the note. The ADSR envelope shapes the sound in both modes.</p>
+        <p>The ADSR controls and the Waveform or Instrument choice are explained in <a href="https://www.tu-ilmenau.de/" target="_blank" rel="noopener">Chapter 01</a>, which introduces the Web Audio envelope.</p>
+        <div class="credits">
+          Hand tracking: MediaPipe (Google, Apache 2.0).<br>
+          Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).<br>
+          Demo created by Renato Fera P. · TU Ilmenau AMS.
+        </div>
+      </details>
+    </div>
+
+  </aside>
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════════════════════════
+const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const LOCAL_MODEL   = 'hand_landmarker.task';          // manual fallback next to this page
+const SF_BASE       = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
+
+const DEBOUNCE_FRAMES = 3;     // a new total must repeat this many processed frames
+const GRACE_FRAMES    = 6;     // a hand may vanish this many frames before it counts as 0
+const MAX_VOICES      = 2;     // one sounding note plus one releasing note
+
+// Scales as semitone steps above the root
+const SCALES = {
+  'Major':            [0, 2, 4, 5, 7, 9, 11],
+  'Natural minor':    [0, 2, 3, 5, 7, 8, 10],
+  'Major pentatonic': [0, 2, 4, 7, 9],
+  'Minor pentatonic': [0, 3, 5, 7, 10],
+  'Blues':            [0, 3, 5, 6, 7, 10],
+  'Chromatic':        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+};
+
+// Curated General MIDI instruments (FluidR3_GM file names, shown with friendly labels)
+const INSTRUMENTS = [
+  ['acoustic_grand_piano',  'Acoustic Grand Piano'],
+  ['electric_piano_1',      'Electric Piano'],
+  ['vibraphone',            'Vibraphone'],
+  ['marimba',               'Marimba'],
+  ['church_organ',          'Church Organ'],
+  ['acoustic_guitar_nylon', 'Nylon Guitar'],
+  ['electric_guitar_clean', 'Clean Electric Guitar'],
+  ['acoustic_bass',         'Acoustic Bass'],
+  ['violin',                'Violin'],
+  ['cello',                 'Cello'],
+  ['harp',                  'Harp'],
+  ['string_ensemble_1',     'String Ensemble'],
+  ['choir_aahs',            'Choir Aahs'],
+  ['trumpet',               'Trumpet'],
+  ['alto_sax',              'Alto Sax'],
+  ['flute',                 'Flute'],
+];
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+const S = {
+  camOn: false,
+  audioOn: false,
+  scale: 'Major pentatonic',
+  root: 60,                 // C4
+  source: 'wave',           // 'wave' or 'sf'
+  wave: 'triangle',
+  inst: 'acoustic_grand_piano',
+  vol: 0.5,
+  adsr: { a: 0.01, d: 0.10, s: 0.70, r: 0.30 },
+};
+
+let handTotal   = 0;       // debounced total from the hands
+let lastRaw     = 0;       // last raw total while hands were seen
+let missing     = 0;       // frames since the last hand was seen
+let pendTotal   = -1;      // candidate total being counted
+let pendCount   = 0;
+let activeTotal = 0;       // debounced total driving the sound
+let keyHeld     = 0;       // count of the keyboard key held (0 = none)
+let keyHeldId   = null;    // which key (pointer id or key code) holds it
+let sounding    = 0;       // total whose note is sounding now (0 = silence)
+let lastCounts  = [];      // per-hand counts of the last frame, for the readout
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const noteName = m => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+// CONCEPT: equal temperament. Each semitone is a factor of 2^(1/12) above A4 = 440 Hz.
+const freqOf = m => 440 * Math.pow(2, (m - 69) / 12);
+
+// Read a sample key such as "A3", "C#4" or "Bb2" as a MIDI number
+function parseNote(name) {
+  const m = /^([A-G])(#|b)?(-?\d+)$/.exec(name);
+  if (!m) return null;
+  const semi = SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  return (Number(m[3]) + 1) * 12 + semi;
+}
+
+// The ten notes for counts 1 to 10: walk the scale steps, one octave up each time they run out
+function scaleNotes(root, steps) {
+  const out = [];
+  for (let k = 0; k < 10; k++) out.push(root + steps[k % steps.length] + 12 * Math.floor(k / steps.length));
+  return out;
+}
+const currentNotes = () => scaleNotes(S.root, SCALES[S.scale]);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDIO ENGINE
+// CONCEPT: the AudioContext is created inside the Start Audio click, because
+// browsers only allow sound after a user gesture. Nothing plays before that.
+// ═══════════════════════════════════════════════════════════════════════════
+let ctx = null, master = null, comp = null, analyser = null, scopeBuf = null;
+const voices = [];                 // sounding and releasing voices
+const instBuffers = new Map();     // instrument key -> { samples: [{ midi, buffer }] }
+const instLoading = new Map();     // instrument key -> promise (loaded only once)
+
+function ensureCtx() {
+  if (ctx) return;
+  ctx = new AudioContext();
+  master = ctx.createGain();
+  master.gain.value = 0;           // silent until Start Audio fades it in
+  // Chain: voices → master → limiter-style compressor → analyser → speakers
+  comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.knee.value = 10;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.25;
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  master.connect(comp);
+  comp.connect(analyser);
+  analyser.connect(ctx.destination);
+  scopeBuf = new Float32Array(analyser.fftSize);
+}
+
+async function startAudio() {
+  ensureCtx();                     // called first, synchronously, inside the click
+  await ctx.resume();
+  S.audioOn = true;
+  master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.05);   // click-free fade in
+  setAudioStatus('Audio running', 'on');
+  if (S.source === 'sf') preloadInstrument();
+  applyTotal(true);
+}
+
+function stopAudio() {
+  if (!ctx) return;
+  S.audioOn = false;
+  for (const v of voices) releaseVoice(v);
+  master.gain.setTargetAtTime(0, ctx.currentTime, 0.03);       // click-free fade out
+  setTimeout(() => { if (!S.audioOn && ctx.state === 'running') ctx.suspend(); }, 250);
+  sounding = 0;
+  setAudioStatus('Audio off', '');
+  updateKeyHighlight();
+}
+
+// Start a note: oscillator for Waveform mode, a soundfont sample for Instrument mode
+function startVoice(midi) {
+  if (!ctx || !S.audioOn) return;
+  const now = ctx.currentTime;
+  const { a, d, s } = S.adsr;
+
+  // Keep at most MAX_VOICES; the oldest is cut if there are already too many
+  while (voices.length >= MAX_VOICES) {
+    const old = voices.shift();
+    try { old.node.stop(); } catch (e) { /* already stopped */ }
+  }
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0, now);
+  env.connect(master);
+
+  let node;
+  if (S.source === 'wave') {
+    // Built-in oscillator types are band-limited in current browsers, so no aliasing
+    node = ctx.createOscillator();
+    node.type = S.wave;
+    node.frequency.value = freqOf(midi);
+    node.connect(env);
+  } else {
+    const rec = instBuffers.get(S.inst);
+    if (!rec) { preloadInstrument(); setAudioStatus('Loading instrument…', 'warn'); return; }
+    // Pitch the nearest sample to the target note. CONCEPT: playbackRate changes pitch by
+    // 2^(semitones/12), the same way the drum kit stretches its samples.
+    let best = rec.samples[0];
+    for (const x of rec.samples) if (Math.abs(x.midi - midi) < Math.abs(best.midi - midi)) best = x;
+    node = ctx.createBufferSource();
+    node.buffer = best.buffer;
+    node.playbackRate.value = Math.pow(2, (midi - best.midi) / 12);
+    node.connect(env);
+  }
+
+  // CONCEPT: ADSR. See Chapter 01 (01_webaudio_synth.html) for the Web Audio version of this
+  // envelope. Attack and decay are linear ramps on the gain, scheduled ahead of time.
+  env.gain.linearRampToValueAtTime(1, now + a);
+  env.gain.linearRampToValueAtTime(s, now + a + d);
+  node.start(now);
+
+  const v = { node, env, midi, released: false };
+  node.onended = () => {
+    const i = voices.indexOf(v);
+    if (i >= 0) voices.splice(i, 1);
+    try { env.disconnect(); } catch (e) { /* already disconnected */ }
+  };
+  voices.push(v);
+}
+
+// CONCEPT: release starts from the CURRENT level, not from the sustain level. A note that is
+// released during its attack or decay therefore fades from where it is and never jumps.
+function releaseVoice(v) {
+  if (!ctx || v.released) return;
+  v.released = true;
+  const now = ctx.currentTime, r = S.adsr.r;
+  v.env.gain.cancelScheduledValues(now);
+  v.env.gain.setValueAtTime(v.env.gain.value, now);
+  v.env.gain.linearRampToValueAtTime(0, now + r);
+  try { v.node.stop(now + r + 0.05); } catch (e) { /* already stopped */ }
+}
+
+// The single place where the sound follows the count. Keyboard holds take priority.
+// force = true retriggers the note even if the count did not change (scale or root changed).
+function applyTotal(force = false) {
+  const want = keyHeld || activeTotal;
+  if (!force && want === sounding) { updateKeyHighlight(); return; }
+
+  // CONCEPT: a note change is a crossfade. The old voice starts its release, and the new voice
+  // starts at the same time, so the two overlap briefly instead of cutting.
+  for (const v of voices) releaseVoice(v);
+  sounding = want;
+
+  if (want > 0) {
+    if (!S.audioOn) setAudioStatus('Press Start Audio', 'warn');
+    else startVoice(currentNotes()[want - 1]);
+  }
+  updateKeyHighlight();
+  updateReadouts();
+}
+
+// ── Soundfont instruments ───────────────────────────────────────────────
+// Each instrument file is a classic script that sets window.MIDI.Soundfont[name] to a map of
+// note name → base64 audio. Loading it as a script tag avoids CORS problems on file:// too.
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => { s.remove(); resolve(); };
+    s.onerror = () => reject(new Error('could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+function loadInstrument(key) {
+  if (instBuffers.has(key)) return Promise.resolve(instBuffers.get(key));
+  if (instLoading.has(key)) return instLoading.get(key);
+  const p = (async () => {
+    window.MIDI = window.MIDI || {};
+    window.MIDI.Soundfont = window.MIDI.Soundfont || {};
+    await loadScript(SF_BASE + key + '-mp3.js');
+    const data = window.MIDI.Soundfont[key];
+    if (!data) throw new Error('no samples for ' + key);
+    const samples = [];
+    await Promise.all(Object.entries(data).map(async ([name, uri]) => {
+      const midi = parseNote(name);
+      if (midi == null) return;
+      const bytes = await (await fetch(uri)).arrayBuffer();
+      samples.push({ midi, buffer: await ctx.decodeAudioData(bytes) });
+    }));
+    samples.sort((a, b) => a.midi - b.midi);
+    const rec = { samples };
+    instBuffers.set(key, rec);
+    return rec;
+  })();
+  instLoading.set(key, p);
+  p.catch(() => instLoading.delete(key));
+  return p;
+}
+
+// Load the chosen instrument and, when ready, retrigger the sounding note with it
+function preloadInstrument() {
+  if (!ctx) return;
+  const key = S.inst;
+  const name = INSTRUMENTS.find(i => i[0] === key)[1];
+  if (instBuffers.has(key)) { applyTotal(true); return; }
+  setAudioStatus('Loading ' + name + '…', 'warn');
+  loadInstrument(key).then(() => {
+    if (S.inst !== key) return;                    // student changed it meanwhile
+    setAudioStatus(S.audioOn ? 'Audio running' : 'Audio off', S.audioOn ? 'on' : '');
+    if (S.audioOn) applyTotal(true);
+  }).catch(err => setAudioStatus('Instrument failed: ' + err.message, 'err'));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CAMERA AND HAND TRACKING
+// CONCEPT: MediaPipe runs in VIDEO mode. Every call to detectForVideo needs a timestamp that
+// only increases, so the frame clock (performance.now) is used. Detection runs in the frame
+// loop, and only when the camera has delivered a new frame.
+// ═══════════════════════════════════════════════════════════════════════════
+const video = $('video');
+const skel  = $('skel');
+const skelCtx = skel.getContext('2d');
+let landmarker = null, stream = null, camRunning = false, lastVideoTime = -1;
+
+// Download the model with progress shown. Try a local copy first, so a blocked download can
+// be fixed by placing the file next to this page (the README explains it).
+async function fetchModel() {
+  const sources = [LOCAL_MODEL, MODEL_URL];
+  for (const url of sources) {
+    let res;
+    try { res = await fetch(url); } catch (e) { continue; }
+    if (!res.ok) continue;
+    const total = Number(res.headers.get('content-length')) || 0;
+    const reader = res.body.getReader();
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      const txt = total ? Math.round(100 * got / total) + ' %' : (got / 1e6).toFixed(1) + ' MB';
+      setCamStatus('Downloading hand model ' + txt, 'warn');
+    }
+    const bytes = new Uint8Array(got);
+    let off = 0;
+    for (const p of parts) { bytes.set(p, off); off += p.length; }
+    return bytes;
+  }
+  throw new Error('hand model not found. Download hand_landmarker.task and place it next to this page.');
+}
+
+async function ensureLandmarker() {
+  if (landmarker) return;
+  setCamStatus('Loading hand tracking…', 'warn');
+  const bytes = await fetchModel();
+  const visionMod = await import(VISION_MODULE);
+  const { HandLandmarker, FilesetResolver } = visionMod;
+  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  // Two hands, so ten fingers can be counted. Handedness is not used.
+  const opts = delegate => ({
+    baseOptions: { modelAssetBuffer: bytes, delegate },
+    runningMode: 'VIDEO',
+    numHands: 2,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  });
+  try { landmarker = await HandLandmarker.createFromOptions(vision, opts('GPU')); }
+  catch (e) { landmarker = await HandLandmarker.createFromOptions(vision, opts('CPU')); }
+}
+
+async function startCamera() {
+  await ensureLandmarker();
+  setCamStatus('Opening the camera…', 'warn');
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: 640, height: 480, facingMode: 'user' },
+    audio: false,
+  });
+  video.srcObject = stream;
+  await video.play();
+  video.classList.add('on');
+  $('camPlaceholder').classList.add('hidden');
+  camRunning = true;
+  setCamStatus('Camera on – no hands', 'on');
+}
+
+function stopCamera() {
+  camRunning = false;
+  if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; }
+  video.srcObject = null;
+  video.classList.remove('on');
+  $('camPlaceholder').classList.remove('hidden');
+  skelCtx.clearRect(0, 0, skel.width, skel.height);
+  // No hands any more: reset the count and the debounce
+  missing = 0; lastRaw = 0; pendTotal = -1; pendCount = 0;
+  handTotal = 0; activeTotal = 0; lastCounts = [];
+  applyTotal();
+  updateReadouts();
+  setCamStatus('Camera off', '');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FINGER COUNTING
+// CONCEPT: the test uses distances from the wrist, not image height, so it still works when
+// the hand is tilted. Distances use the video aspect ratio, because landmark x and y are
+// normalised separately and would otherwise distort a 4:3 frame.
+// LIMITS: works best with the palm facing the camera. Fingers pointing at the camera are
+// foreshortened and can be misjudged. A production system would use 3D joint angles or a
+// trained gesture classifier (MediaPipe also offers a Gesture Recognizer task).
+// ═══════════════════════════════════════════════════════════════════════════
+// Landmark indices: 0 wrist; 4 thumb tip, 3 thumb IP; 8/6, 12/10, 16/14, 20/18 tip/PIP of
+// index, middle, ring and little; 9 middle MCP; 17 little MCP.
+function countFingers(lm) {
+  const ar = (video.videoWidth && video.videoHeight) ? video.videoWidth / video.videoHeight : 4 / 3;
+  const d = (a, b) => Math.hypot((lm[a].x - lm[b].x) * ar, lm[a].y - lm[b].y);
+  const size = Math.max(d(0, 9), 1e-6);        // hand-size reference: wrist to middle knuckle
+  const tol = 0.08 * size;
+  const up = [];
+  up.push(d(4, 17) > d(3, 17) + tol);         // thumb: tip farther from little knuckle than IP
+  for (const [tip, pip] of [[8, 6], [12, 10], [16, 14], [20, 18]]) {
+    up.push(d(0, tip) > d(0, pip) + tol);     // fingers: tip farther from wrist than PIP
+  }
+  return { up, total: up.filter(Boolean).length };
+}
+
+// CONCEPT: debouncing. A gesture passes through transient states while hands enter or leave
+// the frame. A new total only counts once it has been seen for several frames in a row.
+function debounce(raw) {
+  if (raw === pendTotal) pendCount++;
+  else { pendTotal = raw; pendCount = 1; }
+  if (pendCount >= DEBOUNCE_FRAMES && raw !== activeTotal) {
+    activeTotal = raw;
+    applyTotal();
+  }
+}
+
+function processHands(hands) {
+  const infos = hands.map(countFingers);
+  lastCounts = infos.map(i => i.total);
+
+  let raw;
+  if (hands.length) {
+    raw = lastCounts.reduce((a, b) => a + b, 0);
+    lastRaw = raw;
+    missing = 0;
+    setCamStatus(hands.length === 2 ? 'Camera on – two hands' : 'Camera on – one hand', 'on');
+  } else {
+    // A brief dropout keeps the last count, so a hidden hand does not flicker the note
+    missing++;
+    raw = missing >= GRACE_FRAMES ? 0 : lastRaw;
+    if (missing >= GRACE_FRAMES) lastRaw = 0;
+    setCamStatus('Camera on – no hands', 'on');
+  }
+  debounce(raw);
+  drawHands(hands, infos);
+  updateReadouts();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════════════════════════════════════════
+// Standard 21-landmark hand skeleton
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],[0,17],
+];
+const FINGER_TIPS = [4, 8, 12, 16, 20];
+
+function drawHands(hands, infos) {
+  const w = skel.width, h = skel.height;
+  skelCtx.clearRect(0, 0, w, h);
+  if (!camRunning) return;
+  hands.forEach((lm, i) => {
+    // CONCEPT: the video is shown mirrored (selfie view). Landmarks are mirrored here with
+    // x → 1 − x, so the skeleton sits exactly on the hand the student sees.
+    const P = lm.map(p => ({ x: (1 - p.x) * w, y: p.y * h }));
+    skelCtx.strokeStyle = '#4f9cf9';
+    skelCtx.lineWidth = 3;
+    for (const [a, b] of CONNECTIONS) {
+      skelCtx.beginPath();
+      skelCtx.moveTo(P[a].x, P[a].y);
+      skelCtx.lineTo(P[b].x, P[b].y);
+      skelCtx.stroke();
+    }
+    skelCtx.fillStyle = '#fb923c';
+    for (const p of P) {
+      skelCtx.beginPath();
+      skelCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      skelCtx.fill();
+    }
+    // Raised fingertips in green, so the student sees what is being counted
+    FINGER_TIPS.forEach((tip, k) => {
+      if (!infos[i].up[k]) return;
+      skelCtx.fillStyle = '#34d399';
+      skelCtx.beginPath();
+      skelCtx.arc(P[tip].x, P[tip].y, 9, 0, Math.PI * 2);
+      skelCtx.fill();
+    });
+  });
+}
+
+const scope = $('scope');
+const scopeCtx = scope.getContext('2d');
+let peakLevel = 0;
+
+// CONCEPT: the oscilloscope trigger. The trace starts at a rising zero crossing, so a steady
+// tone looks still on screen instead of scrolling. A hardware scope does the same.
+function drawScope() {
+  const W = scope.width, H = scope.height;
+  scopeCtx.fillStyle = '#0c0e14';
+  scopeCtx.fillRect(0, 0, W, H);
+  scopeCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+  scopeCtx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    scopeCtx.beginPath(); scopeCtx.moveTo(0, H * i / 4); scopeCtx.lineTo(W, H * i / 4); scopeCtx.stroke();
+  }
+  scopeCtx.strokeStyle = 'rgba(79,156,249,0.25)';
+  scopeCtx.beginPath(); scopeCtx.moveTo(0, H / 2); scopeCtx.lineTo(W, H / 2); scopeCtx.stroke();
+
+  if (!analyser || !S.audioOn) {
+    peakLevel = 0;
+    scopeCtx.strokeStyle = '#4f9cf9';
+    scopeCtx.lineWidth = 2;
+    scopeCtx.beginPath(); scopeCtx.moveTo(0, H / 2); scopeCtx.lineTo(W, H / 2); scopeCtx.stroke();
+    return;
+  }
+  analyser.getFloatTimeDomainData(scopeBuf);
+
+  let peak = 0;
+  for (let i = 0; i < scopeBuf.length; i++) peak = Math.max(peak, Math.abs(scopeBuf[i]));
+  peakLevel = Math.max(peak, peakLevel * 0.92);     // the meter falls back slowly
+  $('meterFill').style.width = Math.min(100, peakLevel * 100) + '%';
+
+  // Find the first rising zero crossing in the first half of the buffer
+  let start = 0;
+  const half = scopeBuf.length >> 1;
+  for (let i = 1; i < half; i++) {
+    if (scopeBuf[i - 1] < 0 && scopeBuf[i] >= 0) { start = i; break; }
+  }
+  const span = Math.min(scopeBuf.length - start, 1024);
+  scopeCtx.strokeStyle = '#4f9cf9';
+  scopeCtx.lineWidth = 2;
+  scopeCtx.beginPath();
+  for (let k = 0; k < span; k++) {
+    const x = (k / (span - 1)) * W;
+    const y = ((scopeBuf[start + k] * 0.9 + 1) / 2) * H;
+    k === 0 ? scopeCtx.moveTo(x, y) : scopeCtx.lineTo(x, y);
+  }
+  scopeCtx.stroke();
+}
+
+// Keep canvases the same pixel size as their boxes
+new ResizeObserver(() => {
+  const box = skel.parentElement;
+  skel.width = box.clientWidth;
+  skel.height = box.clientHeight;
+}).observe(skel.parentElement);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATUS, READOUTS, KEYBOARD AND CONTROLS
+// ═══════════════════════════════════════════════════════════════════════════
+function setCamStatus(text, state) {
+  $('camText').textContent = text;
+  $('camDot').className = 'dot' + (state ? ' ' + state : '');
+}
+function setAudioStatus(text, state) {
+  $('audText').textContent = text;
+  $('audDot').className = 'dot' + (state ? ' ' + state : '');
+}
+
+function updateReadouts() {
+  const shown = keyHeld || activeTotal;
+  $('total').textContent = shown;
+  if (shown > 0) {
+    const m = currentNotes()[shown - 1];
+    $('noteName').textContent = noteName(m);
+    $('freq').textContent = Math.round(freqOf(m)) + ' Hz';
+  } else {
+    $('noteName').textContent = '—';
+    $('freq').textContent = '—';
+  }
+  if (lastCounts.length === 2) $('handsLine').textContent = 'hands: ' + lastCounts[0] + ' + ' + lastCounts[1];
+  else if (lastCounts.length === 1) $('handsLine').textContent = 'one hand: ' + lastCounts[0];
+  else $('handsLine').textContent = 'no hands';
+}
+
+function updateKeyLabels() {
+  const notes = currentNotes();
+  document.querySelectorAll('.key').forEach((el, i) => {
+    el.querySelector('.kn').textContent = noteName(notes[i]);
+  });
+  $('noteList').textContent = notes.map(noteName).join('  ');
+}
+
+function updateKeyHighlight() {
+  document.querySelectorAll('.key').forEach((el, i) => {
+    el.classList.toggle('active', sounding === i + 1);
+  });
+}
+
+// Keyboard: ten keys, one per count. Press = note on, release = note off.
+function buildKeyboard() {
+  const wrap = $('keys');
+  for (let k = 1; k <= 10; k++) {
+    const el = document.createElement('div');
+    el.className = 'key';
+    el.dataset.k = k;
+    el.innerHTML = '<span class="kc">' + (k === 10 ? '0' : k) + '</span><span class="kn"></span>';
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      pressKey(k, 'ptr' + e.pointerId, el);
+    });
+    el.addEventListener('pointerup', e => releaseKey('ptr' + e.pointerId));
+    el.addEventListener('pointercancel', e => releaseKey('ptr' + e.pointerId));
+    wrap.appendChild(el);
+  }
+}
+
+// Press a key: the count becomes the held total and its note sounds (if audio is on)
+function pressKey(k, id, el) {
+  if (!S.audioOn) { setAudioStatus('Press Start Audio', 'warn'); return; }
+  keyHeld = k;
+  keyHeldId = id;
+  if (el) el.classList.add('held');
+  applyTotal();
+}
+
+// Release a key, but only when the same input that pressed it lets go
+function releaseKey(id) {
+  if (!keyHeld || keyHeldId !== id) return;
+  document.querySelectorAll('.key.held').forEach(el => el.classList.remove('held'));
+  keyHeld = 0;
+  keyHeldId = null;
+  applyTotal();
+}
+
+// Computer keys 1 to 9 and 0 play counts 1 to 10
+const KEY_MAP = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10 };
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.target.matches && e.target.matches('input, select, textarea')) return;
+  const k = KEY_MAP[e.key];
+  if (!k) return;
+  pressKey(k, 'key' + e.key, document.querySelector('.key[data-k="' + k + '"]'));
+});
+document.addEventListener('keyup', e => {
+  const k = KEY_MAP[e.key];
+  if (!k) return;
+  if (keyHeldId !== 'key' + e.key) return;
+  document.querySelectorAll('.key.held').forEach(el => el.classList.remove('held'));
+  keyHeld = 0;
+  keyHeldId = null;
+  applyTotal();
+});
+
+// Fill the selectors
+for (let m = 48; m <= 60; m++) {
+  const o = new Option(noteName(m), String(m));
+  $('selRoot').appendChild(o);
+}
+$('selRoot').value = String(S.root);
+$('selRoot').addEventListener('change', e => {
+  S.root = Number(e.target.value);
+  updateKeyLabels();
+  updateReadouts();
+  if (sounding > 0) applyTotal(true);    // retrigger the sounding note on the new root
+});
+
+for (const name of Object.keys(SCALES)) $('selScale').appendChild(new Option(name, name));
+$('selScale').value = S.scale;
+$('selScale').addEventListener('change', e => {
+  S.scale = e.target.value;
+  updateKeyLabels();
+  updateReadouts();
+  if (sounding > 0) applyTotal(true);
+});
+
+for (const [key, label] of INSTRUMENTS) $('selInst').appendChild(new Option(label, key));
+$('selInst').value = S.inst;
+$('selInst').addEventListener('change', e => {
+  S.inst = e.target.value;
+  if (S.audioOn && S.source === 'sf') preloadInstrument();
+});
+
+$('selWave').addEventListener('change', e => { S.wave = e.target.value; });
+
+// Source choice: waveform or instrument. Only the selector for the chosen source is shown.
+document.querySelectorAll('input[name="src"]').forEach(r => {
+  r.addEventListener('change', e => {
+    S.source = e.target.value;
+    $('rowWave').style.display = S.source === 'wave' ? '' : 'none';
+    $('rowInst').style.display = S.source === 'sf' ? '' : 'none';
+    if (S.audioOn && S.source === 'sf') preloadInstrument();
+  });
+});
+
+// ADSR sliders: they store their value at once; the next note uses it
+function bindSlider(id, valId, fmt, key) {
+  const el = $(id);
+  const show = () => { $(valId).textContent = fmt(Number(el.value)); };
+  el.addEventListener('input', () => {
+    if (key) S.adsr[key] = Number(el.value);
+    show();
+  });
+  show();
+}
+bindSlider('attack',  'attackVal',  v => v.toFixed(3) + ' s', 'a');
+bindSlider('decay',   'decayVal',   v => v.toFixed(3) + ' s', 'd');
+bindSlider('sustain', 'sustainVal', v => v.toFixed(2),        's');
+bindSlider('release', 'releaseVal', v => v.toFixed(3) + ' s', 'r');
+
+// Volume: a smooth change, so the slider does not zipper
+$('volume').addEventListener('input', e => {
+  S.vol = Number(e.target.value);
+  $('volumeVal').textContent = S.vol.toFixed(2);
+  if (ctx && S.audioOn) master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.02);
+});
+
+// Buttons. Each one starts or stops only its own capability.
+$('btnCam').addEventListener('click', async () => {
+  const btn = $('btnCam');
+  if (camRunning) {
+    stopCamera();
+    btn.textContent = 'Start Camera';
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await startCamera();
+    btn.textContent = 'Stop Camera';
+  } catch (err) {
+    const msg = err && err.name === 'NotAllowedError' ? 'Camera permission denied.'
+      : err && err.name === 'NotFoundError' ? 'No camera found.'
+      : 'Could not start: ' + (err && err.message ? err.message : err);
+    stopCamera();                        // resets the state, then the message below stays
+    setCamStatus(msg, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btnAudio').addEventListener('click', async () => {
+  if (S.audioOn) {
+    stopAudio();
+    $('btnAudio').textContent = 'Start Audio';
+    return;
+  }
+  await startAudio();                    // ensureCtx() runs synchronously inside this click
+  $('btnAudio').textContent = 'Stop Audio';
+});
+
+// Shut everything down when the page goes away
+window.addEventListener('pagehide', () => {
+  stopCamera();
+  if (ctx) ctx.close();
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FRAME LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+function frame() {
+  requestAnimationFrame(frame);
+  drawScope();
+  if (camRunning && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    try {
+      const res = landmarker.detectForVideo(video, performance.now());
+      processHands(res.landmarks || []);
+    } catch (err) {
+      console.warn('Hand detection failed for this frame:', err);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// START THE PAGE
+// Nothing starts here: only the interface is drawn. The camera, the model
+// and the audio start only from their buttons.
+// ═══════════════════════════════════════════════════════════════════════════
+buildKeyboard();
+updateKeyLabels();
+updateReadouts();
+requestAnimationFrame(frame);
+</script>
+
+</body>
+</html>
