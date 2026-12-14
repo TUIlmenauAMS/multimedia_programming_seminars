@@ -397,11 +397,43 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
+      <div class="plabel">Wah-wah · shared settings</div>
+      <div class="seg" role="radiogroup" aria-label="Channels with the wah">
+        <label><input type="radio" name="wahTarget" value="main"><span>Main</span></label>
+        <label><input type="radio" name="wahTarget" value="left"><span>Left</span></label>
+        <label><input type="radio" name="wahTarget" value="right"><span>Right</span></label>
+        <label><input type="radio" name="wahTarget" value="all"><span>All</span></label>
+      </div>
+      <div class="fx-group"><label class="fx-head"><input type="checkbox" id="wahOn"> Wah on for the chosen channels</label></div>
+      <div class="status-row">
+        <button class="btn" id="btnMouth" disabled>Start Mouth Tracking</button>
+        <span class="stext" id="wahStatus">Mouth tracking off</span>
+      </div>
+      <div class="row"><label class="lbl" for="wahType">Filter</label>
+        <select id="wahType"><option value="bandpass">Bandpass (classic wah)</option><option value="lowpass">Lowpass</option></select></div>
+      <div class="row"><label class="lbl" for="wahMin">Min freq</label><input type="range" id="wahMin" min="200" max="1000" step="10"><span class="val" id="wahMinVal"></span></div>
+      <div class="row"><label class="lbl" for="wahMax">Max freq</label><input type="range" id="wahMax" min="800" max="5000" step="10"><span class="val" id="wahMaxVal"></span></div>
+      <div class="row"><label class="lbl" for="wahQ">Q</label><input type="range" id="wahQ" min="0.5" max="20" step="0.1"><span class="val" id="wahQVal"></span></div>
+      <div class="row"><label class="lbl" for="wahOpenMin">Closed at</label><input type="range" id="wahOpenMin" min="0" max="0.5" step="0.01"><span class="val" id="wahOpenMinVal"></span></div>
+      <div class="row"><label class="lbl" for="wahOpenMax">Open at</label><input type="range" id="wahOpenMax" min="0.1" max="1" step="0.01"><span class="val" id="wahOpenMaxVal"></span></div>
+      <div class="row"><label class="lbl" for="wahCurve">Curve</label>
+        <select id="wahCurve"><option value="exp">Exponential</option><option value="lin">Linear</option></select></div>
+      <div class="row"><label class="lbl" for="wahSmooth">Smoothing</label><input type="range" id="wahSmooth" min="0" max="300" step="1"><span class="val" id="wahSmoothVal"></span></div>
+      <div class="row"><label class="lbl" for="wahInvert">Invert</label><input type="checkbox" id="wahInvert"> <span class="map-hint" style="margin:0 0 0 6px">Turn on so that open means dark.</span></div>
+      <div class="row"><label class="lbl" for="wahMix">Mix</label><input type="range" id="wahMix" min="0" max="1" step="0.01"><span class="val" id="wahMixVal"></span></div>
+      <div class="row"><label class="lbl" for="wahLevel">Level</label><input type="range" id="wahLevel" min="0" max="2" step="0.01"><span class="val" id="wahLevelVal"></span></div>
+      <div class="row"><label class="lbl" for="wahLost">Face lost</label>
+        <select id="wahLost"><option value="hold">Hold last position</option><option value="min">Return to minimum</option></select></div>
+      <div class="map-hint">Start the camera, then the mouth tracking. The jaw sweeps the cutoff: a closed mouth gives the dark setting, an open mouth the bright one. Mix sets the wet and dry balance, and Level compensates for the loss of volume.</div>
+    </div>
+
+    <div class="card">
       <details class="info">
         <summary>About this demo</summary>
         <p>In total mode the raised fingers of both hands add up to a count from 0 to 10, which selects one note of the scale. In separate mode each hand counts 0 to 5 on its own, with its own notes. In chord mode the left hand chooses a chord from the harmonic field of the scale (I to VII), and the right hand plays single notes.</p>
         <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. Counts are debounced so that short flickers do not change the sound. A hand that is out of view stops its sound.</p>
         <p>The ADSR envelope shapes every note. See Chapter 01 for the Web Audio envelope.</p>
+        <p>The wah-wah is a resonant filter whose cutoff sweeps with the jaw. The Face Landmarker reads the jaw opening, and the cutoff follows it on an exponential curve, so the sweep sounds even across its range.</p>
         <div class="credits">
           Hand tracking: MediaPipe (Google, Apache 2.0).<br>
           Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).<br>
@@ -421,6 +453,8 @@ const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10
 const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const LOCAL_MODEL   = 'hand_landmarker.task';
+const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const LOCAL_FACE_MODEL = 'face_landmarker.task';
 const SF_BASE       = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
 
 const DEBOUNCE_FRAMES = 3;     // a new count must repeat this many processed frames
@@ -487,6 +521,13 @@ const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const FX_DEFAULTS = { tRate: 5, tDepth: 0, vRate: 5, vDepth: 0, dTime: 0.30, dFb: 0.35, dMix: 0 };
 const FX_RANGES   = { tRate: [0.5, 12], tDepth: [0, 1], vRate: [0.5, 10], vDepth: [0, 60], dTime: [0.05, 1], dFb: [0, 0.9], dMix: [0, 1] };
 
+// Wah-wah: one shared set of settings, applied to the channels chosen in the wah card.
+// The defaults are a typical bandpass wah. The cutoff is swept by the jaw.
+const WAH_DEFAULTS = { on: false, target: 'main', type: 'bandpass', min: 350, max: 2000, q: 5,
+  openMin: 0.05, openMax: 0.6, curve: 'exp', smooth: 40, invert: false, mix: 1, level: 1, lost: 'hold' };
+const WAH_RANGES = { min: [200, 1000], max: [800, 5000], q: [0.5, 20], openMin: [0, 0.5],
+  openMax: [0.1, 1], smooth: [0, 300], mix: [0, 1], level: [0, 2] };
+
 // Each channel starts with its own sound. The hands default to soundfont instruments.
 const CH_BASE = {
   main:  { source: 'wave', wave: 'triangle', inst: 'acoustic_grand_piano' },
@@ -526,6 +567,7 @@ const S = {
   swapHands: false,
   editCh: 'main',
   ch: { main: defaultChannel('main'), left: defaultChannel('left'), right: defaultChannel('right') },
+  wah: { ...WAH_DEFAULTS, pos: 0 },                // pos: 0 (dark) to 1 (bright), set by the jaw
 };
 
 // Counting state per channel: the debounced count and the grace period for a missing hand
@@ -641,6 +683,9 @@ function ensureCtx() {
   applyAllFx();
 }
 
+// One channel's sound chain: the wah-wah comes first, then the tremolo and the delay.
+// The wah is a filter mixed with the dry sound. Its settings are shared; each channel the wah
+// is set for gets it.
 // One channel's effects chain:
 //   voices → bus → tremolo → ┬→ dry ─────────────┬→ master
 //                            └→ delay → wet ─────┘
@@ -668,7 +713,12 @@ function buildChannel(name) {
   r.vibDepth = ctx.createGain();
   r.vibLfo.connect(r.vibDepth);
 
-  r.bus.connect(r.tremGain);
+  // Wah: the bus goes to a filter (wet) and to a dry path, and both join before the tremolo
+  r.wahF = ctx.createBiquadFilter();
+  r.wahWet = ctx.createGain();
+  r.wahDry = ctx.createGain();
+  r.bus.connect(r.wahF); r.wahF.connect(r.wahWet); r.wahWet.connect(r.tremGain);
+  r.bus.connect(r.wahDry); r.wahDry.connect(r.tremGain);
   r.tremGain.connect(r.dry);
   r.dry.connect(master);
   r.tremGain.connect(r.delay);
@@ -703,7 +753,88 @@ function applyFxCh(name) {
   r.wet.gain.setTargetAtTime(dM, t, k);
   r.dry.gain.setTargetAtTime(1 - dM * 0.5, t, k);
 }
-function applyAllFx() { for (const n of CHANNELS) applyFxCh(n); }
+function applyAllFx() {
+  for (const n of CHANNELS) applyFxCh(n);
+  applyAllWah();
+}
+
+// ── Wah-wah ──
+// The cutoff: pos 0 is the minimum frequency, pos 1 the maximum. Exponential is the default,
+// because pitch and brightness are heard on a log scale.
+function wahFreq() {
+  const w = S.wah;
+  return w.curve === 'exp' ? w.min * Math.pow(w.max / w.min, w.pos) : w.min + (w.max - w.min) * w.pos;
+}
+
+// Does the wah apply to this channel? It needs the wah switched on and the channel chosen.
+const wahOnFor = name => S.wah.on && (S.wah.target === 'all' || S.wah.target === name);
+
+// Push the wah settings to one channel. The mix is applied as a dry and a wet gain.
+function applyWahCh(name) {
+  const r = RT[name];
+  if (!ctx || !r || !r.wahF) return;
+  const w = S.wah, t = ctx.currentTime, on = wahOnFor(name);
+  r.wahF.type = w.type;
+  r.wahF.Q.setTargetAtTime(w.q, t, 0.02);
+  r.wahF.frequency.setTargetAtTime(wahFreq(), t, Math.max(0.001, w.smooth / 1000));
+  r.wahWet.gain.setTargetAtTime(on ? w.mix * w.level : 0, t, 0.02);
+  r.wahDry.gain.setTargetAtTime(on ? 1 - w.mix : 1, t, 0.02);
+}
+function applyAllWah() { for (const n of CHANNELS) applyWahCh(n); }
+
+// Only the cutoff moves while the jaw moves; the other settings stay as they are
+function setWahPos(x) {
+  S.wah.pos = x;
+  if (!ctx) return;
+  for (const n of CHANNELS) {
+    const r = RT[n];
+    if (r && r.wahF) r.wahF.frequency.setTargetAtTime(wahFreq(), ctx.currentTime, Math.max(0.001, S.wah.smooth / 1000));
+  }
+}
+
+// The controls that take a number: id, setting, and how the value is shown
+const WAH_NUM = [
+  ['wahMin',     'min',     v => Math.round(v) + ' Hz'],
+  ['wahMax',     'max',     v => Math.round(v) + ' Hz'],
+  ['wahQ',       'q',       v => v.toFixed(1)],
+  ['wahOpenMin', 'openMin', v => v.toFixed(2)],
+  ['wahOpenMax', 'openMax', v => v.toFixed(2)],
+  ['wahSmooth',  'smooth',  v => Math.round(v) + ' ms'],
+  ['wahMix',     'mix',     v => v.toFixed(2)],
+  ['wahLevel',   'level',   v => v.toFixed(2)],
+];
+
+function pushWahUI() {
+  const w = S.wah;
+  document.querySelector('input[name="wahTarget"][value="' + w.target + '"]').checked = true;
+  $('wahOn').checked = w.on;
+  $('wahType').value = w.type;
+  $('wahCurve').value = w.curve;
+  $('wahLost').value = w.lost;
+  $('wahInvert').checked = w.invert;
+  for (const [id, key, fmt] of WAH_NUM) { $(id).value = w[key]; $(id + 'Val').textContent = fmt(w[key]); }
+}
+
+// Read a wah object from a preset. Anything missing or out of range gets its default.
+function readWah(e) {
+  const w = (e && typeof e === 'object') ? e : {};
+  const out = { ...WAH_DEFAULTS, pos: 0 };
+  for (const k of Object.keys(WAH_RANGES)) {
+    if (typeof w[k] === 'number' && Number.isFinite(w[k])) out[k] = clamp(w[k], WAH_RANGES[k][0], WAH_RANGES[k][1]);
+  }
+  if (['bandpass', 'lowpass'].includes(w.type)) out.type = w.type;
+  if (['main', 'left', 'right', 'all'].includes(w.target)) out.target = w.target;
+  if (['exp', 'lin'].includes(w.curve)) out.curve = w.curve;
+  if (['hold', 'min'].includes(w.lost)) out.lost = w.lost;
+  if (typeof w.on === 'boolean') out.on = w.on;
+  if (typeof w.invert === 'boolean') out.invert = w.invert;
+  return out;
+}
+
+function presetWah() {
+  const { pos, ...rest } = S.wah;      // the position is live data, not a setting
+  return rest;
+}
 
 async function startAudio() {
   ensureCtx();                     // called first, synchronously, inside the click
@@ -901,8 +1032,8 @@ let landmarker = null, stream = null, camRunning = false, lastVideoTime = -1;
 
 // Download the model with progress shown. A local copy is tried first, so a blocked
 // download can be fixed by placing the file next to this page.
-async function fetchModel() {
-  for (const url of [LOCAL_MODEL, MODEL_URL]) {
+async function fetchModel(urls, label, show) {
+  for (const url of urls) {
     let res;
     try { res = await fetch(url); } catch (e) { continue; }
     if (!res.ok) continue;
@@ -916,22 +1047,32 @@ async function fetchModel() {
       parts.push(value);
       got += value.length;
       const txt = total ? Math.round(100 * got / total) + ' %' : (got / 1e6).toFixed(1) + ' MB';
-      setCamStatus('Downloading hand model ' + txt, 'warn');
+      show('Downloading ' + label + ' ' + txt, 'warn');
     }
     const bytes = new Uint8Array(got);
     let off = 0;
     for (const p of parts) { bytes.set(p, off); off += p.length; }
     return bytes;
   }
-  throw new Error('hand model not found. Place hand_landmarker.task next to this page.');
+  throw new Error(label + ' not found. Place ' + urls[0] + ' next to this page.');
+}
+
+// The vision runtime (WASM) is shared by the hand and face models
+let visionRuntime = null;
+async function ensureVision() {
+  if (!visionRuntime) {
+    const { FilesetResolver } = await import(VISION_MODULE);
+    visionRuntime = await FilesetResolver.forVisionTasks(WASM_URL);
+  }
+  return visionRuntime;
 }
 
 async function ensureLandmarker() {
   if (landmarker) return;
   setCamStatus('Loading hand tracking…', 'warn');
-  const bytes = await fetchModel();
-  const { HandLandmarker, FilesetResolver } = await import(VISION_MODULE);
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const bytes = await fetchModel([LOCAL_MODEL, MODEL_URL], 'hand model', setCamStatus);
+  const { HandLandmarker } = await import(VISION_MODULE);
+  const vision = await ensureVision();
   // Up to two hands. The landmarker also reports which hand is which.
   const opts = delegate => ({
     baseOptions: { modelAssetBuffer: bytes, delegate },
@@ -957,11 +1098,13 @@ async function startCamera() {
   video.classList.add('on');
   $('camPlaceholder').classList.add('hidden');
   camRunning = true;
+  $('btnMouth').disabled = false;
   setCamStatus('Camera on – no hands', 'on');
 }
 
 function stopCamera() {
   camRunning = false;
+  stopMouth();
   if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; }
   video.srcObject = null;
   video.classList.remove('on');
@@ -1473,7 +1616,7 @@ function chanData(name) {
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 3,
+    version: 4,
     mode: S.mode,
     scale: S.scale,
     root: S.root,
@@ -1483,6 +1626,7 @@ function presetData() {
     adsr: { ...S.adsr },
     volume: S.vol,
     channels: { main: chanData('main'), left: chanData('left'), right: chanData('right') },
+    wah: presetWah(),
   };
 }
 
@@ -1535,13 +1679,13 @@ function presetProblem(p) {
   if (p.version === 1) {
     return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
   }
-  if (p.version === 2 || p.version === 3) {
+  if (p.version === 2 || p.version === 3 || p.version === 4) {
     const mode = LEGACY_MODES[p.mode] || p.mode;
     if (!MODES[mode]) return 'Unknown mode.';
     if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
     const common = checkCommon(p.scale, p.root, p.slots);
     if (common) return common;
-    if (p.version === 3) {
+    if (p.version >= 3) {
       const chords = checkChordRows(p.chordRows);
       if (chords) return chords;
     }
@@ -1593,7 +1737,7 @@ async function loadPreset(file) {
     const legacy = p.mode;
     S.mode = LEGACY_MODES[legacy] || legacy;
     S.slots = p.slots.slice();
-    S.chordRows = p.version === 3
+    S.chordRows = p.version >= 3
       ? p.chordRows.map(r => ({ d: r.degree, seventh: r.seventh }))
       : defaultChordRows(legacy === 'sevenths');
     S.swapHands = p.swapHands === true;
@@ -1609,6 +1753,7 @@ async function loadPreset(file) {
     s: clamp(p.adsr.s, 0, 1),     r: clamp(p.adsr.r, 0.001, 3),
   };
   S.vol = clamp(Number(p.volume) || 0, 0, 1);
+  S.wah = readWah(p.wah);
   if (S.mode === 'total') S.editCh = 'main';
   else if (S.editCh === 'main') S.editCh = 'left';
 
@@ -1637,6 +1782,7 @@ function syncAllUI() {
   renderKeys();
   renderMapping();
   pushChannelUI();
+  pushWahUI();
   applyAllFx();
 }
 
@@ -1725,6 +1871,25 @@ function wireControls() {
     });
   }
 
+  // Wah-wah: shared settings, applied to the channels chosen
+  document.querySelectorAll('input[name="wahTarget"]').forEach(r => r.addEventListener('change', e => {
+    S.wah.target = e.target.value; applyAllWah();
+  }));
+  $('wahOn').addEventListener('change', e => { S.wah.on = e.target.checked; applyAllWah(); });
+  $('wahInvert').addEventListener('change', e => { S.wah.invert = e.target.checked; applyAllWah(); });
+  for (const [id, key] of [['wahType', 'type'], ['wahCurve', 'curve'], ['wahLost', 'lost']]) {
+    $(id).addEventListener('change', e => { S.wah[key] = e.target.value; applyAllWah(); });
+  }
+  for (const [id, key, fmt] of WAH_NUM) {
+    const el = $(id), out = $(id + 'Val');
+    el.addEventListener('input', () => {
+      S.wah[key] = Number(el.value);
+      out.textContent = fmt(S.wah[key]);
+      applyAllWah();
+    });
+  }
+  $('btnMouth').addEventListener('click', toggleMouth);
+
   // Presets
   $('btnSavePreset').addEventListener('click', savePreset);
   $('btnLoadPreset').addEventListener('click', () => $('presetFile').click());
@@ -1794,16 +1959,91 @@ function wireControls() {
 // ═══════════════════════════════════════════════════════════════════════════
 // FRAME LOOP
 // ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+// MOUTH TRACKING
+// CONCEPT: the Face Landmarker returns blendshapes, scores from 0 to 1 for facial movements.
+// jawOpen rises as the mouth opens, and it drives the wah-wah cutoff.
+// The face model loads only when Start Mouth Tracking is pressed, and it runs only with the camera.
+// ═══════════════════════════════════════════════════════════════════════════
+let faceLandmarker = null, mouthOn = false, faceSeen = false;
+
+function setWahStatus(text, state) { $('wahStatus').textContent = text; }
+
+async function ensureFaceLandmarker() {
+  if (faceLandmarker) return;
+  setWahStatus('Loading face model…', 'warn');
+  const bytes = await fetchModel([LOCAL_FACE_MODEL, FACE_MODEL_URL], 'face model', setWahStatus);
+  const { FaceLandmarker } = await import(VISION_MODULE);
+  const vision = await ensureVision();
+  const opts = delegate => ({
+    baseOptions: { modelAssetBuffer: bytes, delegate },
+    runningMode: 'VIDEO',
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+  });
+  try { faceLandmarker = await FaceLandmarker.createFromOptions(vision, opts('GPU')); }
+  catch (e) { faceLandmarker = await FaceLandmarker.createFromOptions(vision, opts('CPU')); }
+}
+
+async function toggleMouth() {
+  if (mouthOn) { stopMouth(); return; }
+  const btn = $('btnMouth');
+  btn.disabled = true;
+  try {
+    await ensureFaceLandmarker();
+    if (camRunning) {
+      mouthOn = true;
+      btn.textContent = 'Stop Mouth Tracking';
+      setWahStatus('Mouth tracking on: no face yet');
+    }
+  } catch (err) {
+    setWahStatus('Mouth tracking failed: ' + (err && err.message ? err.message : err), 'err');
+  } finally {
+    btn.disabled = !camRunning;
+  }
+}
+
+function stopMouth() {
+  mouthOn = false;
+  faceSeen = false;
+  const btn = $('btnMouth');
+  btn.textContent = 'Start Mouth Tracking';
+  btn.disabled = !camRunning;
+  setWahStatus('Mouth tracking off');
+}
+
+// One processed frame of face data: the jaw sets the cutoff position
+function processFace(res) {
+  const faces = res && res.faceBlendshapes;
+  if (!faces || !faces.length) {
+    faceSeen = false;
+    if (S.wah.lost === 'min') setWahPos(0);
+    setWahStatus(S.wah.lost === 'min' ? 'No face: returning to minimum' : 'No face: holding position');
+    return;
+  }
+  const jaw = faces[0].categories.find(c => c.categoryName === 'jawOpen');
+  const j = jaw ? jaw.score : 0;
+  faceSeen = true;
+  const w = S.wah;
+  let x = clamp((j - w.openMin) / Math.max(0.01, w.openMax - w.openMin), 0, 1);
+  if (w.invert) x = 1 - x;
+  setWahPos(x);
+  setWahStatus('Jaw ' + j.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz');
+}
+
 function frame() {
   requestAnimationFrame(frame);
   drawScope();
-  if (camRunning && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+  if (camRunning && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
-    try {
-      const res = landmarker.detectForVideo(video, performance.now());
-      processHands(res);
-    } catch (err) {
-      console.warn('Hand detection failed for this frame:', err);
+    const now = performance.now();              // one clock for both detectors
+    if (landmarker) {
+      try { processHands(landmarker.detectForVideo(video, now)); }
+      catch (err) { console.warn('Hand detection failed for this frame:', err); }
+    }
+    if (mouthOn && faceLandmarker) {
+      try { processFace(faceLandmarker.detectForVideo(video, now)); }
+      catch (err) { console.warn('Face detection failed for this frame:', err); }
     }
   }
 }
