@@ -11,10 +11,15 @@
   chapter:   Chapter 06: MediaPipe
   institute: TU Ilmenau AMS
 
-  Finger Notes. The raised fingers of both hands are counted (0 to 10). The total selects one
-  note of the chosen scale (0 = silence). The sound is either a waveform synth or a General MIDI
-  instrument from a soundfont. The ADSR envelope shapes both.
+  Finger Notes. The raised fingers are counted and mapped to notes of a scale.
+  Modes:
+    total      the fingers of both hands are added (0 to 10) and select one note
+    separate   each hand counts 0 to 5 on its own; each hand has its own map
+    triads     the left hand chooses a triad of the harmonic field (I, III, IV, V, VII);
+               the right hand plays single notes
+    sevenths   as triads, but with seventh chords
 
+  Each sound channel (main, left hand, right hand) has its own source, instrument and effects.
   Hand tracking: MediaPipe Hand Landmarker (Google, Apache 2.0).
   Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).
   The page needs ams_group_tui.png next to it (the logo hides itself if the file is missing).
@@ -77,9 +82,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
 }
 .li-badge:hover { background: rgba(79,156,249,0.2); }
-@media (max-width: 900px) {
-  .tb-chapter, .tb-sep, .tb-author-label { display: none; }
-}
+@media (max-width: 900px) { .tb-chapter, .tb-sep, .tb-author-label { display: none; } }
 
 /* ═══ LAYOUT ═══ */
 #layout {
@@ -128,7 +131,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .kc { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .kn { font-family: var(--mono); font-size: 15px; color: var(--text); }
 .key.active .kc { color: var(--accent); }
-.kkeys-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 8px; }
+.kkeys-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
 
 /* ═══ SCOPE ═══ */
 #scope { display: block; width: 100%; height: 120px; border-radius: 8px; background: #0c0e14; border: 1px solid var(--border); }
@@ -153,8 +156,8 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 
 .readouts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center; }
 .ro-label { font-family: var(--mono); font-size: 9.5px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-.ro-big { font-family: var(--mono); font-size: 32px; font-weight: 500; color: var(--text); line-height: 1.2; margin-top: 2px; }
-.ro-val { font-family: var(--mono); font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.ro-big { font-family: var(--mono); font-size: 30px; font-weight: 500; color: var(--text); line-height: 1.2; margin-top: 2px; }
+.ro-val { font-family: var(--mono); font-size: 14px; color: var(--text-2); margin-top: 6px; }
 .hands-line { font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-align: center; margin-top: 8px; }
 
 .row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 12.5px; }
@@ -167,15 +170,6 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .val { width: 58px; text-align: right; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 
 .notelist { font-family: var(--mono); font-size: 11px; color: var(--accent); line-height: 1.6; margin-top: 4px; word-spacing: 3px; }
-
-.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
-.seg label {
-  flex: 1; text-align: center; padding: 6px 8px; cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text-2);
-  background: #0d0d14;
-}
-.seg input { display: none; }
-.seg input:checked + span { color: var(--accent2); }
-.seg label:has(input:checked) { background: rgba(167,139,250,0.12); }
 
 .adsr { display: flex; justify-content: space-between; gap: 4px; margin: 6px 0 8px; }
 .adsr-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -190,21 +184,28 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .meter { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin-top: 4px; }
 #meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--orange), var(--red)); }
 
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.seg label {
+  flex: 1; text-align: center; padding: 6px 8px; cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text-2);
+  background: #0d0d14;
+}
+.seg input { display: none; }
+.seg label:has(input:checked) { background: rgba(167,139,250,0.12); color: var(--accent2); }
+
+.map-row { margin-bottom: 6px; }
+.mcount { width: 30px; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
+.map-hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+.chord-info { font-size: 11.5px; color: var(--text-2); line-height: 1.5; margin-top: 4px; }
+.fx-group { font-family: var(--mono); font-size: 10.5px; color: var(--accent2); margin: 8px 0 6px; letter-spacing: 0.04em; }
+.fx-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.fx-head input { accent-color: var(--accent2); }
+
 details.info summary { cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--text-2); list-style: none; }
 details.info summary::-webkit-details-marker { display: none; }
 details.info summary::after { content: ' ▸'; color: var(--muted); }
 details.info[open] summary::after { content: ' ▾'; }
 details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin-top: 8px; }
 .credits { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 10px; }
-.credits a { color: var(--accent); text-decoration: none; }
-
-/* ═══ MAPPING AND PRESETS ═══ */
-.map-row { margin-bottom: 6px; }
-.mcount { width: 26px; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
-.map-hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
-.fx-group { font-family: var(--mono); font-size: 10.5px; color: var(--accent2); margin: 6px 0 6px; letter-spacing: 0.04em; }
-.fx-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.fx-head input { accent-color: var(--accent2); }
 
 /* ═══ NARROW SCREENS ═══ */
 @media (max-width: 900px) {
@@ -250,9 +251,9 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
-      <div class="plabel">Keyboard · the ten notes of the scale</div>
+      <div class="plabel">Keyboard</div>
       <div class="keys" id="keys"></div>
-      <div class="kkeys-hint">Click a key, or press 1 to 9 and 0 on the computer keyboard. Each key is one finger count.</div>
+      <div class="kkeys-hint" id="keyHint"></div>
     </div>
 
     <div class="card">
@@ -266,7 +267,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
 
     <div class="card head">
       <h1>Finger Notes</h1>
-      <p>Raise fingers on one or both hands. The total (0 to 10) plays one note of the scale. Zero is silence.</p>
+      <p>Raise fingers to play. Choose a mode: the total of both hands, each hand on its own, or chords with the left hand and notes with the right.</p>
       <div class="author">Demo by Renato Fera P. · TU Ilmenau AMS</div>
     </div>
 
@@ -284,34 +285,37 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
+      <div class="plabel">Mode</div>
+      <div class="row"><label class="lbl" for="selMode">Mode</label><select id="selMode"></select></div>
+      <div class="row" id="swapRow"><label class="lbl" for="swapHands">Swap hands</label><input type="checkbox" id="swapHands"> <span class="map-hint" style="margin:0 0 0 6px">Turn on if left and right are reversed.</span></div>
+      <div class="row"><label class="lbl" for="selEdit">Editing</label><select id="selEdit"></select></div>
+      <div class="map-hint">The Sound and Effects cards edit the channel chosen here. Each hand is its own channel.</div>
+    </div>
+
+    <div class="card">
       <div class="plabel">Readouts</div>
       <div class="readouts">
-        <div><div class="ro-label">Fingers</div><div class="ro-big" id="total">0</div></div>
-        <div><div class="ro-label">Note</div><div class="ro-big" id="noteName">—</div></div>
-        <div><div class="ro-label">Frequency</div><div class="ro-val" id="freq">—</div></div>
+        <div><div class="ro-label" id="roL1">Fingers</div><div class="ro-big" id="total">0</div></div>
+        <div><div class="ro-label" id="roL2">Note</div><div class="ro-big" id="noteName">—</div></div>
+        <div><div class="ro-label" id="roL3">Frequency</div><div class="ro-val" id="freq">—</div></div>
       </div>
       <div class="hands-line" id="handsLine">no hands</div>
     </div>
 
     <div class="card">
       <div class="plabel">Scale</div>
-      <div class="row">
-        <label class="lbl" for="selRoot">Root</label>
-        <select id="selRoot"></select>
-      </div>
-      <div class="row">
-        <label class="lbl" for="selScale">Scale</label>
-        <select id="selScale"></select>
-      </div>
+      <div class="row"><label class="lbl" for="selRoot">Root</label><select id="selRoot"></select></div>
+      <div class="row"><label class="lbl" for="selScale">Scale</label><select id="selScale"></select></div>
       <div class="notelist" id="noteList"></div>
     </div>
 
     <div class="card">
-      <div class="plabel">Mapping · which note each count plays</div>
-      <div id="mapRows"></div>
-      <div class="row" style="margin-top:8px">
-        <button class="btn" id="btnMapReset">Reset mapping</button>
-      </div>
+      <div class="plabel" id="mapTitle">Mapping</div>
+      <div id="mapTotal"></div>
+      <div id="mapRight"></div>
+      <div id="mapLeft"></div>
+      <div class="chord-info" id="chordInfo"></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnMapReset">Reset mapping</button></div>
       <div class="map-hint">Choose a note for a count. If another count already has that note, the two counts swap, so the same ten notes always stay in use. The mapping moves with the scale when the root changes.</div>
     </div>
 
@@ -322,14 +326,14 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <button class="btn" id="btnLoadPreset">Load preset</button>
         <input type="file" id="presetFile" accept=".json,application/json" style="display:none">
       </div>
-      <div class="map-hint" id="presetStatus">Saves the scale, root, mapping, sound source, instrument, waveform, ADSR and volume to a file.</div>
+      <div class="map-hint" id="presetStatus">Saves the mode, scale, root, mapping, ADSR, volume, and each channel's sound and effects to a file.</div>
     </div>
 
     <div class="card">
-      <div class="plabel">Sound</div>
+      <div class="plabel" id="soundTitle">Sound</div>
       <div class="seg" role="radiogroup" aria-label="Sound source">
-        <label title="Oscillator waveforms with the ADSR envelope"><input type="radio" name="src" value="wave" checked><span>Waveform</span></label>
-        <label title="General MIDI instruments from a soundfont, with the ADSR envelope"><input type="radio" name="src" value="sf"><span>Instrument</span></label>
+        <label title="Oscillator waveforms"><input type="radio" name="src" value="wave"><span>Waveform</span></label>
+        <label title="General MIDI instruments from a soundfont"><input type="radio" name="src" value="sf"><span>Instrument</span></label>
       </div>
       <div class="row" id="rowWave">
         <label class="lbl" for="selWave">Waveform</label>
@@ -337,17 +341,18 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
           <option value="sine">Sine</option>
           <option value="square">Square</option>
           <option value="sawtooth">Sawtooth</option>
-          <option value="triangle" selected>Triangle</option>
+          <option value="triangle">Triangle</option>
         </select>
       </div>
-      <div class="row" id="rowInst" style="display:none">
+      <div class="row" id="rowInst">
         <label class="lbl" for="selInst">Instrument</label>
         <select id="selInst"></select>
       </div>
 
+      <div class="fx-group">ADSR · shared by all channels</div>
       <div class="adsr">
         <div class="adsr-col">
-          <div class="vbox"><input type="range" id="attack" min="0.001" max="2" step="0.001" value="0.01" title="Attack: time to rise from silence to full level after a note starts"></div>
+          <div class="vbox"><input type="range" id="attack" min="0.001" max="2" step="0.001" value="0.01" title="Attack: time to rise from silence to full level"></div>
           <div class="adsr-name">A</div>
           <div class="adsr-val" id="attackVal">0.010 s</div>
         </div>
@@ -377,26 +382,26 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
-      <div class="plabel">Effects</div>
-      <label class="fx-group fx-head"><input type="checkbox" id="fxTOn"> Tremolo · the volume pulses</label>
+      <div class="plabel" id="fxTitle">Effects</div>
+      <div class="fx-group"><label class="fx-head"><input type="checkbox" id="fxTOn"> Tremolo · the volume pulses</label></div>
       <div class="row"><label class="lbl" for="fxTRate">Rate</label><input type="range" id="fxTRate" min="0.5" max="12" step="0.1"><span class="val" id="fxTRateVal"></span></div>
       <div class="row"><label class="lbl" for="fxTDepth">Depth</label><input type="range" id="fxTDepth" min="0" max="1" step="0.01"><span class="val" id="fxTDepthVal"></span></div>
-      <label class="fx-group fx-head"><input type="checkbox" id="fxVOn"> Vibrato · the pitch wobbles</label>
+      <div class="fx-group"><label class="fx-head"><input type="checkbox" id="fxVOn"> Vibrato · the pitch wobbles</label></div>
       <div class="row"><label class="lbl" for="fxVRate">Rate</label><input type="range" id="fxVRate" min="0.5" max="10" step="0.1"><span class="val" id="fxVRateVal"></span></div>
       <div class="row"><label class="lbl" for="fxVDepth">Depth</label><input type="range" id="fxVDepth" min="0" max="60" step="1"><span class="val" id="fxVDepthVal"></span></div>
-      <label class="fx-group fx-head"><input type="checkbox" id="fxDOn"> Delay · echoes</label>
+      <div class="fx-group"><label class="fx-head"><input type="checkbox" id="fxDOn"> Delay · echoes</label></div>
       <div class="row"><label class="lbl" for="fxDTime">Time</label><input type="range" id="fxDTime" min="0.05" max="1" step="0.01"><span class="val" id="fxDTimeVal"></span></div>
       <div class="row"><label class="lbl" for="fxDFb">Feedback</label><input type="range" id="fxDFb" min="0" max="0.9" step="0.01"><span class="val" id="fxDFbVal"></span></div>
       <div class="row"><label class="lbl" for="fxDMix">Mix</label><input type="range" id="fxDMix" min="0" max="1" step="0.01"><span class="val" id="fxDMixVal"></span></div>
-      <div class="map-hint">Depth and mix at zero turn an effect off. Vibrato depth is in cents (100 cents is one semitone). Feedback below 0.9 keeps the echoes fading.</div>
+      <div class="map-hint">Each effect has its own switch. A switched-off effect keeps its settings. Vibrato depth is in cents (100 cents is one semitone).</div>
     </div>
 
     <div class="card">
       <details class="info">
         <summary>About this demo</summary>
-        <p>The raised fingers of both hands are counted, from 0 to 10. The total selects one note of the chosen scale, played by a small synthesizer or by a General MIDI instrument from a soundfont.</p>
-        <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. The two counts are added and debounced, so that short flickers do not change the note. The ADSR envelope shapes the sound in both modes.</p>
-        <p>The ADSR controls and the Waveform or Instrument choice are explained in <a href="https://www.tu-ilmenau.de/" target="_blank" rel="noopener">Chapter 01</a>, which introduces the Web Audio envelope.</p>
+        <p>In total mode the raised fingers of both hands add up to a count from 0 to 10, which selects one note of the scale. In separate mode each hand counts 0 to 5 on its own, with its own note map. In the chord modes the left hand chooses a chord from the harmonic field of the scale (I, III, IV, V, VII), and the right hand plays single notes.</p>
+        <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. Counts are debounced so that short flickers do not change the sound. A hand that is out of view stops its sound.</p>
+        <p>The ADSR envelope shapes every note. See Chapter 01 for the Web Audio envelope.</p>
         <div class="credits">
           Hand tracking: MediaPipe (Google, Apache 2.0).<br>
           Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).<br>
@@ -415,12 +420,11 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
 const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const LOCAL_MODEL   = 'hand_landmarker.task';          // manual fallback next to this page
+const LOCAL_MODEL   = 'hand_landmarker.task';
 const SF_BASE       = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
 
-const DEBOUNCE_FRAMES = 3;     // a new total must repeat this many processed frames
-const GRACE_FRAMES    = 6;     // a hand may vanish this many frames before it counts as 0
-const MAX_VOICES      = 2;     // one sounding note plus one releasing note
+const DEBOUNCE_FRAMES = 3;     // a new count must repeat this many processed frames
+const GRACE_FRAMES    = 6;     // a hand may vanish this many frames before its count drops to 0
 
 // Scales as semitone steps above the root
 const SCALES = {
@@ -432,7 +436,30 @@ const SCALES = {
   'Chromatic':        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 
-// Curated General MIDI instruments (FluidR3_GM file names, shown with friendly labels)
+// Harmonic fields: the seven-note scale a chord is built from. Scales without seven notes
+// borrow the field of their parent scale.
+const FIELD_STEPS = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+};
+const SCALE_FIELD = {
+  'Major': 'major', 'Natural minor': 'minor',
+  'Major pentatonic': 'major', 'Minor pentatonic': 'minor', 'Blues': 'minor', 'Chromatic': 'major',
+};
+// Left-hand counts 1 to 5 choose these field degrees (0-based): I, III, IV, V, VII
+const CHORD_DEGREES = [0, 2, 3, 4, 6];
+const ROMAN = ['I', 'III', 'IV', 'V', 'VII'];
+
+const MODES = {
+  total:    'Total fingers (one note)',
+  separate: 'Each hand separately',
+  triads:   'Triad chords (left) + notes (right)',
+  sevenths: 'Seventh chords (left) + notes (right)',
+};
+
+const CHANNELS = ['main', 'left', 'right'];
+const CH_LABEL = { main: 'Main', left: 'Left hand', right: 'Right hand' };
+
 const INSTRUMENTS = [
   ['acoustic_grand_piano',  'Acoustic Grand Piano'],
   ['electric_piano_1',      'Electric Piano'],
@@ -452,43 +479,58 @@ const INSTRUMENTS = [
   ['flute',                 'Flute'],
 ];
 
+const WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-// Effects: all off by default (depth and mix at 0). tRate/vRate are LFO rates in Hz,
-// tDepth is 0 to 1, vDepth is in cents (100 cents = one semitone), dTime is in seconds,
-// dFb is the feedback (kept below 1 so the echoes die away), dMix is the wet level.
+// Effects: all off by default. tRate/vRate are LFO rates in Hz, tDepth is 0 to 1,
+// vDepth is in cents, dTime in seconds, dFb is the feedback (kept below 1), dMix is the wet level.
 const FX_DEFAULTS = { tRate: 5, tDepth: 0, vRate: 5, vDepth: 0, dTime: 0.30, dFb: 0.35, dMix: 0 };
 const FX_RANGES   = { tRate: [0.5, 12], tDepth: [0, 1], vRate: [0.5, 10], vDepth: [0, 60], dTime: [0.05, 1], dFb: [0, 0.9], dMix: [0, 1] };
+
+// Each channel starts with its own sound. The hands default to soundfont instruments.
+const CH_BASE = {
+  main:  { source: 'wave', wave: 'triangle', inst: 'acoustic_grand_piano' },
+  left:  { source: 'sf',   wave: 'triangle', inst: 'electric_piano_1' },
+  right: { source: 'sf',   wave: 'triangle', inst: 'flute' },
+};
+function defaultChannel(name) {
+  return {
+    ...CH_BASE[name],
+    fx: { ...FX_DEFAULTS },
+    fxOn: { tremolo: false, vibrato: false, delay: false },
+  };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STATE
 // ═══════════════════════════════════════════════════════════════════════════
 const S = {
-  camOn: false,
-  audioOn: false,
+  mode: 'total',
   scale: 'Major pentatonic',
-  root: 60,                 // C4
-  source: 'wave',           // 'wave' or 'sf'
-  wave: 'triangle',
-  inst: 'acoustic_grand_piano',
+  root: 60,                                        // C4
   vol: 0.5,
   adsr: { a: 0.01, d: 0.10, s: 0.70, r: 0.30 },
-  map: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],   // count k plays scale degree map[k - 1]; always a permutation of 0..9
-  fx: { ...FX_DEFAULTS },                 // tremolo, vibrato and delay settings
-  fxOn: { tremolo: false, vibrato: false, delay: false },   // each effect can be switched off; its settings are kept
+  // slots[i] is a scale degree (0 to 9). Slots 0 to 4 are the right hand's counts 1 to 5,
+  // slots 5 to 9 are the left hand's counts 1 to 5 (separate mode). The ten slots always hold
+  // the ten notes once each. In total mode, count k plays slots[k - 1].
+  slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  swapHands: false,
+  editCh: 'main',
+  ch: { main: defaultChannel('main'), left: defaultChannel('left'), right: defaultChannel('right') },
 };
 
-let handTotal   = 0;       // debounced total from the hands
-let lastRaw     = 0;       // last raw total while hands were seen
-let missing     = 0;       // frames since the last hand was seen
-let pendTotal   = -1;      // candidate total being counted
-let pendCount   = 0;
-let activeTotal = 0;       // debounced total driving the sound
-let keyHeld     = 0;       // count of the keyboard key held (0 = none)
-let keyHeldId   = null;    // which key (pointer id or key code) holds it
-let sounding    = 0;       // total whose note is sounding now (0 = silence)
-let lastCounts  = [];      // per-hand counts of the last frame, for the readout
+// Counting state per channel: the debounced count and the grace period for a missing hand
+function newDet() { return { active: 0, pend: -1, pendN: 0, lastRaw: 0, missing: 0 }; }
+const DET = { main: newDet(), left: newDet(), right: newDet() };
+
+// Audio runtime per channel: its nodes, its sounding voices, and what is sounding
+function newRT() { return { voices: [], sig: '', count: 0 }; }
+const RT = { main: newRT(), left: newRT(), right: newRT() };
+
+let heldKey = null;          // { ch, k, id } while a key is held, otherwise null
+let seenHands = 0;           // how many hands the camera sees now
+let seenSide = { left: false, right: false };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // HELPERS
@@ -507,32 +549,56 @@ function parseNote(name) {
   return (Number(m[3]) + 1) * 12 + semi;
 }
 
-// The ten notes for counts 1 to 10: walk the scale steps, one octave up each time they run out
+// The ten notes of the scale, counted up from the root (octaves added as the steps run out)
 function scaleNotes(root, steps) {
   const out = [];
   for (let k = 0; k < 10; k++) out.push(root + steps[k % steps.length] + 12 * Math.floor(k / steps.length));
   return out;
 }
 const currentNotes = () => scaleNotes(S.root, SCALES[S.scale]);
-// The note a count plays: the scale note at the degree the mapping gives this count
-const noteForCount = k => currentNotes()[S.map[k - 1]];
+
+// The note a count plays, through the mapping. The left hand's counts use slots 5 to 9 in
+// separate mode; every other count uses the slot with the same number.
+function noteOfCount(ch, k) {
+  const slot = (S.mode === 'separate' && ch === 'left') ? 5 + (k - 1) : (k - 1);
+  return currentNotes()[S.slots[slot]];
+}
+
+function fieldName() { return SCALE_FIELD[S.scale] === 'minor' ? 'natural minor' : 'major'; }
+
+// A chord of the harmonic field on left-hand count k (1 to 5). Root, third and fifth,
+// plus the seventh in seventh mode. Close position: every note sits in the octave above
+// the root, with the root in the octave of the selected root note.
+function chordNotes(k, sevenths) {
+  const F = FIELD_STEPS[SCALE_FIELD[S.scale]];
+  const i = CHORD_DEGREES[k - 1];
+  const tones = [i, i + 2, i + 4];
+  if (sevenths) tones.push(i + 6);
+  return tones.map(j => S.root + F[j % 7] + 12 * Math.floor(j / 7));
+}
+const chordName = k => ROMAN[k - 1] + (S.mode === 'sevenths' ? '7' : '');
+
+// Count used for the sound of a channel: a held key overrides the camera
+function effCount(ch) {
+  if (heldKey && heldKey.ch === ch) return heldKey.k;
+  return DET[ch].active;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDIO ENGINE
 // CONCEPT: the AudioContext is created inside the Start Audio click, because
-// browsers only allow sound after a user gesture. Nothing plays before that.
+// browsers only allow sound after a user gesture.
 // ═══════════════════════════════════════════════════════════════════════════
 let ctx = null, master = null, comp = null, analyser = null, scopeBuf = null;
-const voices = [];                 // sounding and releasing voices
 const instBuffers = new Map();     // instrument key -> { samples: [{ midi, buffer }] }
-const instLoading = new Map();     // instrument key -> promise (loaded only once)
+const instLoading = new Map();     // instrument key -> promise (each one loads once)
 
 function ensureCtx() {
   if (ctx) return;
   ctx = new AudioContext();
   master = ctx.createGain();
   master.gain.value = 0;           // silent until Start Audio fades it in
-  // Chain: voices → master → limiter-style compressor → analyser → speakers
+  // master → limiter-style compressor → analyser → speakers
   comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -20;
   comp.knee.value = 10;
@@ -545,149 +611,100 @@ function ensureCtx() {
   comp.connect(analyser);
   analyser.connect(ctx.destination);
   scopeBuf = new Float32Array(analyser.fftSize);
-  buildEffects();
+  for (const name of CHANNELS) buildChannel(name);
+  applyAllFx();
 }
 
-// Effects chain, built once with the AudioContext:
-//   voices → voice bus → tremolo → ┬→ dry ─────────────┬→ master
-//                                  └→ delay → wet ─────┘
-//                                     delay → feedback → delay
-// Vibrato is different: its LFO is connected to each voice's detune, so it is applied per note.
-let voiceBus, tremGain, tremDepth, tremLfo, vibLfo, vibDepth, delayNode, fbGain, wetGain, dryGain;
+// One channel's effects chain:
+//   voices → bus → tremolo → ┬→ dry ─────────────┬→ master
+//                            └→ delay → wet ─────┘
+//                               delay → feedback → delay
+// Vibrato is applied per note: its LFO feeds each voice's detune.
+function buildChannel(name) {
+  const r = RT[name];
+  r.bus = ctx.createGain();
+  r.tremGain = ctx.createGain();
+  r.dry = ctx.createGain();
+  r.wet = ctx.createGain();
+  r.fb = ctx.createGain();
+  r.delay = ctx.createDelay(2.0);
 
-function buildEffects() {
-  voiceBus = ctx.createGain();
-  tremGain = ctx.createGain();
-  dryGain  = ctx.createGain();
-  wetGain  = ctx.createGain();
-  fbGain   = ctx.createGain();
-  delayNode = ctx.createDelay(2.0);          // the longest delay is 2 seconds
+  // CONCEPT: tremolo is amplitude modulation. A sine LFO is scaled to half the depth and added
+  // to a gain that sits at 1 − depth/2, so the level swings between 1 and 1 − depth.
+  r.tremLfo = ctx.createOscillator(); r.tremLfo.type = 'sine';
+  r.tremDepth = ctx.createGain();
+  r.tremLfo.connect(r.tremDepth);
+  r.tremDepth.connect(r.tremGain.gain);
 
-  // CONCEPT: tremolo is amplitude modulation. A sine LFO (−1 to 1) is scaled by half the depth
-  // and added to a gain that sits at 1 − depth/2, so the level swings between 1 and 1 − depth.
-  tremLfo = ctx.createOscillator(); tremLfo.type = 'sine';
-  tremDepth = ctx.createGain();
-  tremLfo.connect(tremDepth);
-  tremDepth.connect(tremGain.gain);
+  // CONCEPT: vibrato is frequency modulation. The LFO is scaled to cents and added to each
+  // note's detune, so its pitch rises and falls around the note.
+  r.vibLfo = ctx.createOscillator(); r.vibLfo.type = 'sine';
+  r.vibDepth = ctx.createGain();
+  r.vibLfo.connect(r.vibDepth);
 
-  // CONCEPT: vibrato is frequency modulation. The LFO output is scaled to cents and added to the
-  // detune of every oscillator or sample, so the pitch rises and falls around the note.
-  vibLfo = ctx.createOscillator(); vibLfo.type = 'sine';
-  vibDepth = ctx.createGain();
-  vibLfo.connect(vibDepth);
+  r.bus.connect(r.tremGain);
+  r.tremGain.connect(r.dry);
+  r.dry.connect(master);
+  r.tremGain.connect(r.delay);
+  r.delay.connect(r.wet);
+  r.wet.connect(master);
+  // CONCEPT: feedback. The delay output is fed back through a gain below 1, so each echo is
+  // quieter than the one before.
+  r.delay.connect(r.fb);
+  r.fb.connect(r.delay);
 
-  voiceBus.connect(tremGain);
-  tremGain.connect(dryGain);
-  dryGain.connect(master);
-  tremGain.connect(delayNode);
-  delayNode.connect(wetGain);
-  wetGain.connect(master);
-  // CONCEPT: feedback. The delay's output is fed back into its input through a gain below 1,
-  // so each echo is quieter than the one before and the sound fades away.
-  delayNode.connect(fbGain);
-  fbGain.connect(delayNode);
-
-  tremLfo.start();
-  vibLfo.start();
-  applyFx();
+  r.tremLfo.start();
+  r.vibLfo.start();
 }
 
-// Push the effect settings to the audio nodes. Changes are smoothed, so sliders do not click.
-function applyFx() {
-  if (!ctx) return;                          // stored now, applied when the audio starts
+// Push one channel's effect settings to its nodes. A switched-off effect uses zero depth or
+// mix, so it is silent but keeps its settings.
+function applyFxCh(name) {
+  const r = RT[name];
+  if (!ctx || !r || !r.tremLfo) return;
+  const c = S.ch[name], f = c.fx, on = c.fxOn;
   const t = ctx.currentTime, k = 0.02;
-  // An effect that is switched off uses zero depth or mix, so it is silent but keeps its settings
-  const tD = S.fxOn.tremolo ? S.fx.tDepth : 0;
-  const vD = S.fxOn.vibrato ? S.fx.vDepth : 0;
-  const dM = S.fxOn.delay   ? S.fx.dMix   : 0;
-  tremLfo.frequency.setTargetAtTime(S.fx.tRate, t, k);
-  tremDepth.gain.setTargetAtTime(tD / 2, t, k);
-  tremGain.gain.setTargetAtTime(1 - tD / 2, t, k);
-  vibLfo.frequency.setTargetAtTime(S.fx.vRate, t, k);
-  vibDepth.gain.setTargetAtTime(vD, t, k);
-  delayNode.delayTime.setTargetAtTime(S.fx.dTime, t, k);
-  fbGain.gain.setTargetAtTime(S.fx.dFb, t, k);
-  wetGain.gain.setTargetAtTime(dM, t, k);
-  dryGain.gain.setTargetAtTime(1 - dM * 0.5, t, k);
+  const tD = on.tremolo ? f.tDepth : 0;
+  const vD = on.vibrato ? f.vDepth : 0;
+  const dM = on.delay ? f.dMix : 0;
+  r.tremLfo.frequency.setTargetAtTime(f.tRate, t, k);
+  r.tremDepth.gain.setTargetAtTime(tD / 2, t, k);
+  r.tremGain.gain.setTargetAtTime(1 - tD / 2, t, k);
+  r.vibLfo.frequency.setTargetAtTime(f.vRate, t, k);
+  r.vibDepth.gain.setTargetAtTime(vD, t, k);
+  r.delay.delayTime.setTargetAtTime(f.dTime, t, k);
+  r.fb.gain.setTargetAtTime(f.dFb, t, k);
+  r.wet.gain.setTargetAtTime(dM, t, k);
+  r.dry.gain.setTargetAtTime(1 - dM * 0.5, t, k);
 }
+function applyAllFx() { for (const n of CHANNELS) applyFxCh(n); }
 
 async function startAudio() {
   ensureCtx();                     // called first, synchronously, inside the click
   await ctx.resume();
   S.audioOn = true;
-  master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.05);   // click-free fade in
+  master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.05);    // click-free fade in
   setAudioStatus('Audio running', 'on');
-  if (S.source === 'sf') preloadInstrument();
-  applyTotal(true);
+  for (const n of activeChannels()) if (S.ch[n].source === 'sf') preloadInstrument(S.ch[n].inst);
+  refreshSound(true);
 }
 
 function stopAudio() {
   if (!ctx) return;
   S.audioOn = false;
-  for (const v of voices) releaseVoice(v);
-  master.gain.setTargetAtTime(0, ctx.currentTime, 0.03);       // click-free fade out
+  for (const n of CHANNELS) { releaseChannel(n); RT[n].count = 0; RT[n].sig = ''; }
+  master.gain.setTargetAtTime(0, ctx.currentTime, 0.03);        // click-free fade out
   setTimeout(() => { if (!S.audioOn && ctx.state === 'running') ctx.suspend(); }, 250);
-  sounding = 0;
-  setAudioStatus('Audio off', '');
   updateKeyHighlight();
+  setAudioStatus('Audio off', '');
 }
 
-// Start a note: oscillator for Waveform mode, a soundfont sample for Instrument mode
-function startVoice(midi) {
-  if (!ctx || !S.audioOn) return;
-  const now = ctx.currentTime;
-  const { a, d, s } = S.adsr;
+// The channels that play in the current mode
+function activeChannels() { return S.mode === 'total' ? ['main'] : ['left', 'right']; }
 
-  // Keep at most MAX_VOICES; the oldest is cut if there are already too many
-  while (voices.length >= MAX_VOICES) {
-    const old = voices.shift();
-    try { old.node.stop(); } catch (e) { /* already stopped */ }
-  }
-
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0, now);
-  env.connect(voiceBus);
-
-  let node;
-  if (S.source === 'wave') {
-    // Built-in oscillator types are band-limited in current browsers, so no aliasing
-    node = ctx.createOscillator();
-    node.type = S.wave;
-    node.frequency.value = freqOf(midi);
-    node.connect(env);
-  } else {
-    const rec = instBuffers.get(S.inst);
-    if (!rec) { preloadInstrument(); setAudioStatus('Loading instrument…', 'warn'); return; }
-    // Pitch the nearest sample to the target note. CONCEPT: playbackRate changes pitch by
-    // 2^(semitones/12), the same way the drum kit stretches its samples.
-    let best = rec.samples[0];
-    for (const x of rec.samples) if (Math.abs(x.midi - midi) < Math.abs(best.midi - midi)) best = x;
-    node = ctx.createBufferSource();
-    node.buffer = best.buffer;
-    node.playbackRate.value = Math.pow(2, (midi - best.midi) / 12);
-    node.connect(env);
-  }
-
-  vibDepth.connect(node.detune);           // vibrato: every note follows the shared LFO
-
-  // CONCEPT: ADSR. See Chapter 01 (01_webaudio_synth.html) for the Web Audio version of this
-  // envelope. Attack and decay are linear ramps on the gain, scheduled ahead of time.
-  env.gain.linearRampToValueAtTime(1, now + a);
-  env.gain.linearRampToValueAtTime(s, now + a + d);
-  node.start(now);
-
-  const v = { node, env, midi, released: false };
-  node.onended = () => {
-    const i = voices.indexOf(v);
-    if (i >= 0) voices.splice(i, 1);
-    try { env.disconnect(); } catch (e) { /* already disconnected */ }
-    try { vibDepth.disconnect(node.detune); } catch (e) { /* already disconnected */ }
-  };
-  voices.push(v);
-}
-
-// CONCEPT: release starts from the CURRENT level, not from the sustain level. A note that is
-// released during its attack or decay therefore fades from where it is and never jumps.
+// ── Voices ──
+// CONCEPT: release starts from the CURRENT level, not from the sustain level. A note released
+// during its attack or decay therefore fades from where it is and never jumps.
 function releaseVoice(v) {
   if (!ctx || v.released) return;
   v.released = true;
@@ -698,26 +715,104 @@ function releaseVoice(v) {
   try { v.node.stop(now + r + 0.05); } catch (e) { /* already stopped */ }
 }
 
-// The single place where the sound follows the count. Keyboard holds take priority.
-// force = true retriggers the note even if the count did not change (scale or root changed).
-function applyTotal(force = false) {
-  const want = keyHeld || activeTotal;
-  if (!force && want === sounding) { updateKeyHighlight(); return; }
+function releaseChannel(name) {
+  for (const v of RT[name].voices) releaseVoice(v);
+}
 
-  // CONCEPT: a note change is a crossfade. The old voice starts its release, and the new voice
-  // starts at the same time, so the two overlap briefly instead of cutting.
-  for (const v of voices) releaseVoice(v);
-  sounding = want;
+// Start one note on a channel. Returns false if its instrument is not loaded yet.
+function startVoice(name, midi) {
+  const r = RT[name], c = S.ch[name];
+  const now = ctx.currentTime;
+  const { a, d, s } = S.adsr;
 
-  if (want > 0) {
-    if (!S.audioOn) setAudioStatus('Press Start Audio', 'warn');
-    else startVoice(noteForCount(want));
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0, now);
+  env.connect(r.bus);
+
+  let node;
+  if (c.source === 'wave') {
+    // Built-in oscillator types are band-limited in current browsers, so no aliasing
+    node = ctx.createOscillator();
+    node.type = c.wave;
+    node.frequency.value = freqOf(midi);
+    node.connect(env);
+  } else {
+    const rec = instBuffers.get(c.inst);
+    if (!rec) return false;
+    // CONCEPT: pitch the nearest sample to the target note. playbackRate changes the pitch by
+    // 2^(semitones/12), the same way the drum kit stretches its samples.
+    let best = rec.samples[0];
+    for (const x of rec.samples) if (Math.abs(x.midi - midi) < Math.abs(best.midi - midi)) best = x;
+    node = ctx.createBufferSource();
+    node.buffer = best.buffer;
+    node.playbackRate.value = Math.pow(2, (midi - best.midi) / 12);
+    node.connect(env);
   }
+
+  r.vibDepth.connect(node.detune);           // vibrato: this note follows the channel's LFO
+
+  // CONCEPT: ADSR. See Chapter 01 (01_webaudio_synth.html) for the Web Audio version of this
+  // envelope. Attack and decay are linear ramps on the gain, scheduled ahead of time.
+  env.gain.linearRampToValueAtTime(1, now + a);
+  env.gain.linearRampToValueAtTime(s, now + a + d);
+  node.start(now);
+
+  const v = { node, env, released: false };
+  node.onended = () => {
+    const i = r.voices.indexOf(v);
+    if (i >= 0) r.voices.splice(i, 1);
+    try { env.disconnect(); } catch (e) { /* already disconnected */ }
+    try { r.vibDepth.disconnect(node.detune); } catch (e) { /* already disconnected */ }
+  };
+  r.voices.push(v);
+  return true;
+}
+
+// Bring one channel to the notes it should play now. A chord is several notes at once.
+// CONCEPT: a change is a crossfade. The old notes start their release while the new ones start,
+// so they overlap briefly instead of cutting.
+function syncChannel(name, notes, force) {
+  const r = RT[name];
+  const sig = notes.join(',');
+  if (!force && sig === r.sig) return;
+  releaseChannel(name);
+  r.sig = sig;
+  if (!notes.length || !S.audioOn || !ctx) return;
+  const c = S.ch[name];
+  if (c.source === 'sf' && !instBuffers.has(c.inst)) { preloadInstrument(c.inst); return; }
+  for (const m of notes) startVoice(name, m);
+}
+
+// The one place where the sound follows the counts, the mapping and the mode.
+function refreshSound(force = false) {
+  const cnt = { main: 0, left: 0, right: 0 };
+  const want = { main: [], left: [], right: [] };
+
+  if (S.mode === 'total') {
+    cnt.main = effCount('main');
+    if (cnt.main) want.main = [noteOfCount('main', cnt.main)];
+  } else {
+    cnt.right = effCount('right');
+    if (cnt.right) want.right = [noteOfCount('right', cnt.right)];
+    cnt.left = effCount('left');
+    if (cnt.left) {
+      want.left = S.mode === 'separate'
+        ? [noteOfCount('left', cnt.left)]
+        : chordNotes(cnt.left, S.mode === 'sevenths');
+    }
+  }
+
+  for (const n of CHANNELS) {
+    RT[n].count = cnt[n];
+    syncChannel(n, want[n], force);
+  }
+
+  if (!S.audioOn && (cnt.main || cnt.left || cnt.right)) setAudioStatus('Press Start Audio', 'warn');
   updateKeyHighlight();
   updateReadouts();
 }
 
-// ── Soundfont instruments ───────────────────────────────────────────────
+// ── Soundfont instruments ──
 // Each instrument file is a classic script that sets window.MIDI.Soundfont[name] to a map of
 // note name → base64 audio. Loading it as a script tag avoids CORS problems on file:// too.
 function loadScript(src) {
@@ -756,36 +851,33 @@ function loadInstrument(key) {
   return p;
 }
 
-// Load the chosen instrument and, when ready, retrigger the sounding note with it
-function preloadInstrument() {
+// Load an instrument, then let the sounding notes use it
+function preloadInstrument(key) {
   if (!ctx) return;
-  const key = S.inst;
+  if (instBuffers.has(key)) { refreshSound(true); return; }
   const name = INSTRUMENTS.find(i => i[0] === key)[1];
-  if (instBuffers.has(key)) { applyTotal(true); return; }
   setAudioStatus('Loading ' + name + '…', 'warn');
   loadInstrument(key).then(() => {
-    if (S.inst !== key) return;                    // student changed it meanwhile
     setAudioStatus(S.audioOn ? 'Audio running' : 'Audio off', S.audioOn ? 'on' : '');
-    if (S.audioOn) applyTotal(true);
+    if (S.audioOn) refreshSound(true);
   }).catch(err => setAudioStatus('Instrument failed: ' + err.message, 'err'));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CAMERA AND HAND TRACKING
-// CONCEPT: MediaPipe runs in VIDEO mode. Every call to detectForVideo needs a timestamp that
+// CONCEPT: MediaPipe runs in VIDEO mode. Each call to detectForVideo needs a timestamp that
 // only increases, so the frame clock (performance.now) is used. Detection runs in the frame
 // loop, and only when the camera has delivered a new frame.
 // ═══════════════════════════════════════════════════════════════════════════
 const video = $('video');
-const skel  = $('skel');
+const skel = $('skel');
 const skelCtx = skel.getContext('2d');
 let landmarker = null, stream = null, camRunning = false, lastVideoTime = -1;
 
-// Download the model with progress shown. Try a local copy first, so a blocked download can
-// be fixed by placing the file next to this page (the README explains it).
+// Download the model with progress shown. A local copy is tried first, so a blocked
+// download can be fixed by placing the file next to this page.
 async function fetchModel() {
-  const sources = [LOCAL_MODEL, MODEL_URL];
-  for (const url of sources) {
+  for (const url of [LOCAL_MODEL, MODEL_URL]) {
     let res;
     try { res = await fetch(url); } catch (e) { continue; }
     if (!res.ok) continue;
@@ -806,17 +898,16 @@ async function fetchModel() {
     for (const p of parts) { bytes.set(p, off); off += p.length; }
     return bytes;
   }
-  throw new Error('hand model not found. Download hand_landmarker.task and place it next to this page.');
+  throw new Error('hand model not found. Place hand_landmarker.task next to this page.');
 }
 
 async function ensureLandmarker() {
   if (landmarker) return;
   setCamStatus('Loading hand tracking…', 'warn');
   const bytes = await fetchModel();
-  const visionMod = await import(VISION_MODULE);
-  const { HandLandmarker, FilesetResolver } = visionMod;
+  const { HandLandmarker, FilesetResolver } = await import(VISION_MODULE);
   const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-  // Two hands, so ten fingers can be counted. Handedness is not used.
+  // Up to two hands. The landmarker also reports which hand is which.
   const opts = delegate => ({
     baseOptions: { modelAssetBuffer: bytes, delegate },
     runningMode: 'VIDEO',
@@ -851,68 +942,94 @@ function stopCamera() {
   video.classList.remove('on');
   $('camPlaceholder').classList.remove('hidden');
   skelCtx.clearRect(0, 0, skel.width, skel.height);
-  // No hands any more: reset the count and the debounce
-  missing = 0; lastRaw = 0; pendTotal = -1; pendCount = 0;
-  handTotal = 0; activeTotal = 0; lastCounts = [];
-  applyTotal();
-  updateReadouts();
+  for (const n of CHANNELS) DET[n] = newDet();
+  seenHands = 0;
+  seenSide = { left: false, right: false };
+  refreshSound();
   setCamStatus('Camera off', '');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FINGER COUNTING
-// CONCEPT: the test uses distances from the wrist, not image height, so it still works when
-// the hand is tilted. Distances use the video aspect ratio, because landmark x and y are
-// normalised separately and would otherwise distort a 4:3 frame.
+// CONCEPT: distances from the wrist, not image height, so the test still works when the hand
+// is tilted. Distances use the video aspect ratio, because landmark x and y are normalised
+// separately and would otherwise distort a 4:3 frame.
 // LIMITS: works best with the palm facing the camera. Fingers pointing at the camera are
 // foreshortened and can be misjudged. A production system would use 3D joint angles or a
-// trained gesture classifier (MediaPipe also offers a Gesture Recognizer task).
+// trained gesture classifier.
 // ═══════════════════════════════════════════════════════════════════════════
 // Landmark indices: 0 wrist; 4 thumb tip, 3 thumb IP; 8/6, 12/10, 16/14, 20/18 tip/PIP of
-// index, middle, ring and little; 9 middle MCP; 17 little MCP.
+// index, middle, ring and little; 9 middle knuckle; 17 little knuckle.
 function countFingers(lm) {
   const ar = (video.videoWidth && video.videoHeight) ? video.videoWidth / video.videoHeight : 4 / 3;
   const d = (a, b) => Math.hypot((lm[a].x - lm[b].x) * ar, lm[a].y - lm[b].y);
-  const size = Math.max(d(0, 9), 1e-6);        // hand-size reference: wrist to middle knuckle
+  const size = Math.max(d(0, 9), 1e-6);      // hand-size reference: wrist to middle knuckle
   const tol = 0.08 * size;
   const up = [];
-  up.push(d(4, 17) > d(3, 17) + tol);         // thumb: tip farther from little knuckle than IP
+  up.push(d(4, 17) > d(3, 17) + tol);       // thumb: tip farther from the little knuckle than IP
   for (const [tip, pip] of [[8, 6], [12, 10], [16, 14], [20, 18]]) {
-    up.push(d(0, tip) > d(0, pip) + tol);     // fingers: tip farther from wrist than PIP
+    up.push(d(0, tip) > d(0, pip) + tol);   // fingers: tip farther from the wrist than PIP
   }
   return { up, total: up.filter(Boolean).length };
 }
 
+// Which hand is which. MediaPipe labels hands from the image; the page can swap the labels
+// if they come out reversed (see Swap hands). Two hands with the same label get opposite sides.
+function assignSides(handedness, n) {
+  const sides = [];
+  let takenL = false, takenR = false;
+  for (let i = 0; i < n; i++) {
+    const cat = handedness[i] && handedness[i][0] ? handedness[i][0].categoryName : '';
+    let side = cat === 'Left' ? 'left' : 'right';
+    if (S.swapHands) side = side === 'left' ? 'right' : 'left';
+    if ((side === 'left' && takenL) || (side === 'right' && takenR)) side = side === 'left' ? 'right' : 'left';
+    if (side === 'left') takenL = true; else takenR = true;
+    sides.push(side);
+  }
+  return sides;
+}
+
+// A channel's raw count for this frame. A missing hand keeps its last count for a few frames
+// (GRACE_FRAMES), then drops to 0, so a brief dropout does not flicker the sound.
+function feedRaw(name, value) {
+  const d = DET[name];
+  if (value !== null) { d.missing = 0; d.lastRaw = value; return value; }
+  d.missing++;
+  if (d.missing >= GRACE_FRAMES) { d.lastRaw = 0; return 0; }
+  return d.lastRaw;
+}
+
 // CONCEPT: debouncing. A gesture passes through transient states while hands enter or leave
-// the frame. A new total only counts once it has been seen for several frames in a row.
-function debounce(raw) {
-  if (raw === pendTotal) pendCount++;
-  else { pendTotal = raw; pendCount = 1; }
-  if (pendCount >= DEBOUNCE_FRAMES && raw !== activeTotal) {
-    activeTotal = raw;
-    applyTotal();
+// the frame. A new count only counts once it has been seen for several frames in a row.
+function feedDebounce(name, raw) {
+  const d = DET[name];
+  if (raw === d.pend) d.pendN++;
+  else { d.pend = raw; d.pendN = 1; }
+  if (d.pendN >= DEBOUNCE_FRAMES && raw !== d.active) {
+    d.active = raw;
+    refreshSound();
   }
 }
 
-function processHands(hands) {
+function processHands(res) {
+  const hands = res.landmarks || [];
   const infos = hands.map(countFingers);
-  lastCounts = infos.map(i => i.total);
-
-  let raw;
-  if (hands.length) {
-    raw = lastCounts.reduce((a, b) => a + b, 0);
-    lastRaw = raw;
-    missing = 0;
-    setCamStatus(hands.length === 2 ? 'Camera on – two hands' : 'Camera on – one hand', 'on');
-  } else {
-    // A brief dropout keeps the last count, so a hidden hand does not flicker the note
-    missing++;
-    raw = missing >= GRACE_FRAMES ? 0 : lastRaw;
-    if (missing >= GRACE_FRAMES) lastRaw = 0;
-    setCamStatus('Camera on – no hands', 'on');
-  }
-  debounce(raw);
+  const sides = assignSides(res.handedness || [], hands.length);
+  seenHands = hands.length;
+  seenSide = { left: sides.includes('left'), right: sides.includes('right') };
   drawHands(hands, infos);
+
+  if (S.mode === 'total') {
+    const raw = feedRaw('main', hands.length ? infos.reduce((a, i) => a + i.total, 0) : null);
+    feedDebounce('main', raw);
+  } else {
+    for (const side of ['left', 'right']) {
+      const idx = sides.indexOf(side);
+      const raw = feedRaw(side, idx >= 0 ? infos[idx].total : null);
+      feedDebounce(side, raw);
+    }
+  }
+  setCamStatus(hands.length ? 'Camera on – ' + (hands.length === 2 ? 'two hands' : 'one hand') : 'Camera on – no hands', 'on');
   updateReadouts();
 }
 
@@ -951,7 +1068,7 @@ function drawHands(hands, infos) {
       skelCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
       skelCtx.fill();
     }
-    // Raised fingertips in green, so the student sees what is being counted
+    // Raised fingertips in green, so the student sees what is counted
     FINGER_TIPS.forEach((tip, k) => {
       if (!infos[i].up[k]) return;
       skelCtx.fillStyle = '#34d399';
@@ -982,6 +1099,7 @@ function drawScope() {
 
   if (!analyser || !S.audioOn) {
     peakLevel = 0;
+    $('meterFill').style.width = '0%';
     scopeCtx.strokeStyle = '#4f9cf9';
     scopeCtx.lineWidth = 2;
     scopeCtx.beginPath(); scopeCtx.moveTo(0, H / 2); scopeCtx.lineTo(W, H / 2); scopeCtx.stroke();
@@ -994,7 +1112,7 @@ function drawScope() {
   peakLevel = Math.max(peak, peakLevel * 0.92);     // the meter falls back slowly
   $('meterFill').style.width = Math.min(100, peakLevel * 100) + '%';
 
-  // Find the first rising zero crossing in the first half of the buffer
+  // First rising zero crossing in the first half of the buffer
   let start = 0;
   const half = scopeBuf.length >> 1;
   for (let i = 1; i < half; i++) {
@@ -1012,7 +1130,7 @@ function drawScope() {
   scopeCtx.stroke();
 }
 
-// Keep canvases the same pixel size as their boxes
+// Keep the skeleton canvas the same pixel size as its box
 new ResizeObserver(() => {
   const box = skel.parentElement;
   skel.width = box.clientWidth;
@@ -1020,7 +1138,7 @@ new ResizeObserver(() => {
 }).observe(skel.parentElement);
 
 // ═══════════════════════════════════════════════════════════════════════════
-// STATUS, READOUTS, KEYBOARD AND CONTROLS
+// STATUS, READOUTS, KEYBOARD AND MAPPING
 // ═══════════════════════════════════════════════════════════════════════════
 function setCamStatus(text, state) {
   $('camText').textContent = text;
@@ -1032,164 +1150,268 @@ function setAudioStatus(text, state) {
 }
 
 function updateReadouts() {
-  const shown = keyHeld || activeTotal;
-  $('total').textContent = shown;
-  if (shown > 0) {
-    const m = noteForCount(shown);
-    $('noteName').textContent = noteName(m);
-    $('freq').textContent = Math.round(freqOf(m)) + ' Hz';
+  const total = S.mode === 'total';
+  $('roL1').textContent = total ? 'Fingers' : 'Left · Right';
+  $('roL2').textContent = total ? 'Note' : 'Right note';
+  $('roL3').textContent = total ? 'Frequency' : 'Left';
+
+  if (total) {
+    const k = effCount('main');
+    $('total').textContent = k;
+    if (k) {
+      const m = noteOfCount('main', k);
+      $('noteName').textContent = noteName(m);
+      $('freq').textContent = Math.round(freqOf(m)) + ' Hz';
+    } else {
+      $('noteName').textContent = '—';
+      $('freq').textContent = '—';
+    }
   } else {
-    $('noteName').textContent = '—';
-    $('freq').textContent = '—';
+    const L = effCount('left'), R = effCount('right');
+    $('total').textContent = L + ' · ' + R;
+    $('noteName').textContent = R ? noteName(noteOfCount('right', R)) : '—';
+    if (!L) $('freq').textContent = '—';
+    else $('freq').textContent = S.mode === 'separate' ? noteName(noteOfCount('left', L)) : chordName(L);
   }
-  if (lastCounts.length === 2) $('handsLine').textContent = 'hands: ' + lastCounts[0] + ' + ' + lastCounts[1];
-  else if (lastCounts.length === 1) $('handsLine').textContent = 'one hand: ' + lastCounts[0];
-  else $('handsLine').textContent = 'no hands';
+
+  if (seenHands === 0) $('handsLine').textContent = 'no hands';
+  else if (total) $('handsLine').textContent = seenHands === 2 ? 'two hands' : 'one hand';
+  else $('handsLine').textContent = 'left ' + (seenSide.left ? 'visible' : 'hidden') + ' · right ' + (seenSide.right ? 'visible' : 'hidden');
 }
 
-function updateKeyLabels() {
-  document.querySelectorAll('.key').forEach((el, i) => {
-    el.querySelector('.kn').textContent = noteName(noteForCount(i + 1));
-  });
-  $('noteList').textContent = currentNotes().map(noteName).join('  ');
-  renderMapping();                       // the mapping's note list follows the scale and root
+// Keys: total mode has ten keys for the counts 1 to 10. The two-hand modes have five right-hand
+// keys (notes) and five left-hand keys (notes or chords).
+function keyDescs() {
+  if (S.mode === 'total') return Array.from({ length: 10 }, (_, i) => ({ ch: 'main', k: i + 1 }));
+  return [
+    ...Array.from({ length: 5 }, (_, i) => ({ ch: 'right', k: i + 1 })),
+    ...Array.from({ length: 5 }, (_, i) => ({ ch: 'left', k: i + 1 })),
+  ];
 }
 
-function updateKeyHighlight() {
-  document.querySelectorAll('.key').forEach((el, i) => {
-    el.classList.toggle('active', sounding === i + 1);
-  });
+function keyInfo(desc) {
+  if (desc.ch === 'main') return { top: desc.k === 10 ? '0' : String(desc.k), bottom: noteName(noteOfCount('main', desc.k)) };
+  if (desc.ch === 'right') return { top: 'R' + desc.k, bottom: noteName(noteOfCount('right', desc.k)) };
+  if (S.mode === 'separate') return { top: 'L' + desc.k, bottom: noteName(noteOfCount('left', desc.k)) };
+  return { top: chordName(desc.k), bottom: noteName(chordNotes(desc.k, S.mode === 'sevenths')[0]) };
 }
 
-// Keyboard: ten keys, one per count. Press = note on, release = note off.
-function buildKeyboard() {
+function renderKeys() {
   const wrap = $('keys');
-  for (let k = 1; k <= 10; k++) {
+  wrap.innerHTML = '';
+  for (const desc of keyDescs()) {
     const el = document.createElement('div');
     el.className = 'key';
-    el.dataset.k = k;
-    el.innerHTML = '<span class="kc">' + (k === 10 ? '0' : k) + '</span><span class="kn"></span>';
+    el.dataset.ch = desc.ch;
+    el.dataset.k = desc.k;
+    el.innerHTML = '<span class="kc"></span><span class="kn"></span>';
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      pressKey(k, 'ptr' + e.pointerId, el);
+      pressKey(desc, 'ptr' + e.pointerId, el);
     });
     el.addEventListener('pointerup', e => releaseKey('ptr' + e.pointerId));
     el.addEventListener('pointercancel', e => releaseKey('ptr' + e.pointerId));
     wrap.appendChild(el);
   }
+  updateKeyLabels();
 }
 
-// Press a key: the count becomes the held total and its note sounds (if audio is on)
-function pressKey(k, id, el) {
+function updateKeyLabels() {
+  document.querySelectorAll('.key').forEach(el => {
+    const info = keyInfo({ ch: el.dataset.ch, k: Number(el.dataset.k) });
+    el.querySelector('.kc').textContent = info.top;
+    el.querySelector('.kn').textContent = info.bottom;
+  });
+  $('noteList').textContent = currentNotes().map(noteName).join('  ');
+  updateChordInfo();
+  $('keyHint').textContent = S.mode === 'total'
+    ? 'Click a key, or press 1 to 9 and 0. Each key is one count.'
+    : 'Keys R1 to R5 play the right hand. Keys L1 to L5 (or chords I to VII) play the left hand.';
+}
+
+function updateKeyHighlight() {
+  document.querySelectorAll('.key').forEach(el => {
+    const ch = el.dataset.ch, k = Number(el.dataset.k);
+    el.classList.toggle('active', RT[ch].count === k && k > 0);
+  });
+}
+
+// A key press holds its count, so it sounds in place of the camera until released
+function pressKey(desc, id, el) {
   if (!S.audioOn) { setAudioStatus('Press Start Audio', 'warn'); return; }
-  keyHeld = k;
-  keyHeldId = id;
+  heldKey = { ch: desc.ch, k: desc.k, id };
   if (el) el.classList.add('held');
-  applyTotal();
+  refreshSound();
 }
 
-// Release a key, but only when the same input that pressed it lets go
 function releaseKey(id) {
-  if (!keyHeld || keyHeldId !== id) return;
+  if (!heldKey || heldKey.id !== id) return;
+  heldKey = null;
   document.querySelectorAll('.key.held').forEach(el => el.classList.remove('held'));
-  keyHeld = 0;
-  keyHeldId = null;
-  applyTotal();
+  refreshSound();
 }
 
-// Computer keys 1 to 9 and 0 play counts 1 to 10
-const KEY_MAP = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10 };
-document.addEventListener('keydown', e => {
-  if (e.repeat) return;
-  if (e.target.matches && e.target.matches('input, select, textarea')) return;
-  const k = KEY_MAP[e.key];
-  if (!k) return;
-  pressKey(k, 'key' + e.key, document.querySelector('.key[data-k="' + k + '"]'));
-});
-document.addEventListener('keyup', e => {
-  const k = KEY_MAP[e.key];
-  if (!k) return;
-  if (keyHeldId !== 'key' + e.key) return;
-  document.querySelectorAll('.key.held').forEach(el => el.classList.remove('held'));
-  keyHeld = 0;
-  keyHeldId = null;
-  applyTotal();
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// MAPPING: which note each count plays
-// The mapping is a permutation of the ten scale degrees. A note can never appear twice:
-// choosing a note that another count has swaps the two. It is stored by degree, so when
-// the root or scale changes the mapping keeps its positions and the scale is transposed.
-// ═══════════════════════════════════════════════════════════════════════════
+// Mapping rows. Each select is one slot; choosing a note that another slot has swaps them.
 function renderMapping() {
   const notes = currentNotes();
-  document.querySelectorAll('#mapRows select').forEach((sel, i) => {
+  document.querySelectorAll('select[data-idx]').forEach(sel => {
+    const idx = Number(sel.dataset.idx);
     sel.innerHTML = '';
     notes.forEach((m, d) => sel.appendChild(new Option(noteName(m), String(d))));
-    sel.value = String(S.map[i]);
+    sel.value = String(S.slots[idx]);
   });
 }
 
 function buildMapping() {
-  const wrap = $('mapRows');
-  for (let k = 1; k <= 10; k++) {
-    const row = document.createElement('div');
-    row.className = 'row map-row';
-    row.innerHTML = '<span class="mcount">' + k + '</span><select aria-label="Note for count ' + k + '"></select>';
-    row.querySelector('select').addEventListener('change', e => setMapping(k, Number(e.target.value)));
-    wrap.appendChild(row);
-  }
-  renderMapping();
+  const make = (containerId, count, offset, prefix) => {
+    const wrap = $(containerId);
+    for (let k = 1; k <= count; k++) {
+      const idx = offset + k - 1;
+      const row = document.createElement('div');
+      row.className = 'row map-row';
+      row.innerHTML = '<span class="mcount">' + prefix + k + '</span><select data-idx="' + idx + '"></select>';
+      row.querySelector('select').addEventListener('change', e => setSlot(idx, Number(e.target.value)));
+      wrap.appendChild(row);
+    }
+  };
+  make('mapTotal', 10, 0, '');
+  make('mapRight', 5, 0, 'R');
+  make('mapLeft', 5, 5, 'L');
 }
 
-function setMapping(k, d) {
-  const old = S.map[k - 1];
-  const j = S.map.indexOf(d);
-  S.map[k - 1] = d;
-  if (j >= 0 && j !== k - 1) S.map[j] = old;   // swap, so the ten notes stay the same ten
+function setSlot(idx, d) {
+  const j = S.slots.indexOf(d);
+  const old = S.slots[idx];
+  S.slots[idx] = d;
+  if (j >= 0 && j !== idx) S.slots[j] = old;     // swap, so the ten notes stay the same ten
   afterMappingChange();
 }
 
 function resetMapping() {
-  S.map = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  S.slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   afterMappingChange();
 }
 
 function afterMappingChange() {
+  renderMapping();
   updateKeyLabels();
-  updateReadouts();
-  if (sounding > 0) applyTotal(true);    // a sounding count may now play a different note
+  refreshSound();
+}
+
+function updateChordInfo() {
+  const total = S.mode === 'total';
+  if (total || S.mode === 'separate') return;
+  $('chordInfo').textContent = 'Left hand: 1 = I, 2 = III, 3 = IV, 4 = V, 5 = VII of the ' + fieldName() +
+    ' field. Each chord is ' + (S.mode === 'sevenths' ? 'a seventh chord (root, third, fifth, seventh)' : 'a triad (root, third, fifth)') +
+    ', in close position above the root.';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE AND CHANNEL UI
+// ═══════════════════════════════════════════════════════════════════════════
+function chanLabel(name) {
+  if (name === 'left' && S.mode !== 'total' && S.mode !== 'separate') return 'Left hand (chords)';
+  return CH_LABEL[name];
+}
+
+function showModeUI() {
+  const total = S.mode === 'total';
+  $('mapTotal').style.display = total ? '' : 'none';
+  $('mapRight').style.display = total ? 'none' : '';
+  $('mapLeft').style.display = S.mode === 'separate' ? '' : 'none';
+  $('mapTitle').textContent = total ? 'Mapping · which note each count plays'
+    : S.mode === 'separate' ? 'Mapping · each hand has its own notes'
+    : 'Mapping · right hand notes';
+  $('chordInfo').style.display = (total || S.mode === 'separate') ? 'none' : '';
+  $('swapRow').style.display = total ? 'none' : '';
+  $('selMode').value = S.mode;
+  if (total) S.editCh = 'main';
+  else if (S.editCh === 'main') S.editCh = 'left';
+
+  const sel = $('selEdit');
+  sel.innerHTML = '';
+  const opts = total ? [['main', 'Main']] : [['left', chanLabel('left')], ['right', 'Right hand']];
+  for (const [v, l] of opts) sel.appendChild(new Option(l, v));
+  sel.value = S.editCh;
+  updateChordInfo();
+}
+
+function setMode(m) {
+  S.mode = m;
+  heldKey = null;
+  for (const n of CHANNELS) DET[n] = newDet();
+  showModeUI();
+  renderKeys();
+  renderMapping();
+  pushChannelUI();
+  refreshSound();
+}
+
+// Show the channel being edited in the Sound and Effects cards
+function pushChannelUI() {
+  const c = S.ch[S.editCh];
+  $('soundTitle').textContent = 'Sound · ' + chanLabel(S.editCh);
+  $('fxTitle').textContent = 'Effects · ' + chanLabel(S.editCh);
+  document.querySelector('input[name="src"][value="' + c.source + '"]').checked = true;
+  $('selWave').value = c.wave;
+  $('selInst').value = c.inst;
+  showSourceRows();
+  for (const [id, key, fmt] of FX_SLIDERS) {
+    $(id).value = c.fx[key];
+    $(id + 'Val').textContent = fmt(c.fx[key]);
+  }
+  $('fxTOn').checked = c.fxOn.tremolo;
+  $('fxVOn').checked = c.fxOn.vibrato;
+  $('fxDOn').checked = c.fxOn.delay;
 }
 
 function showSourceRows() {
-  $('rowWave').style.display = S.source === 'wave' ? '' : 'none';
-  $('rowInst').style.display = S.source === 'sf' ? '' : 'none';
+  const src = S.ch[S.editCh].source;
+  $('rowWave').style.display = src === 'wave' ? '' : 'none';
+  $('rowInst').style.display = src === 'sf' ? '' : 'none';
 }
+
+// Effect sliders: each one stores its value on the channel being edited
+const FX_SLIDERS = [
+  ['fxTRate',  'tRate',  v => v.toFixed(1) + ' Hz'],
+  ['fxTDepth', 'tDepth', v => v.toFixed(2)],
+  ['fxVRate',  'vRate',  v => v.toFixed(1) + ' Hz'],
+  ['fxVDepth', 'vDepth', v => Math.round(v) + ' ct'],
+  ['fxDTime',  'dTime',  v => v.toFixed(2) + ' s'],
+  ['fxDFb',    'dFb',    v => v.toFixed(2)],
+  ['fxDMix',   'dMix',   v => v.toFixed(2)],
+];
 
 // ═══════════════════════════════════════════════════════════════════════════
 // PRESETS: save and load every setting as a JSON file
 // Files are read and written by the page itself, so this works from disk too.
-// Effects are not part of this demo yet; they would be added to the same file.
+// Version 2 holds the mode, the mapping, and each channel. Version 1 files still load.
 // ═══════════════════════════════════════════════════════════════════════════
-const WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
-
 function setPresetStatus(text) { $('presetStatus').textContent = text; }
+
+function chanData(name) {
+  const c = S.ch[name];
+  return {
+    source: c.source,
+    wave: c.wave,
+    instrument: c.inst,
+    effects: { ...c.fx, on: { ...c.fxOn } },
+  };
+}
 
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 1,
+    version: 2,
+    mode: S.mode,
     scale: S.scale,
     root: S.root,
-    map: S.map.slice(),
-    source: S.source,
-    wave: S.wave,
-    instrument: S.inst,
-    volume: S.vol,
+    slots: S.slots.slice(),
+    swapHands: S.swapHands,
     adsr: { ...S.adsr },
-    effects: { ...S.fx, on: { ...S.fxOn } },
+    volume: S.vol,
+    channels: { main: chanData('main'), left: chanData('left'), right: chanData('right') },
   };
 }
 
@@ -1206,19 +1428,60 @@ function savePreset() {
   setPresetStatus('Preset saved as finger_notes_preset.json.');
 }
 
-// Check the file before anything changes, so a bad file cannot break the page
+function checkCommon(scale, root, slots) {
+  if (!SCALES[scale]) return 'Unknown scale in the preset.';
+  if (!Number.isInteger(root) || root < 48 || root > 60) return 'Root must be between C3 and C4.';
+  if (!Array.isArray(slots) || slots.length !== 10 || [...slots].sort((a, b) => a - b).some((v, i) => v !== i))
+    return 'The mapping must hold each of the ten notes once.';
+  return null;
+}
+
+function checkChannel(c) {
+  if (!c || (c.source !== 'wave' && c.source !== 'sf')) return 'Unknown sound source.';
+  if (!WAVES.includes(c.wave)) return 'Unknown waveform.';
+  if (!INSTRUMENTS.some(i => i[0] === c.instrument)) return 'Unknown instrument.';
+  if (c.effects !== undefined && (typeof c.effects !== 'object' || c.effects === null)) return 'Effects are not valid.';
+  return null;
+}
+
+// Check the whole file before anything changes, so a bad file cannot break the page
 function presetProblem(p) {
   if (!p || p.app !== 'finger-notes') return 'This file is not a Finger Notes preset.';
-  if (!SCALES[p.scale]) return 'Unknown scale in the preset.';
-  if (!Number.isInteger(p.root) || p.root < 48 || p.root > 60) return 'Root must be between C3 and C4.';
-  if (!Array.isArray(p.map) || p.map.length !== 10 ||
-      [...p.map].sort((a, b) => a - b).some((v, i) => v !== i)) return 'The mapping must hold each of the ten notes once.';
-  if (p.source !== 'wave' && p.source !== 'sf') return 'Unknown sound source.';
-  if (!WAVES.includes(p.wave)) return 'Unknown waveform.';
-  if (!INSTRUMENTS.some(i => i[0] === p.instrument)) return 'Unknown instrument.';
   if (!p.adsr || ['a', 'd', 's', 'r'].some(k => !Number.isFinite(p.adsr[k]))) return 'ADSR values are missing.';
-  if (p.effects !== undefined && (typeof p.effects !== 'object' || p.effects === null)) return 'Effects are not valid.';
-  return null;
+  if (p.version === 1) {
+    return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
+  }
+  if (p.version === 2) {
+    if (!MODES[p.mode]) return 'Unknown mode.';
+    if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
+    const common = checkCommon(p.scale, p.root, p.slots);
+    if (common) return common;
+    if (!p.channels) return 'Channels are missing.';
+    for (const n of CHANNELS) {
+      const e = checkChannel(p.channels[n]);
+      if (e) return e;
+    }
+    return null;
+  }
+  return 'Unknown preset version.';
+}
+
+// Build a channel from a file's values, with defaults for anything missing
+function readChannel(source, wave, inst, effects) {
+  const c = defaultChannel('main');
+  c.source = source;
+  c.wave = wave;
+  c.inst = inst;
+  const e = effects || {};
+  for (const k of Object.keys(FX_DEFAULTS)) {
+    const raw = e[k];
+    c.fx[k] = typeof raw === 'number' && Number.isFinite(raw)
+      ? clamp(raw, FX_RANGES[k][0], FX_RANGES[k][1])
+      : FX_DEFAULTS[k];
+  }
+  const on = e.on || {};
+  c.fxOn = { tremolo: on.tremolo === true, vibrato: on.vibrato === true, delay: on.delay === true };
+  return c;
 }
 
 async function loadPreset(file) {
@@ -1228,39 +1491,46 @@ async function loadPreset(file) {
   const problem = presetProblem(p);
   if (problem) { setPresetStatus(problem); return; }
 
+  if (p.version === 1) {
+    S.mode = 'total';
+    S.slots = p.map.slice();
+    S.swapHands = false;
+    S.ch.main = readChannel(p.source, p.wave, p.instrument, p.effects);
+    S.ch.left = defaultChannel('left');
+    S.ch.right = defaultChannel('right');
+  } else {
+    S.mode = p.mode;
+    S.slots = p.slots.slice();
+    S.swapHands = p.swapHands === true;
+    for (const n of CHANNELS) {
+      const c = p.channels[n];
+      S.ch[n] = readChannel(c.source, c.wave, c.instrument, c.effects);
+    }
+  }
   S.scale = p.scale;
   S.root = p.root;
-  S.map = p.map.slice();
-  S.source = p.source;
-  S.wave = p.wave;
-  S.inst = p.instrument;
-  S.vol = clamp(Number(p.volume) || 0, 0, 1);
   S.adsr = {
     a: clamp(p.adsr.a, 0.001, 2), d: clamp(p.adsr.d, 0.001, 2),
     s: clamp(p.adsr.s, 0, 1),     r: clamp(p.adsr.r, 0.001, 3),
   };
-  S.fx = {};
-  for (const k of Object.keys(FX_DEFAULTS)) {
-    const raw = p.effects ? p.effects[k] : undefined;
-    S.fx[k] = typeof raw === 'number' && Number.isFinite(raw)
-      ? clamp(raw, FX_RANGES[k][0], FX_RANGES[k][1])
-      : FX_DEFAULTS[k];
-  }
-  const on = (p.effects && p.effects.on) || {};
-  S.fxOn = { tremolo: on.tremolo === true, vibrato: on.vibrato === true, delay: on.delay === true };
-  pushSettingsToUI();
+  S.vol = clamp(Number(p.volume) || 0, 0, 1);
+  if (S.mode === 'total') S.editCh = 'main';
+  else if (S.editCh === 'main') S.editCh = 'left';
+
+  heldKey = null;
+  for (const n of CHANNELS) DET[n] = newDet();
+  syncAllUI();
+  for (const n of activeChannels()) if (S.ch[n].source === 'sf' && S.audioOn) preloadInstrument(S.ch[n].inst);
+  refreshSound(true);
   setPresetStatus('Loaded ' + file.name + '.');
 }
 
-// Show the loaded settings in the controls. The sliders fire their own input handlers,
-// so the display text and the stored values stay in step.
-function pushSettingsToUI() {
+// Put every control in step with the state (used after loading a preset and at start-up)
+function syncAllUI() {
+  $('selMode').value = S.mode;
+  $('swapHands').checked = S.swapHands;
   $('selScale').value = S.scale;
   $('selRoot').value = String(S.root);
-  $('selWave').value = S.wave;
-  $('selInst').value = S.inst;
-  document.querySelector('input[name="src"][value="' + S.source + '"]').checked = true;
-  showSourceRows();
   $('attack').value = S.adsr.a;
   $('decay').value = S.adsr.d;
   $('sustain').value = S.adsr.s;
@@ -1268,167 +1538,166 @@ function pushSettingsToUI() {
   for (const id of ['attack', 'decay', 'sustain', 'release']) $(id).dispatchEvent(new Event('input'));
   $('volume').value = S.vol;
   $('volume').dispatchEvent(new Event('input'));
-  for (const [id, key] of FX_SLIDERS) {
-    $(id).value = S.fx[key];
-    $(id).dispatchEvent(new Event('input'));
-  }
-  $('fxTOn').checked = S.fxOn.tremolo;
-  $('fxVOn').checked = S.fxOn.vibrato;
-  $('fxDOn').checked = S.fxOn.delay;
-  applyFx();
-
-  if (S.audioOn && S.source === 'sf') preloadInstrument();
-  updateKeyLabels();
-  updateReadouts();
-  if (sounding > 0) applyTotal(true);
+  showModeUI();
+  renderKeys();
+  renderMapping();
+  pushChannelUI();
+  applyAllFx();
 }
-
-$('btnMapReset').addEventListener('click', resetMapping);
-$('btnSavePreset').addEventListener('click', savePreset);
-$('btnLoadPreset').addEventListener('click', () => $('presetFile').click());
-$('presetFile').addEventListener('change', e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (f) loadPreset(f);
-});
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EFFECTS: tremolo, vibrato and delay. The sliders store their value at once;
-// the audio nodes follow when the audio is running.
+// CONTROLS
 // ═══════════════════════════════════════════════════════════════════════════
-const FX_SLIDERS = [
-  ['fxTRate',  'tRate',  v => v.toFixed(1) + ' Hz'],
-  ['fxTDepth', 'tDepth', v => v.toFixed(2)],
-  ['fxVRate',  'vRate',  v => v.toFixed(1) + ' Hz'],
-  ['fxVDepth', 'vDepth', v => Math.round(v) + ' ct'],
-  ['fxDTime',  'dTime',  v => v.toFixed(2) + ' s'],
-  ['fxDFb',    'dFb',    v => v.toFixed(2)],
-  ['fxDMix',   'dMix',   v => v.toFixed(2)],
-];
-for (const [id, key, fmt] of FX_SLIDERS) {
-  const el = $(id), out = $(id + 'Val');
-  el.value = S.fx[key];
-  out.textContent = fmt(S.fx[key]);
-  el.addEventListener('input', () => {
-    S.fx[key] = Number(el.value);
-    out.textContent = fmt(S.fx[key]);
-    applyFx();
-  });
+function populateSelects() {
+  for (const [key, label] of Object.entries(MODES)) $('selMode').appendChild(new Option(label, key));
+  for (let m = 48; m <= 60; m++) $('selRoot').appendChild(new Option(noteName(m), String(m)));
+  for (const name of Object.keys(SCALES)) $('selScale').appendChild(new Option(name, name));
+  for (const [key, label] of INSTRUMENTS) $('selInst').appendChild(new Option(label, key));
 }
 
-for (const [id, key] of [['fxTOn', 'tremolo'], ['fxVOn', 'vibrato'], ['fxDOn', 'delay']]) {
-  const el = $(id);
-  el.checked = S.fxOn[key];
-  el.addEventListener('change', () => {
-    S.fxOn[key] = el.checked;
-    applyFx();
+function wireControls() {
+  // Mode, hands and editing
+  $('selMode').addEventListener('change', e => setMode(e.target.value));
+  $('swapHands').addEventListener('change', e => { S.swapHands = e.target.checked; refreshSound(); });
+  $('selEdit').addEventListener('change', e => { S.editCh = e.target.value; pushChannelUI(); });
+
+  // Scale and root. The mapping keeps its positions; the notes move with the root.
+  $('selRoot').addEventListener('change', e => {
+    S.root = Number(e.target.value);
+    renderMapping();
+    updateKeyLabels();
+    refreshSound();
   });
-}
-
-// Fill the selectors
-for (let m = 48; m <= 60; m++) {
-  const o = new Option(noteName(m), String(m));
-  $('selRoot').appendChild(o);
-}
-$('selRoot').value = String(S.root);
-$('selRoot').addEventListener('change', e => {
-  S.root = Number(e.target.value);
-  updateKeyLabels();
-  updateReadouts();
-  if (sounding > 0) applyTotal(true);    // retrigger the sounding note on the new root
-});
-
-for (const name of Object.keys(SCALES)) $('selScale').appendChild(new Option(name, name));
-$('selScale').value = S.scale;
-$('selScale').addEventListener('change', e => {
-  S.scale = e.target.value;
-  updateKeyLabels();
-  updateReadouts();
-  if (sounding > 0) applyTotal(true);
-});
-
-for (const [key, label] of INSTRUMENTS) $('selInst').appendChild(new Option(label, key));
-$('selInst').value = S.inst;
-$('selInst').addEventListener('change', e => {
-  S.inst = e.target.value;
-  if (S.audioOn && S.source === 'sf') preloadInstrument();
-});
-
-$('selWave').addEventListener('change', e => { S.wave = e.target.value; });
-
-// Source choice: waveform or instrument. Only the selector for the chosen source is shown.
-document.querySelectorAll('input[name="src"]').forEach(r => {
-  r.addEventListener('change', e => {
-    S.source = e.target.value;
-    $('rowWave').style.display = S.source === 'wave' ? '' : 'none';
-    $('rowInst').style.display = S.source === 'sf' ? '' : 'none';
-    if (S.audioOn && S.source === 'sf') preloadInstrument();
+  $('selScale').addEventListener('change', e => {
+    S.scale = e.target.value;
+    renderMapping();
+    updateKeyLabels();
+    refreshSound();
   });
-});
 
-// ADSR sliders: they store their value at once; the next note uses it
-function bindSlider(id, valId, fmt, key) {
-  const el = $(id);
-  const show = () => { $(valId).textContent = fmt(Number(el.value)); };
-  el.addEventListener('input', () => {
-    if (key) S.adsr[key] = Number(el.value);
+  // Mapping
+  $('btnMapReset').addEventListener('click', resetMapping);
+
+  // Sound of the channel being edited
+  document.querySelectorAll('input[name="src"]').forEach(r => {
+    r.addEventListener('change', e => {
+      S.ch[S.editCh].source = e.target.value;
+      showSourceRows();
+      if (S.audioOn && e.target.value === 'sf') preloadInstrument(S.ch[S.editCh].inst);
+      refreshSound();
+    });
+  });
+  $('selWave').addEventListener('change', e => { S.ch[S.editCh].wave = e.target.value; });
+  $('selInst').addEventListener('change', e => {
+    S.ch[S.editCh].inst = e.target.value;
+    if (S.audioOn && S.ch[S.editCh].source === 'sf') preloadInstrument(e.target.value);
+    else refreshSound();
+  });
+
+  // ADSR is shared by all channels; each slider stores its value at once
+  function bindSlider(id, valId, fmt, key) {
+    const el = $(id);
+    const show = () => { $(valId).textContent = fmt(Number(el.value)); };
+    el.addEventListener('input', () => { S.adsr[key] = Number(el.value); show(); });
     show();
+  }
+  bindSlider('attack',  'attackVal',  v => v.toFixed(3) + ' s', 'a');
+  bindSlider('decay',   'decayVal',   v => v.toFixed(3) + ' s', 'd');
+  bindSlider('sustain', 'sustainVal', v => v.toFixed(2),        's');
+  bindSlider('release', 'releaseVal', v => v.toFixed(3) + ' s', 'r');
+
+  // Volume: a smooth change, so the slider does not zipper
+  $('volume').addEventListener('input', e => {
+    S.vol = Number(e.target.value);
+    $('volumeVal').textContent = S.vol.toFixed(2);
+    if (ctx && S.audioOn) master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.02);
   });
-  show();
-}
-bindSlider('attack',  'attackVal',  v => v.toFixed(3) + ' s', 'a');
-bindSlider('decay',   'decayVal',   v => v.toFixed(3) + ' s', 'd');
-bindSlider('sustain', 'sustainVal', v => v.toFixed(2),        's');
-bindSlider('release', 'releaseVal', v => v.toFixed(3) + ' s', 'r');
 
-// Volume: a smooth change, so the slider does not zipper
-$('volume').addEventListener('input', e => {
-  S.vol = Number(e.target.value);
-  $('volumeVal').textContent = S.vol.toFixed(2);
-  if (ctx && S.audioOn) master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.02);
-});
+  // Effects of the channel being edited
+  for (const [id, key, fmt] of FX_SLIDERS) {
+    const el = $(id), out = $(id + 'Val');
+    el.addEventListener('input', () => {
+      const c = S.ch[S.editCh];
+      c.fx[key] = Number(el.value);
+      out.textContent = fmt(c.fx[key]);
+      applyFxCh(S.editCh);
+    });
+  }
+  for (const [id, key] of [['fxTOn', 'tremolo'], ['fxVOn', 'vibrato'], ['fxDOn', 'delay']]) {
+    $(id).addEventListener('change', e => {
+      S.ch[S.editCh].fxOn[key] = e.target.checked;
+      applyFxCh(S.editCh);
+    });
+  }
 
-// Buttons. Each one starts or stops only its own capability.
-$('btnCam').addEventListener('click', async () => {
-  const btn = $('btnCam');
-  if (camRunning) {
+  // Presets
+  $('btnSavePreset').addEventListener('click', savePreset);
+  $('btnLoadPreset').addEventListener('click', () => $('presetFile').click());
+  $('presetFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) loadPreset(f);
+  });
+
+  // Camera and audio. Each button starts or stops only its own part.
+  $('btnCam').addEventListener('click', async () => {
+    const btn = $('btnCam');
+    if (camRunning) {
+      stopCamera();
+      btn.textContent = 'Start Camera';
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await startCamera();
+      btn.textContent = 'Stop Camera';
+    } catch (err) {
+      const msg = err && err.name === 'NotAllowedError' ? 'Camera permission denied.'
+        : err && err.name === 'NotFoundError' ? 'No camera found.'
+        : 'Could not start: ' + (err && err.message ? err.message : err);
+      stopCamera();                        // resets the state; the message is set below
+      setCamStatus(msg, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btnAudio').addEventListener('click', async () => {
+    if (S.audioOn) {
+      stopAudio();
+      $('btnAudio').textContent = 'Start Audio';
+      return;
+    }
+    await startAudio();                    // ensureCtx() runs synchronously inside this click
+    $('btnAudio').textContent = 'Stop Audio';
+  });
+
+  // Computer keys: 1 to 9 and 0 play the keys in order
+  const KEY_MAP = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10 };
+  document.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.target.matches && e.target.matches('input, select, textarea')) return;
+    const idx = KEY_MAP[e.key];
+    if (!idx) return;
+    const desc = keyDescs()[idx - 1];
+    if (!desc) return;
+    const el = document.querySelector('.key[data-ch="' + desc.ch + '"][data-k="' + desc.k + '"]');
+    pressKey(desc, 'key' + e.key, el);
+  });
+  document.addEventListener('keyup', e => {
+    if (!KEY_MAP[e.key]) return;
+    if (heldKey && heldKey.id === 'key' + e.key) releaseKey(heldKey.id);
+  });
+
+  // Shut everything down when the page goes away
+  window.addEventListener('pagehide', () => {
     stopCamera();
-    btn.textContent = 'Start Camera';
-    return;
-  }
-  btn.disabled = true;
-  try {
-    await startCamera();
-    btn.textContent = 'Stop Camera';
-  } catch (err) {
-    const msg = err && err.name === 'NotAllowedError' ? 'Camera permission denied.'
-      : err && err.name === 'NotFoundError' ? 'No camera found.'
-      : 'Could not start: ' + (err && err.message ? err.message : err);
-    stopCamera();                        // resets the state, then the message below stays
-    setCamStatus(msg, 'err');
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-$('btnAudio').addEventListener('click', async () => {
-  if (S.audioOn) {
-    stopAudio();
-    $('btnAudio').textContent = 'Start Audio';
-    return;
-  }
-  await startAudio();                    // ensureCtx() runs synchronously inside this click
-  $('btnAudio').textContent = 'Stop Audio';
-});
-
-// Shut everything down when the page goes away
-window.addEventListener('pagehide', () => {
-  stopCamera();
-  if (ctx) ctx.close();
-});
+    if (ctx) ctx.close();
+  });
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
-// FRAME LOOP
+// PROCESSING THE CAMERA FRAME
 // ═══════════════════════════════════════════════════════════════════════════
 function frame() {
   requestAnimationFrame(frame);
@@ -1437,7 +1706,7 @@ function frame() {
     lastVideoTime = video.currentTime;
     try {
       const res = landmarker.detectForVideo(video, performance.now());
-      processHands(res.landmarks || []);
+      processHands(res);
     } catch (err) {
       console.warn('Hand detection failed for this frame:', err);
     }
@@ -1446,13 +1715,14 @@ function frame() {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // START THE PAGE
-// Nothing starts here: only the interface is drawn. The camera, the model
+// Nothing starts here: only the interface is drawn. The camera, the hand model
 // and the audio start only from their buttons.
 // ═══════════════════════════════════════════════════════════════════════════
-buildKeyboard();
+populateSelects();
 buildMapping();
-updateKeyLabels();
-updateReadouts();
+wireControls();
+syncAllUI();
+refreshSound();
 requestAnimationFrame(frame);
 </script>
 
