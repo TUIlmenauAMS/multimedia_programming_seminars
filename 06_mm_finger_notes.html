@@ -307,6 +307,11 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <span class="stext" id="audText">Audio off</span>
         <button class="btn" id="btnAudio">Start Audio</button>
       </div>
+      <div class="status-row">
+        <span class="dot" id="mouthDot"></span>
+        <span class="stext" id="mouthText">Mouth tracking off</span>
+        <button class="btn" id="btnMouth" disabled>Start Mouth Tracking</button>
+      </div>
     </div>
 
     <div class="card">
@@ -352,7 +357,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <button class="btn" id="btnLoadPreset">Load preset</button>
         <input type="file" id="presetFile" accept=".json,application/json" style="display:none">
       </div>
-      <div class="map-hint" id="presetStatus">Saves the mode, scale, root, mapping, chords, ADSR, volume, and each channel's sound and effects to a file.</div>
+      <div class="map-hint" id="presetStatus">Saves the mode, scale, root, mapping, chords, ADSR, volume, each channel's sound and effects, and the Wah-wah and Talk box settings to a file. Camera, audio and mouth tracking are not saved.</div>
     </div>
 
     <div class="card">
@@ -431,10 +436,6 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <label><input type="radio" name="wahTarget" value="all"><span>All</span></label>
       </div>
       <div class="fx-group"><label class="fx-head"><input type="checkbox" id="wahOn"> Wah on for the chosen channels</label></div>
-      <div class="status-row">
-        <button class="btn" id="btnMouth" disabled>Start Mouth Tracking</button>
-        <span class="stext" id="wahStatus">Mouth tracking off</span>
-      </div>
       <div class="row"><label class="lbl" for="wahType">Filter</label>
         <select id="wahType"><option value="bandpass">Bandpass (classic wah)</option><option value="lowpass">Lowpass</option></select></div>
       <div class="row"><label class="lbl" for="wahMin">Min freq</label><input type="range" id="wahMin" min="200" max="1000" step="10"><span class="val" id="wahMinVal"></span></div>
@@ -450,7 +451,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
       <div class="row"><label class="lbl" for="wahLevel">Level</label><input type="range" id="wahLevel" min="0" max="2" step="0.01"><span class="val" id="wahLevelVal"></span></div>
       <div class="row"><label class="lbl" for="wahLost">Face lost</label>
         <select id="wahLost"><option value="hold">Hold last position</option><option value="min">Return to minimum</option></select></div>
-      <div class="map-hint">Start the camera, then the mouth tracking. The jaw sweeps the cutoff: a closed mouth gives the dark setting, an open mouth the bright one. Mix sets the wet and dry balance, and Level compensates for the loss of volume.</div>
+      <div class="map-hint">Start the camera, then Mouth Tracking under Audio. The jaw sweeps the cutoff: a closed mouth gives the dark setting, an open mouth the bright one. Mix sets the wet and dry balance, and Level compensates for the loss of volume.</div>
     </div>
 
     <div class="card">
@@ -482,7 +483,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <tr><th>Level</th><td><input type="number" id="talkLV_0" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_1" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_2" min="0" max="2" step="0.01"></td></tr>
       </table>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTalkReset">Reset formants</button></div>
-      <div class="map-hint">Mouth tracking comes from the Wah-wah card. The mouth places the sound on a vowel map: the jaw opens toward ah, pursed lips toward oo and oh, spread lips toward ee and eh. Each vowel row gives the peak frequencies. The bandwidth sets how sharp each peak is. Sharpness sets how quickly the vowel changes between positions.</div>
+      <div class="map-hint">Mouth tracking is started under Audio, in the camera section. The mouth places the sound on a vowel map: the jaw opens toward ah, pursed lips toward oo and oh, spread lips toward ee and eh. Each vowel row gives the peak frequencies. The bandwidth sets how sharp each peak is. Sharpness sets how quickly the vowel changes between positions.</div>
     </div>
 
     <div class="card">
@@ -2390,12 +2391,16 @@ function wireControls() {
 // ═══════════════════════════════════════════════════════════════════════════
 let faceLandmarker = null, mouthOn = false, faceSeen = false;
 
-function setWahStatus(text, state) { $('wahStatus').textContent = text; }
+// Mouth tracking status: the text, and the dot ('on' green, 'warn' orange, 'err' red, '' grey)
+function setMouthStatus(text, state) {
+  $('mouthText').textContent = text;
+  $('mouthDot').className = 'dot' + (state ? ' ' + state : '');
+}
 
 async function ensureFaceLandmarker() {
   if (faceLandmarker) return;
-  setWahStatus('Loading face model…', 'warn');
-  const bytes = await fetchModel([LOCAL_FACE_MODEL, FACE_MODEL_URL], 'face model', setWahStatus);
+  setMouthStatus('Loading face model…', 'warn');
+  const bytes = await fetchModel([LOCAL_FACE_MODEL, FACE_MODEL_URL], 'face model', setMouthStatus);
   const { FaceLandmarker } = await import(VISION_MODULE);
   const vision = await ensureVision();
   const opts = delegate => ({
@@ -2417,10 +2422,10 @@ async function toggleMouth() {
     if (camRunning) {
       mouthOn = true;
       btn.textContent = 'Stop Mouth Tracking';
-      setWahStatus('Mouth tracking on: no face yet');
+      setMouthStatus('Mouth tracking on: no face yet', 'warn');
     }
   } catch (err) {
-    setWahStatus('Mouth tracking failed: ' + (err && err.message ? err.message : err), 'err');
+    setMouthStatus('Mouth tracking failed: ' + (err && err.message ? err.message : err), 'err');
   } finally {
     btn.disabled = !camRunning;
   }
@@ -2433,7 +2438,7 @@ function stopMouth() {
   const btn = $('btnMouth');
   btn.textContent = 'Start Mouth Tracking';
   btn.disabled = !camRunning;
-  setWahStatus('Mouth tracking off');
+  setMouthStatus('Mouth tracking off', '');
 }
 
 // One processed frame of face data: the jaw sets the cutoff position
@@ -2446,7 +2451,7 @@ function processFace(res) {
     lastFace = null;
     if (S.wah.lost === 'min') setWahPos(0);
     if (S.talk.lost === 'ah') setTalkPos(0.5, 1);
-    setWahStatus(S.wah.lost === 'min' || S.talk.lost === 'ah' ? 'No face: returning to rest' : 'No face: holding position');
+    setMouthStatus(S.wah.lost === 'min' || S.talk.lost === 'ah' ? 'No face: returning to rest' : 'No face: holding position', 'warn');
     return;
   }
   const cat = name => { const e = faces[0].categories.find(c => c.categoryName === name); return e ? e.score : 0; };
@@ -2465,7 +2470,7 @@ function processFace(res) {
   const tx = clamp(0.5 + 0.5 * (round - spread) * t.lipSens, 0, 1);
   setTalkPos(tx, ty);
 
-  setWahStatus('Jaw ' + jaw.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz · vowel ' + dominantVowel());
+  setMouthStatus('Jaw ' + jaw.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz · vowel ' + dominantVowel(), 'on');
 }
 
 function frame() {
