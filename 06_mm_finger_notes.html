@@ -198,6 +198,12 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
 .credits { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 10px; }
 .credits a { color: var(--accent); text-decoration: none; }
 
+/* ═══ MAPPING AND PRESETS ═══ */
+.map-row { margin-bottom: 6px; }
+.mcount { width: 26px; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
+.map-hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+.fx-group { font-family: var(--mono); font-size: 10.5px; color: var(--accent2); margin: 6px 0 6px; letter-spacing: 0.04em; }
+
 /* ═══ NARROW SCREENS ═══ */
 @media (max-width: 900px) {
   html, body { overflow: auto; }
@@ -299,6 +305,25 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
+      <div class="plabel">Mapping · which note each count plays</div>
+      <div id="mapRows"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="btnMapReset">Reset mapping</button>
+      </div>
+      <div class="map-hint">Choose a note for a count. If another count already has that note, the two counts swap, so the same ten notes always stay in use. The mapping moves with the scale when the root changes.</div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Presets</div>
+      <div class="row">
+        <button class="btn" id="btnSavePreset">Save preset</button>
+        <button class="btn" id="btnLoadPreset">Load preset</button>
+        <input type="file" id="presetFile" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="map-hint" id="presetStatus">Saves the scale, root, mapping, sound source, instrument, waveform, ADSR and volume to a file.</div>
+    </div>
+
+    <div class="card">
       <div class="plabel">Sound</div>
       <div class="seg" role="radiogroup" aria-label="Sound source">
         <label title="Oscillator waveforms with the ADSR envelope"><input type="radio" name="src" value="wave" checked><span>Waveform</span></label>
@@ -347,6 +372,21 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <span class="val" id="volumeVal">0.50</span>
       </div>
       <div class="meter"><div id="meterFill"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="plabel">Effects</div>
+      <div class="fx-group">Tremolo · the volume pulses</div>
+      <div class="row"><label class="lbl" for="fxTRate">Rate</label><input type="range" id="fxTRate" min="0.5" max="12" step="0.1"><span class="val" id="fxTRateVal"></span></div>
+      <div class="row"><label class="lbl" for="fxTDepth">Depth</label><input type="range" id="fxTDepth" min="0" max="1" step="0.01"><span class="val" id="fxTDepthVal"></span></div>
+      <div class="fx-group">Vibrato · the pitch wobbles</div>
+      <div class="row"><label class="lbl" for="fxVRate">Rate</label><input type="range" id="fxVRate" min="0.5" max="10" step="0.1"><span class="val" id="fxVRateVal"></span></div>
+      <div class="row"><label class="lbl" for="fxVDepth">Depth</label><input type="range" id="fxVDepth" min="0" max="60" step="1"><span class="val" id="fxVDepthVal"></span></div>
+      <div class="fx-group">Delay · echoes</div>
+      <div class="row"><label class="lbl" for="fxDTime">Time</label><input type="range" id="fxDTime" min="0.05" max="1" step="0.01"><span class="val" id="fxDTimeVal"></span></div>
+      <div class="row"><label class="lbl" for="fxDFb">Feedback</label><input type="range" id="fxDFb" min="0" max="0.9" step="0.01"><span class="val" id="fxDFbVal"></span></div>
+      <div class="row"><label class="lbl" for="fxDMix">Mix</label><input type="range" id="fxDMix" min="0" max="1" step="0.01"><span class="val" id="fxDMixVal"></span></div>
+      <div class="map-hint">Depth and mix at zero turn an effect off. Vibrato depth is in cents (100 cents is one semitone). Feedback below 0.9 keeps the echoes fading.</div>
     </div>
 
     <div class="card">
@@ -413,6 +453,12 @@ const INSTRUMENTS = [
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
+// Effects: all off by default (depth and mix at 0). tRate/vRate are LFO rates in Hz,
+// tDepth is 0 to 1, vDepth is in cents (100 cents = one semitone), dTime is in seconds,
+// dFb is the feedback (kept below 1 so the echoes die away), dMix is the wet level.
+const FX_DEFAULTS = { tRate: 5, tDepth: 0, vRate: 5, vDepth: 0, dTime: 0.30, dFb: 0.35, dMix: 0 };
+const FX_RANGES   = { tRate: [0.5, 12], tDepth: [0, 1], vRate: [0.5, 10], vDepth: [0, 60], dTime: [0.05, 1], dFb: [0, 0.9], dMix: [0, 1] };
+
 // ═══════════════════════════════════════════════════════════════════════════
 // STATE
 // ═══════════════════════════════════════════════════════════════════════════
@@ -426,6 +472,8 @@ const S = {
   inst: 'acoustic_grand_piano',
   vol: 0.5,
   adsr: { a: 0.01, d: 0.10, s: 0.70, r: 0.30 },
+  map: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],   // count k plays scale degree map[k - 1]; always a permutation of 0..9
+  fx: { ...FX_DEFAULTS },                 // tremolo, vibrato and delay settings
 };
 
 let handTotal   = 0;       // debounced total from the hands
@@ -463,6 +511,8 @@ function scaleNotes(root, steps) {
   return out;
 }
 const currentNotes = () => scaleNotes(S.root, SCALES[S.scale]);
+// The note a count plays: the scale note at the degree the mapping gives this count
+const noteForCount = k => currentNotes()[S.map[k - 1]];
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDIO ENGINE
@@ -492,6 +542,66 @@ function ensureCtx() {
   comp.connect(analyser);
   analyser.connect(ctx.destination);
   scopeBuf = new Float32Array(analyser.fftSize);
+  buildEffects();
+}
+
+// Effects chain, built once with the AudioContext:
+//   voices → voice bus → tremolo → ┬→ dry ─────────────┬→ master
+//                                  └→ delay → wet ─────┘
+//                                     delay → feedback → delay
+// Vibrato is different: its LFO is connected to each voice's detune, so it is applied per note.
+let voiceBus, tremGain, tremDepth, tremLfo, vibLfo, vibDepth, delayNode, fbGain, wetGain, dryGain;
+
+function buildEffects() {
+  voiceBus = ctx.createGain();
+  tremGain = ctx.createGain();
+  dryGain  = ctx.createGain();
+  wetGain  = ctx.createGain();
+  fbGain   = ctx.createGain();
+  delayNode = ctx.createDelay(2.0);          // the longest delay is 2 seconds
+
+  // CONCEPT: tremolo is amplitude modulation. A sine LFO (−1 to 1) is scaled by half the depth
+  // and added to a gain that sits at 1 − depth/2, so the level swings between 1 and 1 − depth.
+  tremLfo = ctx.createOscillator(); tremLfo.type = 'sine';
+  tremDepth = ctx.createGain();
+  tremLfo.connect(tremDepth);
+  tremDepth.connect(tremGain.gain);
+
+  // CONCEPT: vibrato is frequency modulation. The LFO output is scaled to cents and added to the
+  // detune of every oscillator or sample, so the pitch rises and falls around the note.
+  vibLfo = ctx.createOscillator(); vibLfo.type = 'sine';
+  vibDepth = ctx.createGain();
+  vibLfo.connect(vibDepth);
+
+  voiceBus.connect(tremGain);
+  tremGain.connect(dryGain);
+  dryGain.connect(master);
+  tremGain.connect(delayNode);
+  delayNode.connect(wetGain);
+  wetGain.connect(master);
+  // CONCEPT: feedback. The delay's output is fed back into its input through a gain below 1,
+  // so each echo is quieter than the one before and the sound fades away.
+  delayNode.connect(fbGain);
+  fbGain.connect(delayNode);
+
+  tremLfo.start();
+  vibLfo.start();
+  applyFx();
+}
+
+// Push the effect settings to the audio nodes. Changes are smoothed, so sliders do not click.
+function applyFx() {
+  if (!ctx) return;                          // stored now, applied when the audio starts
+  const t = ctx.currentTime, k = 0.02;
+  tremLfo.frequency.setTargetAtTime(S.fx.tRate, t, k);
+  tremDepth.gain.setTargetAtTime(S.fx.tDepth / 2, t, k);
+  tremGain.gain.setTargetAtTime(1 - S.fx.tDepth / 2, t, k);
+  vibLfo.frequency.setTargetAtTime(S.fx.vRate, t, k);
+  vibDepth.gain.setTargetAtTime(S.fx.vDepth, t, k);
+  delayNode.delayTime.setTargetAtTime(S.fx.dTime, t, k);
+  fbGain.gain.setTargetAtTime(S.fx.dFb, t, k);
+  wetGain.gain.setTargetAtTime(S.fx.dMix, t, k);
+  dryGain.gain.setTargetAtTime(1 - S.fx.dMix * 0.5, t, k);
 }
 
 async function startAudio() {
@@ -529,7 +639,7 @@ function startVoice(midi) {
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0, now);
-  env.connect(master);
+  env.connect(voiceBus);
 
   let node;
   if (S.source === 'wave') {
@@ -551,6 +661,8 @@ function startVoice(midi) {
     node.connect(env);
   }
 
+  vibDepth.connect(node.detune);           // vibrato: every note follows the shared LFO
+
   // CONCEPT: ADSR. See Chapter 01 (01_webaudio_synth.html) for the Web Audio version of this
   // envelope. Attack and decay are linear ramps on the gain, scheduled ahead of time.
   env.gain.linearRampToValueAtTime(1, now + a);
@@ -562,6 +674,7 @@ function startVoice(midi) {
     const i = voices.indexOf(v);
     if (i >= 0) voices.splice(i, 1);
     try { env.disconnect(); } catch (e) { /* already disconnected */ }
+    try { vibDepth.disconnect(node.detune); } catch (e) { /* already disconnected */ }
   };
   voices.push(v);
 }
@@ -591,7 +704,7 @@ function applyTotal(force = false) {
 
   if (want > 0) {
     if (!S.audioOn) setAudioStatus('Press Start Audio', 'warn');
-    else startVoice(currentNotes()[want - 1]);
+    else startVoice(noteForCount(want));
   }
   updateKeyHighlight();
   updateReadouts();
@@ -915,7 +1028,7 @@ function updateReadouts() {
   const shown = keyHeld || activeTotal;
   $('total').textContent = shown;
   if (shown > 0) {
-    const m = currentNotes()[shown - 1];
+    const m = noteForCount(shown);
     $('noteName').textContent = noteName(m);
     $('freq').textContent = Math.round(freqOf(m)) + ' Hz';
   } else {
@@ -928,11 +1041,11 @@ function updateReadouts() {
 }
 
 function updateKeyLabels() {
-  const notes = currentNotes();
   document.querySelectorAll('.key').forEach((el, i) => {
-    el.querySelector('.kn').textContent = noteName(notes[i]);
+    el.querySelector('.kn').textContent = noteName(noteForCount(i + 1));
   });
-  $('noteList').textContent = notes.map(noteName).join('  ');
+  $('noteList').textContent = currentNotes().map(noteName).join('  ');
+  renderMapping();                       // the mapping's note list follows the scale and root
 }
 
 function updateKeyHighlight() {
@@ -996,6 +1109,199 @@ document.addEventListener('keyup', e => {
   keyHeldId = null;
   applyTotal();
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAPPING: which note each count plays
+// The mapping is a permutation of the ten scale degrees. A note can never appear twice:
+// choosing a note that another count has swaps the two. It is stored by degree, so when
+// the root or scale changes the mapping keeps its positions and the scale is transposed.
+// ═══════════════════════════════════════════════════════════════════════════
+function renderMapping() {
+  const notes = currentNotes();
+  document.querySelectorAll('#mapRows select').forEach((sel, i) => {
+    sel.innerHTML = '';
+    notes.forEach((m, d) => sel.appendChild(new Option(noteName(m), String(d))));
+    sel.value = String(S.map[i]);
+  });
+}
+
+function buildMapping() {
+  const wrap = $('mapRows');
+  for (let k = 1; k <= 10; k++) {
+    const row = document.createElement('div');
+    row.className = 'row map-row';
+    row.innerHTML = '<span class="mcount">' + k + '</span><select aria-label="Note for count ' + k + '"></select>';
+    row.querySelector('select').addEventListener('change', e => setMapping(k, Number(e.target.value)));
+    wrap.appendChild(row);
+  }
+  renderMapping();
+}
+
+function setMapping(k, d) {
+  const old = S.map[k - 1];
+  const j = S.map.indexOf(d);
+  S.map[k - 1] = d;
+  if (j >= 0 && j !== k - 1) S.map[j] = old;   // swap, so the ten notes stay the same ten
+  afterMappingChange();
+}
+
+function resetMapping() {
+  S.map = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  afterMappingChange();
+}
+
+function afterMappingChange() {
+  updateKeyLabels();
+  updateReadouts();
+  if (sounding > 0) applyTotal(true);    // a sounding count may now play a different note
+}
+
+function showSourceRows() {
+  $('rowWave').style.display = S.source === 'wave' ? '' : 'none';
+  $('rowInst').style.display = S.source === 'sf' ? '' : 'none';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PRESETS: save and load every setting as a JSON file
+// Files are read and written by the page itself, so this works from disk too.
+// Effects are not part of this demo yet; they would be added to the same file.
+// ═══════════════════════════════════════════════════════════════════════════
+const WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
+
+function setPresetStatus(text) { $('presetStatus').textContent = text; }
+
+function presetData() {
+  return {
+    app: 'finger-notes',
+    version: 1,
+    scale: S.scale,
+    root: S.root,
+    map: S.map.slice(),
+    source: S.source,
+    wave: S.wave,
+    instrument: S.inst,
+    volume: S.vol,
+    adsr: { ...S.adsr },
+    effects: { ...S.fx },
+  };
+}
+
+function savePreset() {
+  const blob = new Blob([JSON.stringify(presetData(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'finger_notes_preset.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setPresetStatus('Preset saved as finger_notes_preset.json.');
+}
+
+// Check the file before anything changes, so a bad file cannot break the page
+function presetProblem(p) {
+  if (!p || p.app !== 'finger-notes') return 'This file is not a Finger Notes preset.';
+  if (!SCALES[p.scale]) return 'Unknown scale in the preset.';
+  if (!Number.isInteger(p.root) || p.root < 48 || p.root > 60) return 'Root must be between C3 and C4.';
+  if (!Array.isArray(p.map) || p.map.length !== 10 ||
+      [...p.map].sort((a, b) => a - b).some((v, i) => v !== i)) return 'The mapping must hold each of the ten notes once.';
+  if (p.source !== 'wave' && p.source !== 'sf') return 'Unknown sound source.';
+  if (!WAVES.includes(p.wave)) return 'Unknown waveform.';
+  if (!INSTRUMENTS.some(i => i[0] === p.instrument)) return 'Unknown instrument.';
+  if (!p.adsr || ['a', 'd', 's', 'r'].some(k => !Number.isFinite(p.adsr[k]))) return 'ADSR values are missing.';
+  if (p.effects !== undefined && (typeof p.effects !== 'object' || p.effects === null)) return 'Effects are not valid.';
+  return null;
+}
+
+async function loadPreset(file) {
+  let p = null;
+  try { p = JSON.parse(await file.text()); }
+  catch (e) { setPresetStatus('Could not read that file.'); return; }
+  const problem = presetProblem(p);
+  if (problem) { setPresetStatus(problem); return; }
+
+  S.scale = p.scale;
+  S.root = p.root;
+  S.map = p.map.slice();
+  S.source = p.source;
+  S.wave = p.wave;
+  S.inst = p.instrument;
+  S.vol = clamp(Number(p.volume) || 0, 0, 1);
+  S.adsr = {
+    a: clamp(p.adsr.a, 0.001, 2), d: clamp(p.adsr.d, 0.001, 2),
+    s: clamp(p.adsr.s, 0, 1),     r: clamp(p.adsr.r, 0.001, 3),
+  };
+  S.fx = {};
+  for (const k of Object.keys(FX_DEFAULTS)) {
+    const raw = p.effects ? p.effects[k] : undefined;
+    S.fx[k] = typeof raw === 'number' && Number.isFinite(raw)
+      ? clamp(raw, FX_RANGES[k][0], FX_RANGES[k][1])
+      : FX_DEFAULTS[k];
+  }
+  pushSettingsToUI();
+  setPresetStatus('Loaded ' + file.name + '.');
+}
+
+// Show the loaded settings in the controls. The sliders fire their own input handlers,
+// so the display text and the stored values stay in step.
+function pushSettingsToUI() {
+  $('selScale').value = S.scale;
+  $('selRoot').value = String(S.root);
+  $('selWave').value = S.wave;
+  $('selInst').value = S.inst;
+  document.querySelector('input[name="src"][value="' + S.source + '"]').checked = true;
+  showSourceRows();
+  $('attack').value = S.adsr.a;
+  $('decay').value = S.adsr.d;
+  $('sustain').value = S.adsr.s;
+  $('release').value = S.adsr.r;
+  for (const id of ['attack', 'decay', 'sustain', 'release']) $(id).dispatchEvent(new Event('input'));
+  $('volume').value = S.vol;
+  $('volume').dispatchEvent(new Event('input'));
+  for (const [id, key] of FX_SLIDERS) {
+    $(id).value = S.fx[key];
+    $(id).dispatchEvent(new Event('input'));
+  }
+
+  if (S.audioOn && S.source === 'sf') preloadInstrument();
+  updateKeyLabels();
+  updateReadouts();
+  if (sounding > 0) applyTotal(true);
+}
+
+$('btnMapReset').addEventListener('click', resetMapping);
+$('btnSavePreset').addEventListener('click', savePreset);
+$('btnLoadPreset').addEventListener('click', () => $('presetFile').click());
+$('presetFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) loadPreset(f);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EFFECTS: tremolo, vibrato and delay. The sliders store their value at once;
+// the audio nodes follow when the audio is running.
+// ═══════════════════════════════════════════════════════════════════════════
+const FX_SLIDERS = [
+  ['fxTRate',  'tRate',  v => v.toFixed(1) + ' Hz'],
+  ['fxTDepth', 'tDepth', v => v.toFixed(2)],
+  ['fxVRate',  'vRate',  v => v.toFixed(1) + ' Hz'],
+  ['fxVDepth', 'vDepth', v => Math.round(v) + ' ct'],
+  ['fxDTime',  'dTime',  v => v.toFixed(2) + ' s'],
+  ['fxDFb',    'dFb',    v => v.toFixed(2)],
+  ['fxDMix',   'dMix',   v => v.toFixed(2)],
+];
+for (const [id, key, fmt] of FX_SLIDERS) {
+  const el = $(id), out = $(id + 'Val');
+  el.value = S.fx[key];
+  out.textContent = fmt(S.fx[key]);
+  el.addEventListener('input', () => {
+    S.fx[key] = Number(el.value);
+    out.textContent = fmt(S.fx[key]);
+    applyFx();
+  });
+}
 
 // Fill the selectors
 for (let m = 48; m <= 60; m++) {
@@ -1122,6 +1428,7 @@ function frame() {
 // and the audio start only from their buttons.
 // ═══════════════════════════════════════════════════════════════════════════
 buildKeyboard();
+buildMapping();
 updateKeyLabels();
 updateReadouts();
 requestAnimationFrame(frame);
