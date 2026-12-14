@@ -701,7 +701,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
     <div class="ctrl-section">
       <div class="ctrl-label">Base offset</div>
       <button class="action-btn" id="hdResetOff" onclick="hdResetOffset()" disabled>Reset offset (R)</button>
-      <div class="ctrl-sublabel">Left-drag sideways in Camera mode, or Q / E in 15° steps</div>
+      <div class="ctrl-sublabel">Q / E turn the offset in 15° steps (keys only). R resets.</div>
     </div>
 
     <div class="ctrl-section">
@@ -765,10 +765,10 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
       <div class="info-row"><span class="info-key">Camera</span><span class="info-val">Your head drives the listener (after Start Camera)</span></div>
       <div class="info-row"><span class="info-key">Calibrate (C)</span><span class="info-val">Set the current pose as 0°</span></div>
       <div class="info-row"><span class="info-key">Sensitivity</span><span class="info-val">Scale your real angle. 1× = 1:1</span></div>
-      <div class="info-row"><span class="info-key">Base offset</span><span class="info-val">Left-drag sideways, Q / E in 15° steps, R resets</span></div>
+      <div class="info-row"><span class="info-key">Base offset</span><span class="info-val">Q / E in 15° steps, R resets (keys only)</span></div>
       <div class="info-row"><span class="info-key">Invert</span><span class="info-val">Flip an axis if the head turns the wrong way</span></div>
       <div class="info-row"><span class="info-key">360° mode</span><span class="info-val">Body tracking, experimental</span></div>
-      <div class="info-row"><span class="info-key">Drag</span><span class="info-val">Mouse mode: rotate the head · right-drag orbits the camera</span></div>
+      <div class="info-row"><span class="info-key">Drag</span><span class="info-val">Mouse: left-drag turns the head. Camera: left-drag orbits the view. Right-drag orbits in both modes</span></div>
       <div class="info-row"><span class="info-key">Scroll</span><span class="info-val">Zoom in / out on the canvas</span></div>
       <div class="info-row"><span class="info-key">Order 1→3</span><span class="info-val">More channels = sharper spatial resolution</span></div>
       <div class="info-row"><span class="info-key">Mixer</span><span class="info-val">Mute, solo or set the level of any of the 5 sources</span></div>
@@ -973,7 +973,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 </div>
 
 <!-- ── Misc overlays ── -->
-<div id="navHint">Left-drag: head (Mouse) or base offset (Camera) &nbsp;·&nbsp; Right-drag: orbit &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; C: calibrate &nbsp;·&nbsp; Q/E: offset</div>
+<div id="navHint">Left-drag: turn head (Mouse) or orbit view (Camera) &nbsp;·&nbsp; Right-drag: orbit view &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; C: calibrate &nbsp;·&nbsp; Q/E: offset</div>
 <div id="orderFlash"></div>
 
 <script>
@@ -1039,7 +1039,7 @@ let headEulerYaw = 0, headEulerPitch = 0, headEulerRoll = 0;
 let isDragging = false, lastMouseX = 0, lastMouseY = 0;
 
 // Camera orbit spherical coordinates
-let cameraTheta  = 0;     // azimuth (radians)
+let cameraTheta  = Math.PI;   // default view: from the front of the girl's face (camera at −Z)     // azimuth (radians)
 let cameraPhi    = 0.15;  // elevation (radians)
 let cameraRadius = 4.5;   // distance from origin
 
@@ -1283,7 +1283,7 @@ function initRenderer() {
 
   camera = new THREE.PerspectiveCamera(65, mount.clientWidth / mount.clientHeight, 0.05, 200);
   // Initial position driven by spherical state (cameraRadius/Theta/Phi defined below)
-  camera.position.set(0, cameraRadius * Math.sin(cameraPhi), cameraRadius * Math.cos(cameraPhi));
+  updateCameraFromSpherical();
   camera.lookAt(0, 0, 0);
 
   clock = new THREE.Clock();
@@ -1349,14 +1349,14 @@ function buildAmbiSphere() {
   // Use MeshBasicMaterial for the ambi sphere — unlit, so vertex colors
   // show exactly as computed (not washed out by IBL/lights).
   ambiSphere = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false,
+    vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false,
     side: THREE.DoubleSide,
   }));
   scene.add(ambiSphere);
 
   wireSphere = new THREE.Mesh(
     new THREE.SphereGeometry(1.52, 32, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.10, wireframe: true, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035, wireframe: true, depthWrite: false })
   );
   scene.add(wireSphere);
 }
@@ -2146,7 +2146,7 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('mousemove', e => {
   const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
   lastMouseX = e.clientX; lastMouseY = e.clientY;
-  if (leftDrag) dragHead(dx, dy, 0.005);   // Mouse: rotate head. Camera: move base offset
+  if (leftDrag) { if (hdMode === 'camera') hdOrbit(dx, dy, 0.005); else dragHead(dx, dy, 0.005); }   // Mouse: turn head. Camera: orbit view
   if (rightDrag) {
     // Right drag → orbit camera
     cameraTheta -= dx * 0.005;
@@ -2165,7 +2165,7 @@ document.addEventListener('touchmove', e => {
   if (!leftDrag || e.touches.length !== 1) return;
   const dx = e.touches[0].clientX - lastMouseX, dy = e.touches[0].clientY - lastMouseY;
   lastMouseX = e.touches[0].clientX; lastMouseY = e.touches[0].clientY;
-  dragHead(dx, dy, 0.006);
+  if (hdMode === 'camera') hdOrbit(dx, dy, 0.006); else dragHead(dx, dy, 0.006);
 }, { passive: true });
 document.addEventListener('touchend', () => { leftDrag = false; });
 
@@ -2463,7 +2463,7 @@ function startRenderLoop() {
     // Wireframe sphere pulses gently with total audio energy
     if (wireSphere) {
       const totalRms = SOURCES.reduce((s, src) => s + src.rms, 0);
-      wireSphere.material.opacity = 0.10 + Math.min(0.15, totalRms * 2.5);
+      wireSphere.material.opacity = 0.035 + Math.min(0.05, totalRms * 1.2);
     }
 
     updatePolarRing();
@@ -2562,8 +2562,9 @@ const HD_NECK_TAU       = 5.0;   // seconds: the neck offset decays toward 0 whe
 //   nod down:          R_mp = Rx(+α) → R_three = Rx(−α) → pitch −α → head looks down          : no invert
 //   tilt to right ear: R_mp = Rz(−ρ) → R_three = Rz(−ρ) → roll −ρ → head tilts to its right  : no invert
 // Positive yaw turns the head to its left in this scene, the same as Chapter 05.
-// The Invert checkboxes stay, all off by default, because these results come from derivation and
-// have to be checked live.
+// Live test: the tracking was mirrored in yaw, so Invert Yaw is on by default. Roll is inverted with it
+// by default because a left/right mirror affects both. Pitch matched the test and stays off.
+// The checkboxes stay, so each axis can still be flipped during a live check.
 const HD_FLIP = new THREE.Matrix4().makeScale(-1, -1, 1);
 
 let hdMode = 'mouse';                       // 'mouse' or 'camera' (the Mouse | Camera switch)
@@ -2583,13 +2584,13 @@ let hdUnwrap = { yaw: 0, roll: 0 };
 let hdSmooth = { yaw: 0, pitch: 0, roll: 0 };  // after exponential smoothing
 let hdNeutral = { yaw: 0, pitch: 0, roll: 0 }; // calibrated "facing the screen" pose
 let hdCalibrated = false, hdCal = null, hdEase = null;
-let hdShoulderBase = 0;                        // calibrated apparent shoulder width (image x units)
+let hdShoulderBase = 0, hdDepthBase = 0, hdBodySin = 0, hdFramingWarn = false;                        // calibrated apparent shoulder width (image x units)
 let hdBodyYaw = 0, hdBodyVel = 0, hdBodyT = 0, hdBodyVisible = false, hdBodyRatio = 1;
 let hdNeck = 0;                                // head yaw relative to the body, used when the face is lost
 let hdSrc = { yaw: 0, pitch: 0, roll: 0 };     // tracked source, neutral removed, before invert/gain
 let hdSourceNow = 'OFF';                       // FACE | BODY | HOLD | OFF
 let hdGain = 1, hdBaseOffset = 0;
-let hdInvert = { yaw: false, pitch: false, roll: false };
+let hdInvert = { yaw: true, pitch: false, roll: true };   // from the live test: yaw (and roll) mirrored
 
 const hdVideo  = hdId('hdVideo');
 const hdCanvas = hdId('hdCanvas');
@@ -2662,46 +2663,69 @@ function hdProcessFace(data, t) {
 // matrix. Past roughly ±60° of turn the fit degrades before that. This is why 360° mode exists.
 
 // ── Body yaw from the shoulders (360° mode) ────────────────────────────────
-// Returns the shoulders as a usable sample, or null when either is not clearly visible.
+// CONCEPT: Two shoulder measurements give the body yaw over the whole circle, not just its size.
+// The shoulder line runs along the body's side. Its apparent length in the image shrinks with |cos(yaw)|,
+// so the x-width gives |cos|. The depth difference between the shoulders is proportional to sin(yaw), so it
+// gives the side the body turns toward. Together they fix the angle: sin says left or right, cos says
+// front or back. The earlier width-only method could not tell left from right, which is why the back half
+// was guesswork. The front/back sign is still a choice when sin is near 0, so there the nose visibility
+// (high facing the screen, low facing away) and continuity decide.
+// Depth from a pose model is noisy. Smoothing and a rate limit keep the value steady. Expect 10–20° of error.
 function hdParsePose(res) {
   const lm = res && res.landmarks && res.landmarks[0];
   if (!lm || !lm[HD_PL_SH_L] || !lm[HD_PL_SH_R]) return null;
   if (lm[HD_PL_SH_L].visibility < HD_BODY_VIS || lm[HD_PL_SH_R].visibility < HD_BODY_VIS) return null;
   return {
     lm,
-    // Both shoulders sit in the same image, so the same x scale applies to both
     width: Math.abs(lm[HD_PL_SH_L].x - lm[HD_PL_SH_R].x),
-    // Depth sign for the tie-break: the shoulder nearer the camera (smaller z) is on the side the body turns toward
-    depthSign: (lm[HD_PL_SH_L].z - lm[HD_PL_SH_R].z) < 0 ? -1 : 1
+    depth: lm[HD_PL_SH_L].z - lm[HD_PL_SH_R].z,     // negative when the body turns to the student's right
+    nose:  lm[HD_PL_NOSE] ? lm[HD_PL_NOSE].visibility : 0
   };
 }
 
-// CONCEPT: Body yaw by shoulder-width ratio, and why continuity is needed. Apparent shoulder width
-// ∝ |cos(yaw)|, so ratio = width / calibrated width, and |yaw| = acos(ratio). The magnitude does not
-// give the sign (left or right) or the front/back side. Continuity decides: every angle consistent
-// with the measured magnitude is a candidate (±mag + nπ), and the candidate nearest to the predicted
-// value wins. A real turn passes through every angle in sequence, so this picks the right one.
-// Where two candidates are equally near, the shoulder depth breaks the tie (secondary evidence only).
-// Expect 10–20° of error, and more near 90°, where the shoulders overlap in the image.
 function hdUpdateBody(p, t) {
   if (!p || hdShoulderBase <= 0) return;
-  const ratio = hdClamp(p.width / hdShoulderBase, 0, 1);
-  const mag = Math.acos(ratio);
   const dt = hdClamp((t - hdBodyT) / 1000, 0.01, 0.5);
+  const cosMag = hdClamp(p.width / hdShoulderBase, 0, 1);                    // |cos(yaw)|
+  const sinE = hdClamp((p.depth - hdDepthBase) / hdShoulderBase, -1, 1);     // sin(yaw), 0 at calibration
+  // Front candidate (cos > 0) and back candidate (cos < 0), both with the measured sin.
+  // Each is moved by a multiple of 2π to lie nearest the predicted yaw, so the value is continuous.
   const predicted = hdBodyYaw + hdBodyVel * dt;
-  const cand = (s) => { const n = Math.round((predicted - s * mag) / Math.PI); return s * mag + n * Math.PI; };
-  const cP = cand(1), cM = cand(-1);
-  const dP = Math.abs(cP - predicted), dM = Math.abs(cM - predicted);
-  let c = dP < dM ? cP : cM;
-  if (Math.abs(dP - dM) < 0.1) c = cand(p.depthSign);
-  // Plausibility: a jump faster than a body can turn is a measurement error. Hold the last value.
-  if (Math.abs((c - hdBodyYaw) / dt) > HD_BODY_MAX_RATE) return;
+  const near = (a) => a + 2 * Math.PI * Math.round((predicted - a) / (2 * Math.PI));
+  const cF = near(Math.atan2(sinE,  cosMag));
+  const cB = near(Math.atan2(sinE, -cosMag));
+  let c;
+  if (Math.abs(sinE) < 0.5 && p.nose > 0.7) c = cF;          // turned toward the screen: nose decides
+  else if (Math.abs(sinE) < 0.5 && p.nose < 0.3) c = cB;     // turned away: nose decides
+  else c = Math.abs(cF - predicted) <= Math.abs(cB - predicted) ? cF : cB;   // continuity
+  // A jump faster than a body can turn is a measurement error. Hold, unless the gap was long.
+  if (dt < 0.4 && Math.abs((c - hdBodyYaw) / dt) > HD_BODY_MAX_RATE) return;
   const old = hdBodyYaw;
   const a = 1 - Math.exp(-dt / HD_SHOULDER_TAU);
   hdBodyYaw = old + a * (c - old);
   hdBodyVel += 0.3 * ((hdBodyYaw - old) / dt - hdBodyVel);
   hdBodyT = t;
-  hdBodyRatio = ratio;
+  hdBodyRatio = cosMag;
+  hdBodySin = sinE;
+}
+
+// Tells the student when the shoulders leave the frame, instead of letting the body estimate drift
+function hdFramingCheck(ok) {
+  if (!hdBody360 || !hdCalibrated || hdFaceVisible) { hdFramingWarn = false; return; }
+  if (!ok && !hdFramingWarn) {
+    hdFramingWarn = true;
+    hdSetStatus('Shoulders not in view. Sit back so head and shoulders are in the frame. Head holds.');
+  } else if (ok && hdFramingWarn) {
+    hdFramingWarn = false;
+    hdSetStatus('Body tracking on.');
+  }
+}
+
+// Camera mode: a drag orbits the view. The same mapping as the right-button orbit in Chapter 05.
+function hdOrbit(dx, dy, k) {
+  cameraTheta -= dx * k;
+  cameraPhi = Math.max(-1.3, Math.min(1.3, cameraPhi - dy * k));
+  updateCameraFromSpherical();
 }
 
 // ── Fusion of the face and body layers ─────────────────────────────────────
@@ -2772,9 +2796,9 @@ function setHeadMode(m) {
   hdUpdateUI();
 }
 
-// Left-drag. Mouse mode turns the head. Camera mode moves the base offset horizontally.
+// Left-drag in Mouse mode turns the head. In Camera mode the head is never moved by the mouse (see hdOrbit).
 function dragHead(dx, dy, k) {
-  if (hdMode === 'camera') { hdBaseOffset += dx * k; return; }
+  if (hdMode === 'camera') return;   // Camera mode: the mouse only orbits the view, never the head
   headEulerYaw  += dx * k;
   headEulerPitch = hdClamp(headEulerPitch + dy * k, -HD_PITCH_LIMIT, HD_PITCH_LIMIT);
 }
@@ -2830,6 +2854,7 @@ function hdTick() {
       hdPoseP = pose;
       hdPoseOK = !!pose;
       hdUpdateBody(pose, tp);
+      hdFramingCheck(!!pose);
     }
   }
 
@@ -2841,7 +2866,7 @@ function hdTick() {
     } else if (el >= HD_CAL_COUNTDOWN && hdProcessed) {
       hdCal.frames++;
       if (hdFaceVisible) { hdCal.yaws.push(hdRaw.yaw); hdCal.pitches.push(hdRaw.pitch); hdCal.rolls.push(hdRaw.roll); }
-      if (poseRan) { hdCal.poseRuns++; if (pose) { hdCal.poseOK++; hdCal.widths.push(pose.width); } }
+      if (poseRan) { hdCal.poseRuns++; if (pose) { hdCal.poseOK++; hdCal.widths.push(pose.width); hdCal.depths.push(pose.depth); } }
     }
   }
 
@@ -2867,7 +2892,7 @@ function hdTick() {
 function hdCalibrate() {
   if (!hdRunning || hdCal) return;
   if (!hdFaceVisible) { hdSetStatus('No face in view. Look at the camera, then press Calibrate again.'); return; }
-  hdCal = { t0: performance.now(), frames: 0, yaws: [], pitches: [], rolls: [], poseRuns: 0, poseOK: 0, widths: [] };
+  hdCal = { t0: performance.now(), frames: 0, yaws: [], pitches: [], rolls: [], poseRuns: 0, poseOK: 0, widths: [], depths: [] };
   hdSetStatus('Look at the screen and keep still…');
   hdUpdateUI();
 }
@@ -2887,7 +2912,7 @@ function hdFinishCal(now) {
     hdSetStatus('Keep your head and shoulders in view while calibrating, then press Calibrate again.');
   } else {
     hdNeutral = { yaw: mean(c.yaws), pitch: mean(c.pitches), roll: mean(c.rolls) };
-    if (hdBody360 && c.widths.length) hdShoulderBase = mean(c.widths);
+    if (hdBody360 && c.widths.length) { hdShoulderBase = mean(c.widths); hdDepthBase = mean(c.depths); }
     hdCalibrated = true;
     // The body reference starts at 0 at calibration, and the neck offset starts from zero
     hdBodyYaw = 0; hdBodyVel = 0; hdNeck = 0; hdBodyT = now;
