@@ -14,10 +14,9 @@
   Finger Notes. The raised fingers are counted and mapped to notes of a scale.
   Modes:
     total      the fingers of both hands are added (0 to 10) and select one note
-    separate   each hand counts 0 to 5 on its own; each hand has its own map
-    triads     the left hand chooses a triad of the harmonic field (I, III, IV, V, VII);
-               the right hand plays single notes
-    sevenths   as triads, but with seventh chords
+    separate   each hand counts 0 to 5 on its own; each hand has its own notes
+    chords     the left hand's count picks a chord from the harmonic field (any chord, as a
+               triad or a seventh, on each of five rows); the right hand plays single notes
 
   Each sound channel (main, left hand, right hand) has its own source, instrument and effects.
   Hand tracking: MediaPipe Hand Landmarker (Google, Apache 2.0).
@@ -312,11 +311,12 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     <div class="card">
       <div class="plabel" id="mapTitle">Mapping</div>
       <div id="mapTotal"></div>
+      <div id="mapChords"></div>
       <div id="mapRight"></div>
       <div id="mapLeft"></div>
       <div class="chord-info" id="chordInfo"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnMapReset">Reset mapping</button></div>
-      <div class="map-hint">Choose a note for a count. If another count already has that note, the two counts swap, so the same ten notes always stay in use. The mapping moves with the scale when the root changes.</div>
+      <div class="map-hint">Notes: choosing a note that another count already has swaps the two, so the ten notes stay the same ten. Chords: each row can take any chord of the field, as a triad or a seventh; a chord already on another row is not offered.</div>
     </div>
 
     <div class="card">
@@ -326,7 +326,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <button class="btn" id="btnLoadPreset">Load preset</button>
         <input type="file" id="presetFile" accept=".json,application/json" style="display:none">
       </div>
-      <div class="map-hint" id="presetStatus">Saves the mode, scale, root, mapping, ADSR, volume, and each channel's sound and effects to a file.</div>
+      <div class="map-hint" id="presetStatus">Saves the mode, scale, root, mapping, chords, ADSR, volume, and each channel's sound and effects to a file.</div>
     </div>
 
     <div class="card">
@@ -399,7 +399,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     <div class="card">
       <details class="info">
         <summary>About this demo</summary>
-        <p>In total mode the raised fingers of both hands add up to a count from 0 to 10, which selects one note of the scale. In separate mode each hand counts 0 to 5 on its own, with its own note map. In the chord modes the left hand chooses a chord from the harmonic field of the scale (I, III, IV, V, VII), and the right hand plays single notes.</p>
+        <p>In total mode the raised fingers of both hands add up to a count from 0 to 10, which selects one note of the scale. In separate mode each hand counts 0 to 5 on its own, with its own notes. In chord mode the left hand chooses a chord from the harmonic field of the scale (I to VII), and the right hand plays single notes.</p>
         <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. Counts are debounced so that short flickers do not change the sound. A hand that is out of view stops its sound.</p>
         <p>The ADSR envelope shapes every note. See Chapter 01 for the Web Audio envelope.</p>
         <div class="credits">
@@ -436,8 +436,8 @@ const SCALES = {
   'Chromatic':        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 
-// Harmonic fields: the seven-note scale a chord is built from. Scales without seven notes
-// borrow the field of their parent scale.
+// Harmonic fields: the seven-note scale that chords are built from. Scales without seven
+// notes borrow the field of their parent scale.
 const FIELD_STEPS = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
@@ -446,16 +446,15 @@ const SCALE_FIELD = {
   'Major': 'major', 'Natural minor': 'minor',
   'Major pentatonic': 'major', 'Minor pentatonic': 'minor', 'Blues': 'minor', 'Chromatic': 'major',
 };
-// Left-hand counts 1 to 5 choose these field degrees (0-based): I, III, IV, V, VII
-const CHORD_DEGREES = [0, 2, 3, 4, 6];
-const ROMAN = ['I', 'III', 'IV', 'V', 'VII'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
+// Modes. The two chord modes of earlier versions are now one; old presets map onto it.
 const MODES = {
   total:    'Total fingers (one note)',
   separate: 'Each hand separately',
-  triads:   'Triad chords (left) + notes (right)',
-  sevenths: 'Seventh chords (left) + notes (right)',
+  chords:   'Chords (left) + notes (right)',
 };
+const LEGACY_MODES = { triads: 'chords', sevenths: 'chords' };
 
 const CHANNELS = ['main', 'left', 'right'];
 const CH_LABEL = { main: 'Main', left: 'Left hand', right: 'Right hand' };
@@ -502,6 +501,11 @@ function defaultChannel(name) {
   };
 }
 
+// The default chords: I, III, IV, V and VII as triads. II and VI start unused.
+function defaultChordRows(sevenths = false) {
+  return [0, 2, 3, 4, 6].map(d => ({ d, seventh: sevenths }));
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // STATE
 // ═══════════════════════════════════════════════════════════════════════════
@@ -515,6 +519,10 @@ const S = {
   // slots 5 to 9 are the left hand's counts 1 to 5 (separate mode). The ten slots always hold
   // the ten notes once each. In total mode, count k plays slots[k - 1].
   slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  // Chord rows: the left hand's counts 1 to 5. Each row is one chord of the field:
+  // d is the field degree (0 = I … 6 = VII), seventh says whether it is a seventh chord.
+  // No two rows may hold the same chord (same d and same seventh flag).
+  chordRows: defaultChordRows(),
   swapHands: false,
   editCh: 'main',
   ch: { main: defaultChannel('main'), left: defaultChannel('left'), right: defaultChannel('right') },
@@ -566,17 +574,18 @@ function noteOfCount(ch, k) {
 
 function fieldName() { return SCALE_FIELD[S.scale] === 'minor' ? 'natural minor' : 'major'; }
 
-// A chord of the harmonic field on left-hand count k (1 to 5). Root, third and fifth,
-// plus the seventh in seventh mode. Close position: every note sits in the octave above
-// the root, with the root in the octave of the selected root note.
-function chordNotes(k, sevenths) {
+// A chord from a row: its root, third and fifth, plus the seventh when it is a seventh chord.
+// Close position: every note sits in the octave above the root, and the root sits in the
+// octave of the selected root note.
+function chordNotesFor(row) {
   const F = FIELD_STEPS[SCALE_FIELD[S.scale]];
-  const i = CHORD_DEGREES[k - 1];
-  const tones = [i, i + 2, i + 4];
-  if (sevenths) tones.push(i + 6);
+  const tones = [row.d, row.d + 2, row.d + 4];
+  if (row.seventh) tones.push(row.d + 6);
   return tones.map(j => S.root + F[j % 7] + 12 * Math.floor(j / 7));
 }
-const chordName = k => ROMAN[k - 1] + (S.mode === 'sevenths' ? '7' : '');
+const chordLabelOf = (d, seventh) => ROMAN[d] + (seventh ? '7' : '');
+const chordLabel = row => chordLabelOf(row.d, row.seventh);
+const chordKey = row => row.d + (row.seventh ? 's' : 't');
 
 // Count used for the sound of a channel: a held key overrides the camera
 function effCount(ch) {
@@ -769,8 +778,7 @@ function startVoice(name, midi) {
 }
 
 // Bring one channel to the notes it should play now. A chord is several notes at once.
-// CONCEPT: a change is a crossfade. The old notes start their release while the new ones start,
-// so they overlap briefly instead of cutting.
+// A change releases the old notes and starts the new ones at the same time.
 function syncChannel(name, notes, force) {
   const r = RT[name];
   const sig = notes.join(',');
@@ -798,7 +806,7 @@ function refreshSound(force = false) {
     if (cnt.left) {
       want.left = S.mode === 'separate'
         ? [noteOfCount('left', cnt.left)]
-        : chordNotes(cnt.left, S.mode === 'sevenths');
+        : chordNotesFor(S.chordRows[cnt.left - 1]);
     }
   }
 
@@ -1171,7 +1179,7 @@ function updateReadouts() {
     $('total').textContent = L + ' · ' + R;
     $('noteName').textContent = R ? noteName(noteOfCount('right', R)) : '—';
     if (!L) $('freq').textContent = '—';
-    else $('freq').textContent = S.mode === 'separate' ? noteName(noteOfCount('left', L)) : chordName(L);
+    else $('freq').textContent = S.mode === 'separate' ? noteName(noteOfCount('left', L)) : chordLabel(S.chordRows[L - 1]);
   }
 
   if (seenHands === 0) $('handsLine').textContent = 'no hands';
@@ -1179,8 +1187,8 @@ function updateReadouts() {
   else $('handsLine').textContent = 'left ' + (seenSide.left ? 'visible' : 'hidden') + ' · right ' + (seenSide.right ? 'visible' : 'hidden');
 }
 
-// Keys: total mode has ten keys for the counts 1 to 10. The two-hand modes have five right-hand
-// keys (notes) and five left-hand keys (notes or chords).
+// Keys: total mode has ten keys for the counts 1 to 10. The other modes have five right-hand
+// keys (notes) and five left-hand keys (notes, or chords in chord mode).
 function keyDescs() {
   if (S.mode === 'total') return Array.from({ length: 10 }, (_, i) => ({ ch: 'main', k: i + 1 }));
   return [
@@ -1193,7 +1201,8 @@ function keyInfo(desc) {
   if (desc.ch === 'main') return { top: desc.k === 10 ? '0' : String(desc.k), bottom: noteName(noteOfCount('main', desc.k)) };
   if (desc.ch === 'right') return { top: 'R' + desc.k, bottom: noteName(noteOfCount('right', desc.k)) };
   if (S.mode === 'separate') return { top: 'L' + desc.k, bottom: noteName(noteOfCount('left', desc.k)) };
-  return { top: chordName(desc.k), bottom: noteName(chordNotes(desc.k, S.mode === 'sevenths')[0]) };
+  const row = S.chordRows[desc.k - 1];
+  return { top: chordLabel(row), bottom: noteName(chordNotesFor(row)[0]) };
 }
 
 function renderKeys() {
@@ -1227,7 +1236,9 @@ function updateKeyLabels() {
   updateChordInfo();
   $('keyHint').textContent = S.mode === 'total'
     ? 'Click a key, or press 1 to 9 and 0. Each key is one count.'
-    : 'Keys R1 to R5 play the right hand. Keys L1 to L5 (or chords I to VII) play the left hand.';
+    : S.mode === 'chords'
+      ? 'R1 to R5 play the right hand. The left keys play the chord on each row.'
+      : 'R1 to R5 play the right hand. L1 to L5 play the left hand.';
 }
 
 function updateKeyHighlight() {
@@ -1252,7 +1263,8 @@ function releaseKey(id) {
   refreshSound();
 }
 
-// Mapping rows. Each select is one slot; choosing a note that another slot has swaps them.
+// ── Note mapping ──
+// Each select is one slot. Choosing a note that another slot has swaps them.
 function renderMapping() {
   const notes = currentNotes();
   document.querySelectorAll('select[data-idx]').forEach(sel => {
@@ -1261,23 +1273,7 @@ function renderMapping() {
     notes.forEach((m, d) => sel.appendChild(new Option(noteName(m), String(d))));
     sel.value = String(S.slots[idx]);
   });
-}
-
-function buildMapping() {
-  const make = (containerId, count, offset, prefix) => {
-    const wrap = $(containerId);
-    for (let k = 1; k <= count; k++) {
-      const idx = offset + k - 1;
-      const row = document.createElement('div');
-      row.className = 'row map-row';
-      row.innerHTML = '<span class="mcount">' + prefix + k + '</span><select data-idx="' + idx + '"></select>';
-      row.querySelector('select').addEventListener('change', e => setSlot(idx, Number(e.target.value)));
-      wrap.appendChild(row);
-    }
-  };
-  make('mapTotal', 10, 0, '');
-  make('mapRight', 5, 0, 'R');
-  make('mapLeft', 5, 5, 'L');
+  renderChordRows();
 }
 
 function setSlot(idx, d) {
@@ -1288,8 +1284,65 @@ function setSlot(idx, d) {
   afterMappingChange();
 }
 
+// ── Chord mapping ──
+// Each row's dropdown lists every chord of the field (triad or seventh) that no other row
+// holds, plus the row's own chord. So a chord can only be on one row, while V and V7 may
+// both be used, on different rows.
+function renderChordRows() {
+  const used = S.chordRows.map(chordKey);
+  document.querySelectorAll('select[data-crow]').forEach(sel => {
+    const i = Number(sel.dataset.crow);
+    const own = chordKey(S.chordRows[i]);
+    sel.innerHTML = '';
+    for (let d = 0; d < 7; d++) {
+      for (const seventh of [false, true]) {
+        const key = d + (seventh ? 's' : 't');
+        if (key !== own && used.includes(key)) continue;
+        sel.appendChild(new Option(chordLabelOf(d, seventh), key));
+      }
+    }
+    sel.value = own;
+  });
+}
+
+function setChordRow(i, key) {
+  const d = Number(key[0]);
+  const seventh = key[1] === 's';
+  const taken = S.chordRows.some((r, j) => j !== i && chordKey(r) === key);
+  if (taken) { renderChordRows(); return; }    // should not happen: the dropdown hides taken chords
+  S.chordRows[i] = { d, seventh };
+  afterMappingChange();
+}
+
+function buildMapping() {
+  const notesRows = (containerId, count, offset, prefix) => {
+    const wrap = $(containerId);
+    for (let k = 1; k <= count; k++) {
+      const idx = offset + k - 1;
+      const row = document.createElement('div');
+      row.className = 'row map-row';
+      row.innerHTML = '<span class="mcount">' + prefix + k + '</span><select data-idx="' + idx + '"></select>';
+      row.querySelector('select').addEventListener('change', e => setSlot(idx, Number(e.target.value)));
+      wrap.appendChild(row);
+    }
+  };
+  notesRows('mapTotal', 10, 0, '');
+  notesRows('mapRight', 5, 0, 'R');
+  notesRows('mapLeft', 5, 5, 'L');
+
+  const wrap = $('mapChords');
+  for (let i = 0; i < 5; i++) {
+    const row = document.createElement('div');
+    row.className = 'row map-row';
+    row.innerHTML = '<span class="mcount">L' + (i + 1) + '</span><select data-crow="' + i + '"></select>';
+    row.querySelector('select').addEventListener('change', e => setChordRow(i, e.target.value));
+    wrap.appendChild(row);
+  }
+}
+
 function resetMapping() {
   S.slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  S.chordRows = defaultChordRows();
   afterMappingChange();
 }
 
@@ -1300,30 +1353,29 @@ function afterMappingChange() {
 }
 
 function updateChordInfo() {
-  const total = S.mode === 'total';
-  if (total || S.mode === 'separate') return;
-  $('chordInfo').textContent = 'Left hand: 1 = I, 2 = III, 3 = IV, 4 = V, 5 = VII of the ' + fieldName() +
-    ' field. Each chord is ' + (S.mode === 'sevenths' ? 'a seventh chord (root, third, fifth, seventh)' : 'a triad (root, third, fifth)') +
-    ', in close position above the root.';
+  if (S.mode !== 'chords') { $('chordInfo').textContent = ''; return; }
+  $('chordInfo').textContent = 'Left hand: L1 to L5 each play the chord on their row, from the ' +
+    fieldName() + ' field. Any chord can be a triad or a seventh, but each chord can be used on one row only.';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MODE AND CHANNEL UI
 // ═══════════════════════════════════════════════════════════════════════════
 function chanLabel(name) {
-  if (name === 'left' && S.mode !== 'total' && S.mode !== 'separate') return 'Left hand (chords)';
+  if (name === 'left' && S.mode === 'chords') return 'Left hand (chords)';
   return CH_LABEL[name];
 }
 
 function showModeUI() {
-  const total = S.mode === 'total';
+  const total = S.mode === 'total', chords = S.mode === 'chords', sep = S.mode === 'separate';
   $('mapTotal').style.display = total ? '' : 'none';
+  $('mapChords').style.display = chords ? '' : 'none';
   $('mapRight').style.display = total ? 'none' : '';
-  $('mapLeft').style.display = S.mode === 'separate' ? '' : 'none';
+  $('mapLeft').style.display = sep ? '' : 'none';
   $('mapTitle').textContent = total ? 'Mapping · which note each count plays'
-    : S.mode === 'separate' ? 'Mapping · each hand has its own notes'
-    : 'Mapping · right hand notes';
-  $('chordInfo').style.display = (total || S.mode === 'separate') ? 'none' : '';
+    : sep ? 'Mapping · each hand has its own notes'
+    : 'Mapping · chords (left) and notes (right)';
+  $('chordInfo').style.display = chords ? '' : 'none';
   $('swapRow').style.display = total ? 'none' : '';
   $('selMode').value = S.mode;
   if (total) S.editCh = 'main';
@@ -1386,7 +1438,8 @@ const FX_SLIDERS = [
 // ═══════════════════════════════════════════════════════════════════════════
 // PRESETS: save and load every setting as a JSON file
 // Files are read and written by the page itself, so this works from disk too.
-// Version 2 holds the mode, the mapping, and each channel. Version 1 files still load.
+// Version 3 holds the mode, the note map, the chord rows and each channel.
+// Versions 1 and 2 still load.
 // ═══════════════════════════════════════════════════════════════════════════
 function setPresetStatus(text) { $('presetStatus').textContent = text; }
 
@@ -1403,11 +1456,12 @@ function chanData(name) {
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 2,
+    version: 3,
     mode: S.mode,
     scale: S.scale,
     root: S.root,
     slots: S.slots.slice(),
+    chordRows: S.chordRows.map(r => ({ degree: r.d, seventh: r.seventh })),
     swapHands: S.swapHands,
     adsr: { ...S.adsr },
     volume: S.vol,
@@ -1432,7 +1486,20 @@ function checkCommon(scale, root, slots) {
   if (!SCALES[scale]) return 'Unknown scale in the preset.';
   if (!Number.isInteger(root) || root < 48 || root > 60) return 'Root must be between C3 and C4.';
   if (!Array.isArray(slots) || slots.length !== 10 || [...slots].sort((a, b) => a - b).some((v, i) => v !== i))
-    return 'The mapping must hold each of the ten notes once.';
+    return 'The note mapping must hold each of the ten notes once.';
+  return null;
+}
+
+function checkChordRows(rows) {
+  if (!Array.isArray(rows) || rows.length !== 5) return 'The chord rows must hold five chords.';
+  const keys = new Set();
+  for (const r of rows) {
+    if (!r || !Number.isInteger(r.degree) || r.degree < 0 || r.degree > 6 || typeof r.seventh !== 'boolean')
+      return 'A chord row is not valid.';
+    const key = r.degree + (r.seventh ? 's' : 't');
+    if (keys.has(key)) return 'A chord is used on two rows.';
+    keys.add(key);
+  }
   return null;
 }
 
@@ -1451,11 +1518,16 @@ function presetProblem(p) {
   if (p.version === 1) {
     return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
   }
-  if (p.version === 2) {
-    if (!MODES[p.mode]) return 'Unknown mode.';
+  if (p.version === 2 || p.version === 3) {
+    const mode = LEGACY_MODES[p.mode] || p.mode;
+    if (!MODES[mode]) return 'Unknown mode.';
     if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
     const common = checkCommon(p.scale, p.root, p.slots);
     if (common) return common;
+    if (p.version === 3) {
+      const chords = checkChordRows(p.chordRows);
+      if (chords) return chords;
+    }
     if (!p.channels) return 'Channels are missing.';
     for (const n of CHANNELS) {
       const e = checkChannel(p.channels[n]);
@@ -1494,13 +1566,19 @@ async function loadPreset(file) {
   if (p.version === 1) {
     S.mode = 'total';
     S.slots = p.map.slice();
+    S.chordRows = defaultChordRows();
     S.swapHands = false;
     S.ch.main = readChannel(p.source, p.wave, p.instrument, p.effects);
     S.ch.left = defaultChannel('left');
     S.ch.right = defaultChannel('right');
   } else {
-    S.mode = p.mode;
+    // Version 2 had separate triad and seventh modes: keep the seventh rows if it was that mode
+    const legacy = p.mode;
+    S.mode = LEGACY_MODES[legacy] || legacy;
     S.slots = p.slots.slice();
+    S.chordRows = p.version === 3
+      ? p.chordRows.map(r => ({ d: r.degree, seventh: r.seventh }))
+      : defaultChordRows(legacy === 'sevenths');
     S.swapHands = p.swapHands === true;
     for (const n of CHANNELS) {
       const c = p.channels[n];
@@ -1697,7 +1775,7 @@ function wireControls() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PROCESSING THE CAMERA FRAME
+// FRAME LOOP
 // ═══════════════════════════════════════════════════════════════════════════
 function frame() {
   requestAnimationFrame(frame);
