@@ -432,9 +432,13 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
-      <div class="plabel">Modulation · one source per parameter</div>
-      <div id="modTable"></div>
-      <div class="map-hint">Each parameter takes one source. Slider sets it by hand; the other sources follow the face and are available while Mouth Tracking is on. Low at and High at choose the part of the source's range that is used. Smoothing settles the value before it reaches the sound. By default the jaw drives the wah cutoff and the talk box height, and the lips drive the talk box across.</div>
+      <div class="plabel">Modulation</div>
+      <div class="row"><label class="lbl" for="addParam">Parameter</label><select id="addParam"></select></div>
+      <div class="row" id="rowAddChan"><label class="lbl" for="addChan">Channels</label><select id="addChan"><option value="main">Main</option><option value="left">Left</option><option value="right">Right</option><option value="all">All</option></select></div>
+      <div class="row"><label class="lbl" for="addSrc">Source</label><select id="addSrc"></select></div>
+      <div class="status-row"><button class="btn" id="btnAddMod">Add modulation</button><span class="stext" id="modMsg"></span></div>
+      <div id="modList"></div>
+      <div class="map-hint">Pick a parameter and a face source, then Add. Each parameter takes one source, and its own control is disabled while a source drives it. Low at and High at choose the part of the source's range that is used. Smoothing settles the value before it reaches the sound. Remove returns the parameter to its own control. Face sources need Mouth Tracking on. By default the jaw drives the wah cutoff and talk height, and the lips drive the talk across.</div>
     </div>
 
     <div class="card">
@@ -453,6 +457,8 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
       <div class="row"><label class="lbl" for="wahQ">Q</label><input type="range" id="wahQ" min="0.5" max="20" step="0.1"><span class="val" id="wahQVal"></span></div>
       <div class="row"><label class="lbl" for="wahCurve">Curve</label>
         <select id="wahCurve"><option value="exp">Exponential</option><option value="lin">Linear</option></select></div>
+      <div class="row"><label class="lbl" for="wahPos">Cutoff</label><input type="range" id="wahPos" min="0" max="1" step="0.01"><span class="val" id="wahPosVal"></span></div>
+      <div class="row"><label class="lbl" for="wahMix">Mix</label><input type="range" id="wahMix" min="0" max="1" step="0.01"><span class="val" id="wahMixVal"></span></div>
       <div class="row"><label class="lbl" for="wahLevel">Level</label><input type="range" id="wahLevel" min="0" max="2" step="0.01"><span class="val" id="wahLevelVal"></span></div>
       <div class="map-hint">Start the camera, then Mouth Tracking under Audio. The cutoff follows the Modulation table, which uses the jaw by default: a closed mouth gives the dark setting, an open mouth the bright one. Level compensates for the loss of volume.</div>
     </div>
@@ -466,6 +472,10 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <label><input type="radio" name="talkTarget" value="all"><span>All</span></label>
       </div>
       <div class="fx-group"><label class="fx-head"><input type="checkbox" id="talkOn"> Talk box on for the chosen channels</label></div>
+      <div class="row"><label class="lbl" for="talkPosX">Across</label><input type="range" id="talkPosX" min="0" max="1" step="0.01"><span class="val" id="talkPosXVal"></span></div>
+      <div class="row"><label class="lbl" for="talkPosY">Height</label><input type="range" id="talkPosY" min="0" max="1" step="0.01"><span class="val" id="talkPosYVal"></span></div>
+      <div class="row"><label class="lbl" for="talkSharp">Sharpness</label><input type="range" id="talkSharp" min="0.5" max="6" step="0.1"><span class="val" id="talkSharpVal"></span></div>
+      <div class="row"><label class="lbl" for="talkMix">Mix</label><input type="range" id="talkMix" min="0" max="1" step="0.01"><span class="val" id="talkMixVal"></span></div>
       <div class="row"><label class="lbl" for="talkLevel">Level</label><input type="range" id="talkLevel" min="0" max="2" step="0.01"><span class="val" id="talkLevelVal"></span></div>
       <table class="ftable">
         <tr><th>Vowel</th><th>F1 Hz</th><th>F2 Hz</th><th>F3 Hz</th></tr>
@@ -478,7 +488,7 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
         <tr><th>Level</th><td><input type="number" id="talkLV_0" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_1" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_2" min="0" max="2" step="0.01"></td></tr>
       </table>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTalkReset">Reset formants</button></div>
-      <div class="map-hint">The mouth places the sound on a vowel map: the jaw opens toward ah, pursed lips toward oo and oh, spread lips toward ee and eh. Each vowel row gives the peak frequencies. The bandwidth sets how sharp each peak is. Sharpness and Mix are set in the Modulation table, where any source can drive them.</div>
+      <div class="map-hint">The mouth places the sound on a vowel map: the jaw opens toward ah, pursed lips toward oo and oh, spread lips toward ee and eh. Each vowel row gives the peak frequencies. The bandwidth sets how sharp each peak is. Mix, sharpness and position can be set here, or driven from the Modulation table.</div>
     </div>
 
     <div class="card">
@@ -579,8 +589,8 @@ const FX_RANGES   = { tRate: [0.5, 12], tDepth: [0, 1], vRate: [0.5, 10], vDepth
 // Wah-wah: one shared set of settings, applied to the channels chosen in the wah card.
 // The defaults are a typical bandpass wah. The cutoff is swept by the jaw.
 const WAH_DEFAULTS = { on: false, target: 'main', type: 'bandpass', min: 350, max: 2000, q: 5,
-  curve: 'exp', level: 1 };
-const WAH_RANGES = { min: [200, 1000], max: [800, 5000], q: [0.5, 20], level: [0, 2] };
+  curve: 'exp', level: 1, cut: 0.5, mix: 1 };
+const WAH_RANGES = { min: [200, 1000], max: [800, 5000], q: [0.5, 20], level: [0, 2], cut: [0, 1], mix: [0, 1] };
 
 // Talk box: three formant filters that make vowel sounds. The mouth blends five vowels.
 // Each vowel has its formant frequencies F1, F2, F3 in Hz (the editable table). Typical adult values.
@@ -591,198 +601,318 @@ const VOWEL_POS = [[0, 0], [0.2, 0.55], [0.5, 1], [0.8, 0.55], [1, 0]];
 const TALK_TABLE_DEFAULT = [[270, 2290, 3010], [530, 1840, 2480], [730, 1090, 2440], [570, 840, 2410], [300, 870, 2240]];
 const TALK_BW_DEFAULT = [80, 100, 150];       // bandwidth of F1, F2, F3 in Hz
 const TALK_LV_DEFAULT = [1, 0.7, 0.5];        // level of F1, F2, F3
-const TALK_DEFAULTS = { on: false, target: 'main', level: 1 };
-const TALK_RANGES = { level: [0, 2] };
+const TALK_DEFAULTS = { on: false, target: 'main', level: 1, mix: 1, sharp: 2, posX: 0.5, posY: 1 };
+const TALK_RANGES = { level: [0, 2], mix: [0, 1], sharp: [0.5, 6], posX: [0, 1], posY: [0, 1] };
 const FORMANT_RANGE = [50, 5000], BW_RANGE = [10, 500], LV_RANGE = [0, 2];
 
-// ── Modulation table ──
-// Each parameter takes one source. 'slider' sets it by hand; the others follow the face.
-// Native values run from min to max. A sensor value is scaled from the row's Low at and High at,
-// so t = 0 is the native minimum and t = 1 the native maximum. rest: where the parameter goes
-// when the face is lost, if the row is set to return to rest (null: no rest position).
-const MOD_SOURCES = [['slider', 'Slider'], ['jaw', 'Jaw'], ['lips', 'Lips'], ['brow', 'Eyebrow raise'], ['cheek', 'Cheek puff']];
-const FACE_SOURCES = ['jaw', 'lips', 'brow', 'cheek'];
-const MOD_TARGETS = [
-  { id: 'wahCut',    label: 'Wah cutoff',     min: 0,   max: 1, fmt: v => v.toFixed(2), rest: 0,    def: { src: 'jaw',    lo: 0.05, hi: 0.6, invert: false, smooth: 40, manual: 0.5 } },
-  { id: 'wahMix',    label: 'Wah mix',        min: 0,   max: 1, fmt: v => v.toFixed(2), rest: null, def: { src: 'slider', lo: 0,    hi: 1,   invert: false, smooth: 40, manual: 1 } },
-  { id: 'talkY',     label: 'Talk height',    min: 0,   max: 1, fmt: v => v.toFixed(2), rest: 1,    def: { src: 'jaw',    lo: 0.05, hi: 0.6, invert: false, smooth: 60, manual: 1 } },
-  { id: 'talkX',     label: 'Talk across',    min: 0,   max: 1, fmt: v => v.toFixed(2), rest: 0.5,  def: { src: 'lips',   lo: 0,    hi: 1,   invert: false, smooth: 60, manual: 0.5 } },
-  { id: 'talkMix',   label: 'Talk mix',       min: 0,   max: 1, fmt: v => v.toFixed(2), rest: null, def: { src: 'slider', lo: 0,    hi: 1,   invert: false, smooth: 60, manual: 1 } },
-  { id: 'talkSharp', label: 'Talk sharpness', min: 0.5, max: 6, fmt: v => v.toFixed(1), rest: null, def: { src: 'slider', lo: 0,    hi: 1,   invert: false, smooth: 60, manual: 2 } },
+// ── Modulation ──
+// A route puts one face source on one parameter. A parameter with no route uses its own control.
+// Channel parameters (the effects) take a route per channel choice: Main, Left, Right or All.
+// Native values run from min to max. The source maps onto that range through the route's Low at
+// and High at, so t = 0 is the minimum and t = 1 the maximum. rest: where a parameter goes when
+// the face is lost, for routes set to return to rest.
+const MOD_PARAMS = [
+  { id: 'vol',       label: 'Master volume',  group: 'Sound',     chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: null, control: 'volume' },
+  { id: 'tRate',     label: 'Tremolo rate',   group: 'Effects',   chan: true,  min: 0.5,  max: 12,  fmt: v => v.toFixed(1) + ' Hz',  rest: null, control: 'fxTRate' },
+  { id: 'tDepth',    label: 'Tremolo depth',  group: 'Effects',   chan: true,  min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: null, control: 'fxTDepth' },
+  { id: 'vRate',     label: 'Vibrato rate',   group: 'Effects',   chan: true,  min: 0.5,  max: 10,  fmt: v => v.toFixed(1) + ' Hz',  rest: null, control: 'fxVRate' },
+  { id: 'vDepth',    label: 'Vibrato depth',  group: 'Effects',   chan: true,  min: 0,    max: 60,  fmt: v => Math.round(v) + ' ct', rest: null, control: 'fxVDepth' },
+  { id: 'dTime',     label: 'Delay time',     group: 'Effects',   chan: true,  min: 0.05, max: 1,   fmt: v => v.toFixed(2) + ' s',   rest: null, control: 'fxDTime' },
+  { id: 'dFb',       label: 'Delay feedback', group: 'Effects',   chan: true,  min: 0,    max: 0.9, fmt: v => v.toFixed(2),          rest: null, control: 'fxDFb' },
+  { id: 'dMix',      label: 'Delay mix',      group: 'Effects',   chan: true,  min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: null, control: 'fxDMix' },
+  { id: 'wahCut',    label: 'Wah cutoff',     group: 'Wah-wah',   chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: 0,    control: 'wahPos' },
+  { id: 'wahMin',    label: 'Wah min freq',   group: 'Wah-wah',   chan: false, min: 200,  max: 1000, fmt: v => Math.round(v) + ' Hz', rest: null, control: 'wahMin' },
+  { id: 'wahMax',    label: 'Wah max freq',   group: 'Wah-wah',   chan: false, min: 800,  max: 5000, fmt: v => Math.round(v) + ' Hz', rest: null, control: 'wahMax' },
+  { id: 'wahQ',      label: 'Wah Q',          group: 'Wah-wah',   chan: false, min: 0.5,  max: 20,  fmt: v => v.toFixed(1),          rest: null, control: 'wahQ' },
+  { id: 'wahMix',    label: 'Wah mix',        group: 'Wah-wah',   chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: null, control: 'wahMix' },
+  { id: 'wahLevel',  label: 'Wah level',      group: 'Wah-wah',   chan: false, min: 0,    max: 2,   fmt: v => v.toFixed(2),          rest: null, control: 'wahLevel' },
+  { id: 'talkY',     label: 'Talk height',    group: 'Talk box',  chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: 1,    control: 'talkPosY' },
+  { id: 'talkX',     label: 'Talk across',    group: 'Talk box',  chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: 0.5,  control: 'talkPosX' },
+  { id: 'talkMix',   label: 'Talk mix',       group: 'Talk box',  chan: false, min: 0,    max: 1,   fmt: v => v.toFixed(2),          rest: null, control: 'talkMix' },
+  { id: 'talkSharp', label: 'Talk sharpness', group: 'Talk box',  chan: false, min: 0.5,  max: 6,   fmt: v => v.toFixed(1),          rest: null, control: 'talkSharp' },
+  { id: 'talkLevel', label: 'Talk level',     group: 'Talk box',  chan: false, min: 0,    max: 2,   fmt: v => v.toFixed(2),          rest: null, control: 'talkLevel' },
 ];
-const MOD_LIMITS = { lo: [-2, 2], smooth: [0, 300] };
-
-function modFresh() {
-  const rows = {};
-  for (const t of MOD_TARGETS) rows[t.id] = { ...t.def, lost: 'hold' };
-  return { rows };
-}
+const MOD_SRC = [['jaw', 'Jaw'], ['lips', 'Lips'], ['brow', 'Eyebrow raise'], ['cheek', 'Cheek puff']];
+const FACE_SOURCES = MOD_SRC.map(x => x[0]);
+const SRC_DEFAULT = {
+  jaw:   { lo: 0.05, hi: 0.6, smooth: 40 },
+  lips:  { lo: 0,    hi: 1,   smooth: 60 },
+  brow:  { lo: 0,    hi: 0.6, smooth: 60 },
+  cheek: { lo: 0,    hi: 0.6, smooth: 60 },
+};
+// The starting routes: the jaw on the wah cutoff and talk height, the lips on the talk across
+const DEFAULT_ROUTES = [
+  { p: 'wahCut', c: null, src: 'jaw',  lo: 0.05, hi: 0.6, invert: false, smooth: 40, lost: 'hold' },
+  { p: 'talkY',  c: null, src: 'jaw',  lo: 0.05, hi: 0.6, invert: false, smooth: 60, lost: 'hold' },
+  { p: 'talkX',  c: null, src: 'lips', lo: 0,    hi: 1,   invert: false, smooth: 60, lost: 'hold' },
+];
+const CHAN_NAME = { main: 'Main', left: 'Left', right: 'Right', all: 'All' };
+const CHAN_LIST = ['main', 'left', 'right'];
 
 // Face values for the current frame, set by processFace
 const RAW = { jaw: 0, lips: 0.5, brow: 0, cheek: 0 };
-// Live values, never saved: t is the smoothed position (0 to 1), val the native value
+// Live values, never saved. Keys are route keys (see keyOf). t is the smoothed position, val the native value.
 const LIVE = { t: {}, val: {}, applied: '', dirty: true, last: 0 };
 
-function liveInit() {
-  for (const t of MOD_TARGETS) {
-    const r = S.mod.rows[t.id];
-    LIVE.t[t.id] = t.rest !== null ? t.rest : 0.5;
-    LIVE.val[t.id] = r.src === 'slider' ? r.manual : t.min + (t.max - t.min) * LIVE.t[t.id];
-  }
+// The value a parameter has by hand: its own control
+const MANUAL_GET = {
+  vol: () => S.vol,
+  wahCut: () => S.wah.cut, wahMin: () => S.wah.min, wahMax: () => S.wah.max, wahQ: () => S.wah.q,
+  wahMix: () => S.wah.mix, wahLevel: () => S.wah.level,
+  talkY: () => S.talk.posY, talkX: () => S.talk.posX, talkMix: () => S.talk.mix,
+  talkSharp: () => S.talk.sharp, talkLevel: () => S.talk.level,
+};
+function paramById(id) { return MOD_PARAMS.find(m => m.id === id); }
+function modFresh() { return { routes: DEFAULT_ROUTES.map(r => ({ ...r })) }; }
+function manualOf(p, c) { return c ? S.ch[c === 'all' ? 'main' : c].fx[p] : MANUAL_GET[p](); }
+// Two routes on the same parameter may not share a channel
+function overlaps(a, b) { if (!a || !b) return a === b; return a === 'all' || b === 'all' || a === b; }
+function coversChan(rc, c) { return rc === 'all' || rc === c; }
+// The route that drives a parameter for a channel (c), or for the whole synth (no c)
+function routeOf(p, c) {
+  return S.mod.routes.find(r => r.p === p && (c ? (r.c !== null && coversChan(r.c, c)) : r.c === null)) || null;
 }
-
-// One-pole smoothing with a time constant in ms, so every row's smoothing is steady
+function keyOf(r) { return r.p + (r.c ? ':' + r.c : ''); }
+// The value the audio uses: the route's live value if one drives it, otherwise the manual value
+function effective(p, c) {
+  const r = routeOf(p, c);
+  if (r) { const v = LIVE.val[keyOf(r)]; if (v !== undefined) return v; }
+  return manualOf(p, c);
+}
+function initRouteLive(r) {
+  const m = paramById(r.p), v = manualOf(r.p, r.c), k = keyOf(r);
+  LIVE.t[k] = clamp((v - m.min) / (m.max - m.min), 0, 1);
+  LIVE.val[k] = v;
+}
+function liveInit() {
+  LIVE.t = {};
+  LIVE.val = {};
+  for (const r of S.mod.routes) initRouteLive(r);
+  LIVE.dirty = true;
+}
+// One-pole smoothing with a time constant in ms
 function smoothTo(cur, goal, tauMs, dtMs) {
   if (!(tauMs > 0)) return goal;
   return cur + (goal - cur) * (1 - Math.exp(-dtMs / tauMs));
 }
+function requestApply() { LIVE.dirty = true; }
 
-// Run once per animation frame: read each row, smooth it, and push changed values to the audio
+// Run once per animation frame: read each route, smooth it, and apply anything that moved
 function modTick() {
   const now = performance.now();
   const dt = LIVE.last ? Math.min(100, now - LIVE.last) : 16;
   LIVE.last = now;
-  for (const t of MOD_TARGETS) {
-    const id = t.id, r = S.mod.rows[id];
-    if (r.src === 'slider') { LIVE.val[id] = r.manual; continue; }
+  for (const r of S.mod.routes) {
+    const k = keyOf(r), m = paramById(r.p);
+    if (LIVE.t[k] === undefined) initRouteLive(r);
     let goal = null;
     if (mouthOn && faceSeen) {
       const x = clamp((RAW[r.src] - r.lo) / Math.max(0.001, r.hi - r.lo), 0, 1);
       goal = r.invert ? 1 - x : x;
-    } else if (r.lost === 'rest' && t.rest !== null) {
-      goal = t.rest;
+    } else if (r.lost === 'rest' && m.rest !== null) {
+      goal = (m.rest - m.min) / (m.max - m.min);
     }
-    if (goal !== null) LIVE.t[id] = smoothTo(LIVE.t[id], goal, r.smooth, dt);
-    LIVE.val[id] = t.min + (t.max - t.min) * LIVE.t[id];
+    if (goal !== null) LIVE.t[k] = smoothTo(LIVE.t[k], goal, r.smooth, dt);
+    LIVE.val[k] = m.min + (m.max - m.min) * LIVE.t[k];
   }
-  S.wah.pos = LIVE.val.wahCut;
-  S.talk.x = LIVE.val.talkX;
-  S.talk.y = LIVE.val.talkY;
+  // The readers that use the mouth position in the drawings and the vowel
+  S.wah.pos = effective('wahCut');
+  S.talk.x = effective('talkX');
+  S.talk.y = effective('talkY');
+  // Live readout on each route
+  S.mod.routes.forEach((r, i) => {
+    const el = document.getElementById('rv' + i);
+    if (el) el.textContent = paramById(r.p).fmt(LIVE.val[keyOf(r)] || 0);
+  });
   if (!ctx) return;
-  const key = MOD_TARGETS.map(t => LIVE.val[t.id].toFixed(4)).join(',');
+  // Every effective value, so a change from a route or a manual control reaches the audio
+  const key = MOD_PARAMS.map(m => m.chan ? CHAN_LIST.map(c => effective(m.id, c)).join('/') : effective(m.id)).join(',');
   if (LIVE.dirty || key !== LIVE.applied) {
     LIVE.applied = key;
     LIVE.dirty = false;
-    applyAllWah();
-    applyAllTalk();
+    applyAllFx();
+    applyVolume();
   }
 }
 
-// Presets: the table's settings. Live values are not saved.
+function applyVolume() {
+  if (ctx && S.audioOn) master.gain.setTargetAtTime(effective('vol'), ctx.currentTime, 0.02);
+}
+
+// Where the wah cutoff sweep sits on the jaw curve: the route's Low at and High at, or the full range
+function wahMarks() { const r = routeOf('wahCut'); return r ? [r.lo, r.hi] : [0, 1]; }
+
+// ── Presets: the routes only. Each parameter's own value is saved with its card. ──
 function presetMod() {
-  const rows = {};
-  for (const t of MOD_TARGETS) {
-    const r = S.mod.rows[t.id];
-    rows[t.id] = { src: r.src, manual: r.manual, lo: r.lo, hi: r.hi, invert: r.invert, smooth: r.smooth, lost: r.lost };
-  }
-  return { rows };
+  return {
+    routes: S.mod.routes.map(r => ({ p: r.p, c: r.c, src: r.src, lo: r.lo, hi: r.hi, invert: r.invert, smooth: r.smooth, lost: r.lost })),
+  };
 }
 
-function readMod(e) {
-  const out = modFresh();
-  const src = (e && typeof e === 'object' && e.rows && typeof e.rows === 'object') ? e.rows : {};
-  for (const t of MOD_TARGETS) {
-    const s2 = src[t.id];
-    if (!s2 || typeof s2 !== 'object') continue;
-    const r = out.rows[t.id];
-    if (MOD_SOURCES.some(([v]) => v === s2.src)) r.src = s2.src;
-    if (['hold', 'rest'].includes(s2.lost)) r.lost = s2.lost;
-    if (typeof s2.manual === 'number' && Number.isFinite(s2.manual)) r.manual = clamp(s2.manual, t.min, t.max);
-    if (typeof s2.lo === 'number' && Number.isFinite(s2.lo)) r.lo = clamp(s2.lo, MOD_LIMITS.lo[0], MOD_LIMITS.lo[1]);
-    if (typeof s2.hi === 'number' && Number.isFinite(s2.hi)) r.hi = clamp(s2.hi, MOD_LIMITS.lo[0], MOD_LIMITS.lo[1]);
-    if (typeof s2.invert === 'boolean') r.invert = s2.invert;
-    if (typeof s2.smooth === 'number' && Number.isFinite(s2.smooth)) r.smooth = clamp(s2.smooth, MOD_LIMITS.smooth[0], MOD_LIMITS.smooth[1]);
+// Read a list of routes from a preset, with defaults and checks for anything missing or wrong
+function readRoutes(list) {
+  const out = [];
+  if (!Array.isArray(list)) return out;
+  const num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v)) ? clamp(v, lo, hi) : d;
+  for (const e of list.slice(0, 60)) {
+    if (!e || typeof e !== 'object') continue;
+    const m = paramById(e.p);
+    if (!m) continue;
+    if (m.chan && !(e.c in CHAN_NAME)) continue;
+    if (!FACE_SOURCES.includes(e.src)) continue;
+    const d = SRC_DEFAULT[e.src];
+    const r = {
+      p: m.id, c: m.chan ? e.c : null, src: e.src,
+      lo: num(e.lo, d.lo, -2, 2), hi: num(e.hi, d.hi, -2, 2),
+      invert: e.invert === true, smooth: num(e.smooth, d.smooth, 0, 300),
+      lost: e.lost === 'rest' ? 'rest' : 'hold',
+    };
+    if (out.some(o => o.p === r.p && overlaps(o.c, r.c))) continue;
+    out.push(r);
   }
   return out;
 }
 
-// Version 5 and older presets: the old wah and talk settings become table rows
-function migrateMod(w, t) {
-  const out = modFresh();
+// Version 5 and older: the old wah and talk settings become routes, as they worked before
+function migrateRoutes(w, t) {
   const W = (w && typeof w === 'object') ? w : {};
   const T = (t && typeof t === 'object') ? t : {};
   const num = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? v : d;
-  const R = out.rows;
-  R.wahCut.lo = num(W.openMin, 0.05);
-  R.wahCut.hi = num(W.openMax, 0.6);
-  R.wahCut.invert = W.invert === true;
-  R.wahCut.smooth = clamp(num(W.smooth, 40), 0, 300);
-  R.wahCut.lost = W.lost === 'min' ? 'rest' : 'hold';
-  R.wahMix.manual = clamp(num(W.mix, 1), 0, 1);
-  R.talkY.lo = num(T.openMin, 0.05);
-  R.talkY.hi = num(T.openMax, 0.6);
-  R.talkY.smooth = clamp(num(T.smooth, 60), 0, 300);
-  R.talkY.lost = T.lost === 'ah' ? 'rest' : 'hold';
-  // The old lips sensitivity is the width of the lips range around its centre
   const sens = clamp(num(T.lipSens, 1), 0, 2);
-  R.talkX.lo = clamp(sens < 0.05 ? -2 : 0.5 - 0.5 / sens, -2, 2);
-  R.talkX.hi = clamp(sens < 0.05 ? 2 : 0.5 + 0.5 / sens, -2, 2);
-  R.talkX.smooth = R.talkY.smooth;
-  R.talkX.lost = R.talkY.lost;
-  R.talkMix.manual = clamp(num(T.mix, 1), 0, 1);
-  R.talkMix.smooth = R.talkY.smooth;
-  R.talkSharp.manual = clamp(num(T.sharp, 2), 0.5, 6);
-  R.talkSharp.smooth = R.talkY.smooth;
-  return out;
+  return [
+    { p: 'wahCut', c: null, src: 'jaw', lo: num(W.openMin, 0.05), hi: num(W.openMax, 0.6), invert: W.invert === true,
+      smooth: num(W.smooth, 40), lost: W.lost === 'min' ? 'rest' : 'hold' },
+    { p: 'talkY', c: null, src: 'jaw', lo: num(T.openMin, 0.05), hi: num(T.openMax, 0.6), invert: false,
+      smooth: num(T.smooth, 60), lost: T.lost === 'ah' ? 'rest' : 'hold' },
+    { p: 'talkX', c: null, src: 'lips', lo: sens < 0.05 ? -2 : 0.5 - 0.5 / sens, hi: sens < 0.05 ? 2 : 0.5 + 0.5 / sens,
+      invert: false, smooth: num(T.smooth, 60), lost: T.lost === 'ah' ? 'rest' : 'hold' },
+  ];
 }
 
-// The table's controls. Each target gets the same set; a sensor source enables the range and
-// lost controls, and the slider source enables the manual value.
+// Version 6: the rows of the last table. Sensor rows become routes; slider rows set the manual values.
+function routesFromRows(rows) {
+  const routes = [];
+  const manualSet = {
+    wahCut: v => { S.wah.cut = v; }, wahMix: v => { S.wah.mix = v; },
+    talkY: v => { S.talk.posY = v; }, talkX: v => { S.talk.posX = v; },
+    talkMix: v => { S.talk.mix = v; }, talkSharp: v => { S.talk.sharp = v; },
+  };
+  for (const id of Object.keys(manualSet)) {
+    const s2 = (rows || {})[id];
+    if (!s2 || typeof s2 !== 'object') continue;
+    if (s2.src === 'slider') {
+      if (typeof s2.manual === 'number' && Number.isFinite(s2.manual)) {
+        const m = paramById(id);
+        manualSet[id](clamp(s2.manual, m.min, m.max));
+      }
+      continue;
+    }
+    routes.push({ p: id, c: null, src: s2.src, lo: s2.lo, hi: s2.hi, invert: s2.invert, smooth: s2.smooth, lost: s2.lost });
+  }
+  return routes;
+}
+
+function loadMod(p) {
+  if (p.version >= 7) return { routes: readRoutes(p.mod && p.mod.routes) };
+  if (p.version === 6) return { routes: readRoutes(routesFromRows(p.mod && p.mod.rows)) };
+  return { routes: readRoutes(migrateRoutes(p.wah, p.talk)) };
+}
+
+// ── The table's controls ──
+function srcOptions(sel) {
+  return MOD_SRC.map(([v, l]) => '<option value="' + v + '"' + (v === sel ? ' selected' : '') + (mouthOn ? '' : ' disabled') + '>' + l + '</option>').join('');
+}
+
 function buildModUI() {
-  const srcOpts = MOD_SOURCES.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('');
-  $('modTable').innerHTML = MOD_TARGETS.map(t => {
-    const id = t.id, step = (t.max - t.min) > 2 ? 0.1 : 0.01;
+  const groups = {};
+  for (const m of MOD_PARAMS) (groups[m.group] = groups[m.group] || []).push(m);
+  $('addParam').innerHTML = Object.keys(groups).map(g =>
+    '<optgroup label="' + g + '">' + groups[g].map(m => '<option value="' + m.id + '">' + m.label + '</option>').join('') + '</optgroup>').join('');
+  $('addParam').addEventListener('change', showAddChan);
+  $('btnAddMod').addEventListener('click', addRoute);
+  showAddChan();
+}
+
+function showAddChan() {
+  $('rowAddChan').style.display = paramById($('addParam').value).chan ? '' : 'none';
+}
+
+function setModMsg(text) { $('modMsg').textContent = text; }
+
+function addRoute() {
+  const p = $('addParam').value, m = paramById(p);
+  const c = m.chan ? $('addChan').value : null;
+  const src = $('addSrc').value;
+  if (!mouthOn) { setModMsg('Start Mouth Tracking first.'); return; }
+  if (S.mod.routes.some(r => r.p === p && overlaps(r.c, c))) {
+    setModMsg('This parameter already has a source on those channels.');
+    return;
+  }
+  const d = SRC_DEFAULT[src] || SRC_DEFAULT.jaw;
+  const r = { p, c, src, lo: d.lo, hi: d.hi, invert: false, smooth: d.smooth, lost: 'hold' };
+  S.mod.routes.push(r);
+  initRouteLive(r);
+  setModMsg('');
+  requestApply();
+  renderRoutes();
+  refreshControls();
+}
+
+// One block per route: its readout, source, range, smoothing, invert, face lost and remove
+function renderRoutes() {
+  $('modList').innerHTML = S.mod.routes.map((r, i) => {
+    const m = paramById(r.p);
+    const where = r.c ? ' · ' + CHAN_NAME[r.c] : '';
     return '<div class="modrow">' +
-      '<div class="modhead">' + t.label + '</div>' +
-      '<div class="row"><label class="lbl" for="msrc_' + id + '">Source</label><select id="msrc_' + id + '">' + srcOpts + '</select></div>' +
-      '<div class="row"><label class="lbl" for="mlost_' + id + '">Face lost</label><select id="mlost_' + id + '"><option value="hold">Hold</option><option value="rest">Return to rest</option></select></div>' +
-      '<div class="row"><label class="lbl" for="mman_' + id + '">Manual</label><input type="range" id="mman_' + id + '" min="' + t.min + '" max="' + t.max + '" step="' + step + '"><span class="val" id="mmanVal_' + id + '"></span></div>' +
-      '<div class="row"><label class="lbl" for="mlo_' + id + '">Low at</label><input type="range" id="mlo_' + id + '" min="-2" max="2" step="0.01"><span class="val" id="mloVal_' + id + '"></span></div>' +
-      '<div class="row"><label class="lbl" for="mhi_' + id + '">High at</label><input type="range" id="mhi_' + id + '" min="-2" max="2" step="0.01"><span class="val" id="mhiVal_' + id + '"></span></div>' +
-      '<div class="row"><label class="lbl" for="msm_' + id + '">Smoothing</label><input type="range" id="msm_' + id + '" min="0" max="300" step="1"><span class="val" id="msmVal_' + id + '"></span></div>' +
-      '<div class="row"><label class="lbl" for="minv_' + id + '">Invert</label><input type="checkbox" id="minv_' + id + '"></div>' +
+      '<div class="modhead">' + m.label + where + ' <span class="val" id="rv' + i + '"></span></div>' +
+      '<div class="row"><label class="lbl" for="rsrc' + i + '">From</label><select id="rsrc' + i + '">' + srcOptions(r.src) + '</select></div>' +
+      '<div class="row"><label class="lbl" for="rlo' + i + '">Low at</label><input type="range" id="rlo' + i + '" min="-2" max="2" step="0.01"><span class="val" id="rloVal' + i + '"></span></div>' +
+      '<div class="row"><label class="lbl" for="rhi' + i + '">High at</label><input type="range" id="rhi' + i + '" min="-2" max="2" step="0.01"><span class="val" id="rhiVal' + i + '"></span></div>' +
+      '<div class="row"><label class="lbl" for="rsm' + i + '">Smoothing</label><input type="range" id="rsm' + i + '" min="0" max="300" step="1"><span class="val" id="rsmVal' + i + '"></span></div>' +
+      '<div class="row"><label class="lbl" for="rinv' + i + '">Invert</label><input type="checkbox" id="rinv' + i + '"></div>' +
+      '<div class="row"><label class="lbl" for="rlost' + i + '">Face lost</label><select id="rlost' + i + '"><option value="hold">Hold</option><option value="rest">Return to rest</option></select></div>' +
+      '<div class="row"><button class="btn" id="rrm' + i + '">Remove</button></div>' +
       '</div>';
   }).join('');
-  wireMod();
+  S.mod.routes.forEach((r, i) => {
+    $('rlo' + i).value = r.lo;           $('rloVal' + i).textContent = r.lo.toFixed(2);
+    $('rhi' + i).value = r.hi;           $('rhiVal' + i).textContent = r.hi.toFixed(2);
+    $('rsm' + i).value = r.smooth;       $('rsmVal' + i).textContent = Math.round(r.smooth) + ' ms';
+    $('rinv' + i).checked = r.invert;
+    $('rlost' + i).value = r.lost;
+    $('rsrc' + i).addEventListener('change', e => { r.src = e.target.value; requestApply(); });
+    $('rlo' + i).addEventListener('input', e => { r.lo = Number(e.target.value); $('rloVal' + i).textContent = r.lo.toFixed(2); });
+    $('rhi' + i).addEventListener('input', e => { r.hi = Number(e.target.value); $('rhiVal' + i).textContent = r.hi.toFixed(2); });
+    $('rsm' + i).addEventListener('input', e => { r.smooth = Number(e.target.value); $('rsmVal' + i).textContent = Math.round(r.smooth) + ' ms'; });
+    $('rinv' + i).addEventListener('change', e => { r.invert = e.target.checked; });
+    $('rlost' + i).addEventListener('change', e => { r.lost = e.target.value; });
+    $('rrm' + i).addEventListener('click', () => {
+      S.mod.routes.splice(i, 1);
+      requestApply();
+      renderRoutes();
+      refreshControls();
+    });
+  });
 }
 
-function wireMod() {
-  for (const t of MOD_TARGETS) {
-    const id = t.id, r = () => S.mod.rows[id];
-    $('msrc_' + id).addEventListener('change', e => { r().src = e.target.value; refreshModUI(); });
-    $('mlost_' + id).addEventListener('change', e => { r().lost = e.target.value; });
-    $('mman_' + id).addEventListener('input', e => { r().manual = Number(e.target.value); $('mmanVal_' + id).textContent = t.fmt(r().manual); });
-    $('mlo_' + id).addEventListener('input', e => { r().lo = Number(e.target.value); $('mloVal_' + id).textContent = r().lo.toFixed(2); });
-    $('mhi_' + id).addEventListener('input', e => { r().hi = Number(e.target.value); $('mhiVal_' + id).textContent = r().hi.toFixed(2); });
-    $('msm_' + id).addEventListener('input', e => { r().smooth = Number(e.target.value); $('msmVal_' + id).textContent = Math.round(r().smooth) + ' ms'; });
-    $('minv_' + id).addEventListener('change', e => { r().invert = e.target.checked; });
+// A parameter's own control is disabled while a route drives it
+function refreshControls() {
+  for (const m of MOD_PARAMS) {
+    const el = $(m.control);
+    if (el) el.disabled = !!routeOf(m.id, m.chan ? S.editCh : null);
   }
 }
 
-function pushModUI() {
-  for (const t of MOD_TARGETS) {
-    const id = t.id, r = S.mod.rows[id];
-    $('msrc_' + id).value = r.src;
-    $('mlost_' + id).value = r.lost;
-    $('mman_' + id).value = r.manual;  $('mmanVal_' + id).textContent = t.fmt(r.manual);
-    $('mlo_' + id).value = r.lo;       $('mloVal_' + id).textContent = r.lo.toFixed(2);
-    $('mhi_' + id).value = r.hi;       $('mhiVal_' + id).textContent = r.hi.toFixed(2);
-    $('msm_' + id).value = r.smooth;   $('msmVal_' + id).textContent = Math.round(r.smooth) + ' ms';
-    $('minv_' + id).checked = r.invert;
-  }
-  refreshModUI();
-}
-
-// Greys out what does not apply: manual for sensor sources, range and lost for slider, and face
-// sources while mouth tracking is off.
+// Face sources need Mouth Tracking on: the source choices and Add are greyed out until then
 function refreshModUI() {
-  for (const t of MOD_TARGETS) {
-    const id = t.id, r = S.mod.rows[id], sensor = r.src !== 'slider';
-    $('mman_' + id).disabled = sensor;
-    for (const p of ['mlo_', 'mhi_', 'msm_', 'minv_', 'mlost_']) $(p + id).disabled = !sensor;
-    for (const opt of $('msrc_' + id).options) opt.disabled = FACE_SOURCES.includes(opt.value) && !mouthOn;
-  }
+  refreshControls();
+  $('addSrc').innerHTML = srcOptions($('addSrc').value || 'jaw');
+  $('btnAddMod').disabled = !mouthOn;
+  renderRoutes();
 }
+
+function pushModUI() { renderRoutes(); refreshModUI(); }
+
 
 function talkTable(src) { return VOWEL_NAMES.map((name, i) => ({ name, f: src ? src[i].slice() : TALK_TABLE_DEFAULT[i].slice() })); }
 // A fresh set of talk box settings. x and y are the mouth position (start: ah, the open jaw).
@@ -1020,18 +1150,19 @@ function buildChannel(name) {
 function applyFxCh(name) {
   const r = RT[name];
   if (!ctx || !r || !r.tremLfo) return;
-  const c = S.ch[name], f = c.fx, on = c.fxOn;
+  const on = S.ch[name].fxOn;
+  const E = p => effective(p, name);
   const t = ctx.currentTime, k = 0.02;
-  const tD = on.tremolo ? f.tDepth : 0;
-  const vD = on.vibrato ? f.vDepth : 0;
-  const dM = on.delay ? f.dMix : 0;
-  r.tremLfo.frequency.setTargetAtTime(f.tRate, t, k);
+  const tD = on.tremolo ? E('tDepth') : 0;
+  const vD = on.vibrato ? E('vDepth') : 0;
+  const dM = on.delay ? E('dMix') : 0;
+  r.tremLfo.frequency.setTargetAtTime(E('tRate'), t, k);
   r.tremDepth.gain.setTargetAtTime(tD / 2, t, k);
   r.tremGain.gain.setTargetAtTime(1 - tD / 2, t, k);
-  r.vibLfo.frequency.setTargetAtTime(f.vRate, t, k);
+  r.vibLfo.frequency.setTargetAtTime(E('vRate'), t, k);
   r.vibDepth.gain.setTargetAtTime(vD, t, k);
-  r.delay.delayTime.setTargetAtTime(f.dTime, t, k);
-  r.fb.gain.setTargetAtTime(f.dFb, t, k);
+  r.delay.delayTime.setTargetAtTime(E('dTime'), t, k);
+  r.fb.gain.setTargetAtTime(E('dFb'), t, k);
   r.wet.gain.setTargetAtTime(dM, t, k);
   r.dry.gain.setTargetAtTime(1 - dM * 0.5, t, k);
 }
@@ -1048,7 +1179,7 @@ const talkOnFor = name => S.talk.on && (S.talk.target === 'all' || S.talk.target
 // move smoothly from one vowel to the next. A higher sharpness makes the change quicker.
 function talkWeights() {
   const t = S.talk;
-  const w = VOWEL_POS.map(([vx, vy]) => 1 / Math.pow(Math.hypot(t.x - vx, t.y - vy) + 0.02, LIVE.val.talkSharp));
+  const w = VOWEL_POS.map(([vx, vy]) => 1 / Math.pow(Math.hypot(t.x - vx, t.y - vy) + 0.02, effective('talkSharp')));
   const sum = w.reduce((a, b) => a + b, 0);
   return w.map(v => v / sum);
 }
@@ -1075,8 +1206,8 @@ function applyTalkCh(name) {
     r.talkF[k].Q.setTargetAtTime(Math.max(0.5, F[k] / t.bw[k]), now, tc);
     r.talkG[k].gain.setTargetAtTime(t.lv[k], now, 0.02);
   }
-  r.talkWet.gain.setTargetAtTime(on ? LIVE.val.talkMix * t.level : 0, now, 0.02);
-  r.talkDry.gain.setTargetAtTime(on ? 1 - LIVE.val.talkMix : 1, now, 0.02);
+  r.talkWet.gain.setTargetAtTime(on ? effective('talkMix') * effective('talkLevel') : 0, now, 0.02);
+  r.talkDry.gain.setTargetAtTime(on ? 1 - effective('talkMix') : 1, now, 0.02);
 }
 function applyAllTalk() { for (const n of CHANNELS) applyTalkCh(n); }
 
@@ -1105,6 +1236,10 @@ function presetTalk() {
 
 // The talk box's numeric controls: id, setting, and how the value is shown
 const TALK_NUM = [
+  ['talkPosX',    'posX',    v => v.toFixed(2)],
+  ['talkPosY',    'posY',    v => v.toFixed(2)],
+  ['talkSharp',   'sharp',   v => v.toFixed(1)],
+  ['talkMix',     'mix',     v => v.toFixed(2)],
   ['talkLevel',   'level',   v => v.toFixed(2)],
 ];
 
@@ -1121,8 +1256,8 @@ function pushTalkUI() {
 // The cutoff: pos 0 is the minimum frequency, pos 1 the maximum. Exponential is the default,
 // because pitch and brightness are heard on a log scale.
 function wahFreqAt(p) {
-  const w = S.wah;
-  return w.curve === 'exp' ? w.min * Math.pow(w.max / w.min, p) : w.min + (w.max - w.min) * p;
+  const lo = effective('wahMin'), hi = effective('wahMax');
+  return S.wah.curve === 'exp' ? lo * Math.pow(hi / lo, p) : lo + (hi - lo) * p;
 }
 function wahFreq() { return wahFreqAt(S.wah.pos); }
 
@@ -1135,10 +1270,10 @@ function applyWahCh(name) {
   if (!ctx || !r || !r.wahF) return;
   const w = S.wah, t = ctx.currentTime, on = wahOnFor(name);
   r.wahF.type = w.type;
-  r.wahF.Q.setTargetAtTime(w.q, t, 0.02);
+  r.wahF.Q.setTargetAtTime(effective('wahQ'), t, 0.02);
   r.wahF.frequency.setTargetAtTime(wahFreq(), t, 0.02);     // the table already smooths the position
-  r.wahWet.gain.setTargetAtTime(on ? LIVE.val.wahMix * w.level : 0, t, 0.02);
-  r.wahDry.gain.setTargetAtTime(on ? 1 - LIVE.val.wahMix : 1, t, 0.02);
+  r.wahWet.gain.setTargetAtTime(on ? effective('wahMix') * effective('wahLevel') : 0, t, 0.02);
+  r.wahDry.gain.setTargetAtTime(on ? 1 - effective('wahMix') : 1, t, 0.02);
 }
 function applyAllWah() { for (const n of CHANNELS) applyWahCh(n); }
 
@@ -1147,6 +1282,8 @@ const WAH_NUM = [
   ['wahMin',     'min',     v => Math.round(v) + ' Hz'],
   ['wahMax',     'max',     v => Math.round(v) + ' Hz'],
   ['wahQ',       'q',       v => v.toFixed(1)],
+  ['wahPos',     'cut',     v => v.toFixed(2)],
+  ['wahMix',     'mix',     v => v.toFixed(2)],
   ['wahLevel',   'level',   v => v.toFixed(2)],
 ];
 
@@ -1652,7 +1789,7 @@ function drawJawMeter(j, W, H) {
   skelCtx.fillRect(x, bottom - v * h, w, v * h);
   skelCtx.strokeStyle = '#8a91a6';
   skelCtx.lineWidth = 1;
-  for (const mark of [S.mod.rows.wahCut.lo, S.mod.rows.wahCut.hi]) {
+  for (const mark of wahMarks()) {
     const y = bottom - clamp(mark, 0, 1) * h;
     skelCtx.beginPath();
     skelCtx.moveTo(x - 3, y); skelCtx.lineTo(x + w + 3, y);
@@ -1671,7 +1808,7 @@ function drawCutoffBar(W, H) {
   const x = 10, y = 10, bh = 12, bw = Math.max(40, W - 130);
   skelCtx.fillStyle = 'rgba(10,10,14,0.75)';
   skelCtx.fillRect(x, y, bw, bh);
-  const a = cutPos(S.wah.min), b = cutPos(S.wah.max);
+  const a = cutPos(effective('wahMin')), b = cutPos(effective('wahMax'));
   skelCtx.fillStyle = 'rgba(167,139,250,0.35)';
   skelCtx.fillRect(x + a * bw, y, (b - a) * bw, bh);
   const hz = wahFreq(), mx = x + cutPos(hz) * bw;
@@ -1687,7 +1824,7 @@ function drawCutoffBar(W, H) {
 
 // The wah's position for a jaw value, the same mapping the frame loop uses
 function wahPosFromJaw(j) {
-  const r = S.mod.rows.wahCut;
+  const r = routeOf('wahCut') || { lo: 0, hi: 1, invert: false };
   const p = clamp((j - r.lo) / Math.max(0.01, r.hi - r.lo), 0, 1);
   return r.invert ? 1 - p : p;
 }
@@ -1702,7 +1839,7 @@ function drawCurve(W, H, f) {
   // closed and open points
   skelCtx.strokeStyle = 'rgba(138,145,166,0.5)';
   skelCtx.lineWidth = 1;
-  for (const mark of [S.mod.rows.wahCut.lo, S.mod.rows.wahCut.hi]) {
+  for (const mark of wahMarks()) {
     skelCtx.beginPath();
     skelCtx.moveTo(cx + clamp(mark, 0, 1) * cw, cy);
     skelCtx.lineTo(cx + clamp(mark, 0, 1) * cw, cy + ch);
@@ -2088,6 +2225,7 @@ function pushChannelUI() {
   $('fxTOn').checked = c.fxOn.tremolo;
   $('fxVOn').checked = c.fxOn.vibrato;
   $('fxDOn').checked = c.fxOn.delay;
+  refreshControls();
 }
 
 function showSourceRows() {
@@ -2128,7 +2266,7 @@ function chanData(name) {
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 6,
+    version: 7,
     mode: S.mode,
     scale: S.scale,
     root: S.root,
@@ -2193,7 +2331,7 @@ function presetProblem(p) {
   if (p.version === 1) {
     return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
   }
-  if (p.version === 2 || p.version === 3 || p.version === 4 || p.version === 5 || p.version === 6) {
+  if (p.version === 2 || p.version === 3 || p.version === 4 || p.version === 5 || p.version === 6 || p.version === 7) {
     const mode = LEGACY_MODES[p.mode] || p.mode;
     if (!MODES[mode]) return 'Unknown mode.';
     if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
@@ -2269,7 +2407,8 @@ async function loadPreset(file) {
   S.vol = clamp(Number(p.volume) || 0, 0, 1);
   S.wah = readWah(p.wah);
   S.talk = readTalk(p.talk);
-  S.mod = p.version >= 6 ? readMod(p.mod) : migrateMod(p.wah, p.talk);
+  S.mod = loadMod(p);
+  liveInit();
   LIVE.dirty = true;
   if (S.mode === 'total') S.editCh = 'main';
   else if (S.editCh === 'main') S.editCh = 'left';
@@ -2370,7 +2509,7 @@ function wireControls() {
   $('volume').addEventListener('input', e => {
     S.vol = Number(e.target.value);
     $('volumeVal').textContent = S.vol.toFixed(2);
-    if (ctx && S.audioOn) master.gain.setTargetAtTime(S.vol, ctx.currentTime, 0.02);
+    applyVolume();
   });
 
   // Effects of the channel being edited
@@ -2594,7 +2733,7 @@ function processFace(res) {
   if (!faces || !faces.length) {
     faceSeen = false;
     lastFace = null;
-    const resting = MOD_TARGETS.some(t => S.mod.rows[t.id].src !== 'slider' && S.mod.rows[t.id].lost === 'rest');
+    const resting = S.mod.routes.some(r => r.lost === 'rest');
     setMouthStatus(resting ? 'No face: returning to rest' : 'No face: holding position', 'warn');
     return;
   }
@@ -2608,7 +2747,7 @@ function processFace(res) {
   RAW.cheek = cat('cheekPuff');
   faceSeen = true;
   lastFace = { lm: res.faceLandmarks && res.faceLandmarks[0], jaw, round, spread };
-  setMouthStatus('Jaw ' + jaw.toFixed(2) + ' · ' + Math.round(wahFreqAt(LIVE.val.wahCut)) + ' Hz · vowel ' + dominantVowel(), 'on');
+  setMouthStatus('Jaw ' + jaw.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz · vowel ' + dominantVowel(), 'on');
 }
 
 function frame() {
