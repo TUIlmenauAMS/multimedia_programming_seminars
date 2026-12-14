@@ -203,6 +203,8 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
 .mcount { width: 26px; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
 .map-hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
 .fx-group { font-family: var(--mono); font-size: 10.5px; color: var(--accent2); margin: 6px 0 6px; letter-spacing: 0.04em; }
+.fx-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.fx-head input { accent-color: var(--accent2); }
 
 /* ═══ NARROW SCREENS ═══ */
 @media (max-width: 900px) {
@@ -376,13 +378,13 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
 
     <div class="card">
       <div class="plabel">Effects</div>
-      <div class="fx-group">Tremolo · the volume pulses</div>
+      <label class="fx-group fx-head"><input type="checkbox" id="fxTOn"> Tremolo · the volume pulses</label>
       <div class="row"><label class="lbl" for="fxTRate">Rate</label><input type="range" id="fxTRate" min="0.5" max="12" step="0.1"><span class="val" id="fxTRateVal"></span></div>
       <div class="row"><label class="lbl" for="fxTDepth">Depth</label><input type="range" id="fxTDepth" min="0" max="1" step="0.01"><span class="val" id="fxTDepthVal"></span></div>
-      <div class="fx-group">Vibrato · the pitch wobbles</div>
+      <label class="fx-group fx-head"><input type="checkbox" id="fxVOn"> Vibrato · the pitch wobbles</label>
       <div class="row"><label class="lbl" for="fxVRate">Rate</label><input type="range" id="fxVRate" min="0.5" max="10" step="0.1"><span class="val" id="fxVRateVal"></span></div>
       <div class="row"><label class="lbl" for="fxVDepth">Depth</label><input type="range" id="fxVDepth" min="0" max="60" step="1"><span class="val" id="fxVDepthVal"></span></div>
-      <div class="fx-group">Delay · echoes</div>
+      <label class="fx-group fx-head"><input type="checkbox" id="fxDOn"> Delay · echoes</label>
       <div class="row"><label class="lbl" for="fxDTime">Time</label><input type="range" id="fxDTime" min="0.05" max="1" step="0.01"><span class="val" id="fxDTimeVal"></span></div>
       <div class="row"><label class="lbl" for="fxDFb">Feedback</label><input type="range" id="fxDFb" min="0" max="0.9" step="0.01"><span class="val" id="fxDFbVal"></span></div>
       <div class="row"><label class="lbl" for="fxDMix">Mix</label><input type="range" id="fxDMix" min="0" max="1" step="0.01"><span class="val" id="fxDMixVal"></span></div>
@@ -474,6 +476,7 @@ const S = {
   adsr: { a: 0.01, d: 0.10, s: 0.70, r: 0.30 },
   map: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],   // count k plays scale degree map[k - 1]; always a permutation of 0..9
   fx: { ...FX_DEFAULTS },                 // tremolo, vibrato and delay settings
+  fxOn: { tremolo: false, vibrato: false, delay: false },   // each effect can be switched off; its settings are kept
 };
 
 let handTotal   = 0;       // debounced total from the hands
@@ -593,15 +596,19 @@ function buildEffects() {
 function applyFx() {
   if (!ctx) return;                          // stored now, applied when the audio starts
   const t = ctx.currentTime, k = 0.02;
+  // An effect that is switched off uses zero depth or mix, so it is silent but keeps its settings
+  const tD = S.fxOn.tremolo ? S.fx.tDepth : 0;
+  const vD = S.fxOn.vibrato ? S.fx.vDepth : 0;
+  const dM = S.fxOn.delay   ? S.fx.dMix   : 0;
   tremLfo.frequency.setTargetAtTime(S.fx.tRate, t, k);
-  tremDepth.gain.setTargetAtTime(S.fx.tDepth / 2, t, k);
-  tremGain.gain.setTargetAtTime(1 - S.fx.tDepth / 2, t, k);
+  tremDepth.gain.setTargetAtTime(tD / 2, t, k);
+  tremGain.gain.setTargetAtTime(1 - tD / 2, t, k);
   vibLfo.frequency.setTargetAtTime(S.fx.vRate, t, k);
-  vibDepth.gain.setTargetAtTime(S.fx.vDepth, t, k);
+  vibDepth.gain.setTargetAtTime(vD, t, k);
   delayNode.delayTime.setTargetAtTime(S.fx.dTime, t, k);
   fbGain.gain.setTargetAtTime(S.fx.dFb, t, k);
-  wetGain.gain.setTargetAtTime(S.fx.dMix, t, k);
-  dryGain.gain.setTargetAtTime(1 - S.fx.dMix * 0.5, t, k);
+  wetGain.gain.setTargetAtTime(dM, t, k);
+  dryGain.gain.setTargetAtTime(1 - dM * 0.5, t, k);
 }
 
 async function startAudio() {
@@ -1182,7 +1189,7 @@ function presetData() {
     instrument: S.inst,
     volume: S.vol,
     adsr: { ...S.adsr },
-    effects: { ...S.fx },
+    effects: { ...S.fx, on: { ...S.fxOn } },
   };
 }
 
@@ -1239,6 +1246,8 @@ async function loadPreset(file) {
       ? clamp(raw, FX_RANGES[k][0], FX_RANGES[k][1])
       : FX_DEFAULTS[k];
   }
+  const on = (p.effects && p.effects.on) || {};
+  S.fxOn = { tremolo: on.tremolo === true, vibrato: on.vibrato === true, delay: on.delay === true };
   pushSettingsToUI();
   setPresetStatus('Loaded ' + file.name + '.');
 }
@@ -1263,6 +1272,10 @@ function pushSettingsToUI() {
     $(id).value = S.fx[key];
     $(id).dispatchEvent(new Event('input'));
   }
+  $('fxTOn').checked = S.fxOn.tremolo;
+  $('fxVOn').checked = S.fxOn.vibrato;
+  $('fxDOn').checked = S.fxOn.delay;
+  applyFx();
 
   if (S.audioOn && S.source === 'sf') preloadInstrument();
   updateKeyLabels();
@@ -1299,6 +1312,15 @@ for (const [id, key, fmt] of FX_SLIDERS) {
   el.addEventListener('input', () => {
     S.fx[key] = Number(el.value);
     out.textContent = fmt(S.fx[key]);
+    applyFx();
+  });
+}
+
+for (const [id, key] of [['fxTOn', 'tremolo'], ['fxVOn', 'vibrato'], ['fxDOn', 'delay']]) {
+  const el = $(id);
+  el.checked = S.fxOn[key];
+  el.addEventListener('change', () => {
+    S.fxOn[key] = el.checked;
     applyFx();
   });
 }
