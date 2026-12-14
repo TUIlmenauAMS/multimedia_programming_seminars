@@ -132,6 +132,15 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .key.active .kc { color: var(--accent); }
 .kkeys-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
 
+/* ═══ FORMANT TABLE ═══ */
+.ftable { width: 100%; border-collapse: collapse; margin-top: 6px; font-family: var(--mono); font-size: 11px; }
+.ftable th { text-align: left; color: var(--text-2); font-weight: 400; padding: 3px 4px; }
+.ftable td { padding: 2px 3px; }
+.ftable input {
+  width: 100%; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 3px 4px; border-radius: 5px;
+  background: #0d0d14; color: var(--text); border: 1px solid var(--border);
+}
+
 /* ═══ SCOPE ═══ */
 #scope { display: block; width: 100%; height: 120px; border-radius: 8px; background: #0c0e14; border: 1px solid var(--border); }
 
@@ -428,12 +437,45 @@ details.info p { font-size: 12px; color: var(--text-2); line-height: 1.6; margin
     </div>
 
     <div class="card">
+      <div class="plabel">Talk box · shared settings</div>
+      <div class="seg" role="radiogroup" aria-label="Channels with the talk box">
+        <label><input type="radio" name="talkTarget" value="main"><span>Main</span></label>
+        <label><input type="radio" name="talkTarget" value="left"><span>Left</span></label>
+        <label><input type="radio" name="talkTarget" value="right"><span>Right</span></label>
+        <label><input type="radio" name="talkTarget" value="all"><span>All</span></label>
+      </div>
+      <div class="fx-group"><label class="fx-head"><input type="checkbox" id="talkOn"> Talk box on for the chosen channels</label></div>
+      <div class="row"><label class="lbl" for="talkSharp">Sharpness</label><input type="range" id="talkSharp" min="0.5" max="6" step="0.1"><span class="val" id="talkSharpVal"></span></div>
+      <div class="row"><label class="lbl" for="talkSmooth">Smoothing</label><input type="range" id="talkSmooth" min="0" max="300" step="1"><span class="val" id="talkSmoothVal"></span></div>
+      <div class="row"><label class="lbl" for="talkOpenMin">Closed at</label><input type="range" id="talkOpenMin" min="0" max="0.5" step="0.01"><span class="val" id="talkOpenMinVal"></span></div>
+      <div class="row"><label class="lbl" for="talkOpenMax">Open at</label><input type="range" id="talkOpenMax" min="0.1" max="1" step="0.01"><span class="val" id="talkOpenMaxVal"></span></div>
+      <div class="row"><label class="lbl" for="talkLipSens">Lips</label><input type="range" id="talkLipSens" min="0" max="2" step="0.01"><span class="val" id="talkLipSensVal"></span></div>
+      <div class="row"><label class="lbl" for="talkMix">Mix</label><input type="range" id="talkMix" min="0" max="1" step="0.01"><span class="val" id="talkMixVal"></span></div>
+      <div class="row"><label class="lbl" for="talkLevel">Level</label><input type="range" id="talkLevel" min="0" max="2" step="0.01"><span class="val" id="talkLevelVal"></span></div>
+      <div class="row"><label class="lbl" for="talkLost">Face lost</label>
+        <select id="talkLost"><option value="hold">Hold last vowel</option><option value="ah">Return to ah</option></select></div>
+      <table class="ftable">
+        <tr><th>Vowel</th><th>F1 Hz</th><th>F2 Hz</th><th>F3 Hz</th></tr>
+          <tr><th>ee</th><td><input type="number" id="talkF_0_0" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_0_1" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_0_2" min="50" max="5000" step="1"></td></tr>
+          <tr><th>eh</th><td><input type="number" id="talkF_1_0" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_1_1" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_1_2" min="50" max="5000" step="1"></td></tr>
+          <tr><th>ah</th><td><input type="number" id="talkF_2_0" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_2_1" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_2_2" min="50" max="5000" step="1"></td></tr>
+          <tr><th>oh</th><td><input type="number" id="talkF_3_0" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_3_1" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_3_2" min="50" max="5000" step="1"></td></tr>
+          <tr><th>oo</th><td><input type="number" id="talkF_4_0" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_4_1" min="50" max="5000" step="1"></td><td><input type="number" id="talkF_4_2" min="50" max="5000" step="1"></td></tr>
+        <tr><th>Bandwidth</th><td><input type="number" id="talkBW_0" min="10" max="500" step="1"></td><td><input type="number" id="talkBW_1" min="10" max="500" step="1"></td><td><input type="number" id="talkBW_2" min="10" max="500" step="1"></td></tr>
+        <tr><th>Level</th><td><input type="number" id="talkLV_0" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_1" min="0" max="2" step="0.01"></td><td><input type="number" id="talkLV_2" min="0" max="2" step="0.01"></td></tr>
+      </table>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnTalkReset">Reset formants</button></div>
+      <div class="map-hint">Mouth tracking comes from the Wah-wah card. The mouth places the sound on a vowel map: the jaw opens toward ah, pursed lips toward oo and oh, spread lips toward ee and eh. Each vowel row gives the peak frequencies. The bandwidth sets how sharp each peak is. Sharpness sets how quickly the vowel changes between positions.</div>
+    </div>
+
+    <div class="card">
       <details class="info">
         <summary>About this demo</summary>
         <p>In total mode the raised fingers of both hands add up to a count from 0 to 10, which selects one note of the scale. In separate mode each hand counts 0 to 5 on its own, with its own notes. In chord mode the left hand chooses a chord from the harmonic field of the scale (I to VII), and the right hand plays single notes.</p>
         <p>Each hand is tracked by the Hand Landmarker, which finds 21 landmarks per hand. Each finger is counted from the geometry of its joints. Counts are debounced so that short flickers do not change the sound. A hand that is out of view stops its sound.</p>
         <p>The ADSR envelope shapes every note. See Chapter 01 for the Web Audio envelope.</p>
         <p>The wah-wah is a resonant filter whose cutoff sweeps with the jaw. The Face Landmarker reads the jaw opening, and the cutoff follows it on an exponential curve, so the sweep sounds even across its range.</p>
+        <p>The talk box passes the sound through three formant filters, whose peaks set the vowel. The mouth blends between the five vowels ee, eh, ah, oh and oo, and each vowel's formant frequencies can be edited in the table.</p>
         <div class="credits">
           Hand tracking: MediaPipe (Google, Apache 2.0).<br>
           Instrument samples: FluidR3_GM via the MIDI.js soundfonts project (CC BY 3.0).<br>
@@ -528,6 +570,28 @@ const WAH_DEFAULTS = { on: false, target: 'main', type: 'bandpass', min: 350, ma
 const WAH_RANGES = { min: [200, 1000], max: [800, 5000], q: [0.5, 20], openMin: [0, 0.5],
   openMax: [0.1, 1], smooth: [0, 300], mix: [0, 1], level: [0, 2] };
 
+// Talk box: three formant filters that make vowel sounds. The mouth blends five vowels.
+// Each vowel has its formant frequencies F1, F2, F3 in Hz (the editable table). Typical adult values.
+const VOWEL_NAMES = ['ee', 'eh', 'ah', 'oh', 'oo'];
+// Where each vowel sits on the mouth map: x from spread lips (0) to rounded lips (1),
+// y from closed (0) to open jaw (1). These positions are fixed.
+const VOWEL_POS = [[0, 0], [0.2, 0.55], [0.5, 1], [0.8, 0.55], [1, 0]];
+const TALK_TABLE_DEFAULT = [[270, 2290, 3010], [530, 1840, 2480], [730, 1090, 2440], [570, 840, 2410], [300, 870, 2240]];
+const TALK_BW_DEFAULT = [80, 100, 150];       // bandwidth of F1, F2, F3 in Hz
+const TALK_LV_DEFAULT = [1, 0.7, 0.5];        // level of F1, F2, F3
+const TALK_DEFAULTS = { on: false, target: 'main', mix: 1, level: 1, smooth: 60, sharp: 2,
+  lipSens: 1, openMin: 0.05, openMax: 0.6, lost: 'hold' };
+const TALK_RANGES = { sharp: [0.5, 6], smooth: [0, 300], lipSens: [0, 2], openMin: [0, 0.5],
+  openMax: [0.1, 1], mix: [0, 1], level: [0, 2] };
+const FORMANT_RANGE = [50, 5000], BW_RANGE = [10, 500], LV_RANGE = [0, 2];
+
+function talkTable(src) { return VOWEL_NAMES.map((name, i) => ({ name, f: src ? src[i].slice() : TALK_TABLE_DEFAULT[i].slice() })); }
+// A fresh set of talk box settings. x and y are the mouth position (start: ah, the open jaw).
+function talkFresh() {
+  return { ...TALK_DEFAULTS, bw: TALK_BW_DEFAULT.slice(), lv: TALK_LV_DEFAULT.slice(),
+    table: talkTable(null), x: 0.5, y: 1 };
+}
+
 // Each channel starts with its own sound. The hands default to soundfont instruments.
 const CH_BASE = {
   main:  { source: 'wave', wave: 'triangle', inst: 'acoustic_grand_piano' },
@@ -568,6 +632,7 @@ const S = {
   editCh: 'main',
   ch: { main: defaultChannel('main'), left: defaultChannel('left'), right: defaultChannel('right') },
   wah: { ...WAH_DEFAULTS, pos: 0 },                // pos: 0 (dark) to 1 (bright), set by the jaw
+  talk: talkFresh(),
 };
 
 // Counting state per channel: the debounced count and the grace period for a missing hand
@@ -717,8 +782,25 @@ function buildChannel(name) {
   r.wahF = ctx.createBiquadFilter();
   r.wahWet = ctx.createGain();
   r.wahDry = ctx.createGain();
-  r.bus.connect(r.wahF); r.wahF.connect(r.wahWet); r.wahWet.connect(r.tremGain);
-  r.bus.connect(r.wahDry); r.wahDry.connect(r.tremGain);
+  r.wahSum = ctx.createGain();
+  r.bus.connect(r.wahF); r.wahF.connect(r.wahWet); r.wahWet.connect(r.wahSum);
+  r.bus.connect(r.wahDry); r.wahDry.connect(r.wahSum);
+  // Talk box: the wah output goes to a dry path and to three formant filters, which are mixed
+  // into a wet path. Both join at the tremolo.
+  r.talkDry = ctx.createGain();
+  r.talkWet = ctx.createGain();
+  r.talkF = [];
+  r.talkG = [];
+  r.wahSum.connect(r.talkDry); r.talkDry.connect(r.tremGain);
+  for (let k = 0; k < 3; k++) {
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    const g = ctx.createGain();
+    r.wahSum.connect(f); f.connect(g); g.connect(r.talkWet);
+    r.talkF.push(f);
+    r.talkG.push(g);
+  }
+  r.talkWet.connect(r.tremGain);
   r.tremGain.connect(r.dry);
   r.dry.connect(master);
   r.tremGain.connect(r.delay);
@@ -756,6 +838,107 @@ function applyFxCh(name) {
 function applyAllFx() {
   for (const n of CHANNELS) applyFxCh(n);
   applyAllWah();
+  applyAllTalk();
+}
+
+// ── Talk box ──
+const talkOnFor = name => S.talk.on && (S.talk.target === 'all' || S.talk.target === name);
+
+// Weights of the five vowels at the mouth position. Inverse-distance weighting makes the blend
+// move smoothly from one vowel to the next. A higher sharpness makes the change quicker.
+function talkWeights() {
+  const t = S.talk;
+  const w = VOWEL_POS.map(([vx, vy]) => 1 / Math.pow(Math.hypot(t.x - vx, t.y - vy) + 0.02, t.sharp));
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map(v => v / sum);
+}
+
+// The three formant frequencies at the current mouth position: the weighted table
+function talkFormants() {
+  const w = talkWeights();
+  return [0, 1, 2].map(k => S.talk.table.reduce((a, v, i) => a + w[i] * v.f[k], 0));
+}
+
+function dominantVowel() {
+  const w = talkWeights();
+  return S.talk.table[w.indexOf(Math.max(...w))].name;
+}
+
+// Move the formants of every channel. Q is frequency divided by bandwidth.
+function setTalkPos(x, y) {
+  S.talk.x = x;
+  S.talk.y = y;
+  if (!ctx) return;
+  const F = talkFormants(), t = ctx.currentTime, tc = Math.max(0.001, S.talk.smooth / 1000);
+  for (const n of CHANNELS) {
+    const r = RT[n];
+    if (!r || !r.talkF) continue;
+    for (let k = 0; k < 3; k++) {
+      r.talkF[k].frequency.setTargetAtTime(F[k], t, tc);
+      r.talkF[k].Q.setTargetAtTime(Math.max(0.5, F[k] / S.talk.bw[k]), t, tc);
+    }
+  }
+}
+
+// Push all talk box settings to one channel
+function applyTalkCh(name) {
+  const r = RT[name];
+  if (!ctx || !r || !r.talkF) return;
+  const t = S.talk, now = ctx.currentTime, on = talkOnFor(name);
+  const F = talkFormants(), tc = Math.max(0.001, t.smooth / 1000);
+  for (let k = 0; k < 3; k++) {
+    r.talkF[k].frequency.setTargetAtTime(F[k], now, tc);
+    r.talkF[k].Q.setTargetAtTime(Math.max(0.5, F[k] / t.bw[k]), now, tc);
+    r.talkG[k].gain.setTargetAtTime(t.lv[k], now, 0.02);
+  }
+  r.talkWet.gain.setTargetAtTime(on ? t.mix * t.level : 0, now, 0.02);
+  r.talkDry.gain.setTargetAtTime(on ? 1 - t.mix : 1, now, 0.02);
+}
+function applyAllTalk() { for (const n of CHANNELS) applyTalkCh(n); }
+
+// Read a talk box object from a preset. Missing or out-of-range values get their defaults.
+function readTalk(e) {
+  const src = (e && typeof e === 'object') ? e : {};
+  const out = talkFresh();
+  for (const k of Object.keys(TALK_RANGES)) {
+    if (typeof src[k] === 'number' && Number.isFinite(src[k])) out[k] = clamp(src[k], TALK_RANGES[k][0], TALK_RANGES[k][1]);
+  }
+  if (['main', 'left', 'right', 'all'].includes(src.target)) out.target = src.target;
+  if (['hold', 'ah'].includes(src.lost)) out.lost = src.lost;
+  if (typeof src.on === 'boolean') out.on = src.on;
+  const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(v => typeof v === 'number' && Number.isFinite(v));
+  if (nums(src.bw, 3)) out.bw = src.bw.map(v => clamp(v, BW_RANGE[0], BW_RANGE[1]));
+  if (nums(src.lv, 3)) out.lv = src.lv.map(v => clamp(v, LV_RANGE[0], LV_RANGE[1]));
+  if (Array.isArray(src.vowels) && src.vowels.length === 5 && src.vowels.every(v => v && nums(v.f, 3))) {
+    out.table = talkTable(src.vowels.map(v => v.f.map(f => clamp(f, FORMANT_RANGE[0], FORMANT_RANGE[1]))));
+  }
+  return out;
+}
+
+function presetTalk() {
+  const { x, y, table, ...rest } = S.talk;     // the mouth position is live data, not a setting
+  return { ...rest, vowels: table.map(v => ({ name: v.name, f: v.f.slice() })) };
+}
+
+// The talk box's numeric controls: id, setting, and how the value is shown
+const TALK_NUM = [
+  ['talkSharp',   'sharp',   v => v.toFixed(1)],
+  ['talkSmooth',  'smooth',  v => Math.round(v) + ' ms'],
+  ['talkOpenMin', 'openMin', v => v.toFixed(2)],
+  ['talkOpenMax', 'openMax', v => v.toFixed(2)],
+  ['talkLipSens', 'lipSens', v => v.toFixed(2)],
+  ['talkMix',     'mix',     v => v.toFixed(2)],
+  ['talkLevel',   'level',   v => v.toFixed(2)],
+];
+
+function pushTalkUI() {
+  const t = S.talk;
+  document.querySelector('input[name="talkTarget"][value="' + t.target + '"]').checked = true;
+  $('talkOn').checked = t.on;
+  $('talkLost').value = t.lost;
+  for (const [id, key, fmt] of TALK_NUM) { $(id).value = t[key]; $(id + 'Val').textContent = fmt(t[key]); }
+  t.table.forEach((v, i) => v.f.forEach((f, k) => { $('talkF_' + i + '_' + k).value = f; }));
+  for (let k = 0; k < 3; k++) { $('talkBW_' + k).value = t.bw[k]; $('talkLV_' + k).value = t.lv[k]; }
 }
 
 // ── Wah-wah ──
@@ -1616,7 +1799,7 @@ function chanData(name) {
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 4,
+    version: 5,
     mode: S.mode,
     scale: S.scale,
     root: S.root,
@@ -1627,6 +1810,7 @@ function presetData() {
     volume: S.vol,
     channels: { main: chanData('main'), left: chanData('left'), right: chanData('right') },
     wah: presetWah(),
+    talk: presetTalk(),
   };
 }
 
@@ -1679,7 +1863,7 @@ function presetProblem(p) {
   if (p.version === 1) {
     return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
   }
-  if (p.version === 2 || p.version === 3 || p.version === 4) {
+  if (p.version === 2 || p.version === 3 || p.version === 4 || p.version === 5) {
     const mode = LEGACY_MODES[p.mode] || p.mode;
     if (!MODES[mode]) return 'Unknown mode.';
     if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
@@ -1754,6 +1938,7 @@ async function loadPreset(file) {
   };
   S.vol = clamp(Number(p.volume) || 0, 0, 1);
   S.wah = readWah(p.wah);
+  S.talk = readTalk(p.talk);
   if (S.mode === 'total') S.editCh = 'main';
   else if (S.editCh === 'main') S.editCh = 'left';
 
@@ -1783,6 +1968,7 @@ function syncAllUI() {
   renderMapping();
   pushChannelUI();
   pushWahUI();
+  pushTalkUI();
   applyAllFx();
 }
 
@@ -1889,6 +2075,50 @@ function wireControls() {
     });
   }
   $('btnMouth').addEventListener('click', toggleMouth);
+
+  // Talk box: shared settings, applied to the channels chosen
+  document.querySelectorAll('input[name="talkTarget"]').forEach(r => r.addEventListener('change', e => {
+    S.talk.target = e.target.value; applyAllTalk();
+  }));
+  $('talkOn').addEventListener('change', e => { S.talk.on = e.target.checked; applyAllTalk(); });
+  $('talkLost').addEventListener('change', e => { S.talk.lost = e.target.value; });
+  for (const [id, key, fmt] of TALK_NUM) {
+    const el = $(id), out = $(id + 'Val');
+    el.addEventListener('input', () => {
+      S.talk[key] = Number(el.value);
+      out.textContent = fmt(S.talk[key]);
+      applyAllTalk();
+    });
+  }
+  // The formant table: a value is taken when its box is left
+  for (let v = 0; v < 5; v++) {
+    for (let k = 0; k < 3; k++) {
+      $('talkF_' + v + '_' + k).addEventListener('change', e => {
+        S.talk.table[v].f[k] = clamp(Number(e.target.value) || 0, FORMANT_RANGE[0], FORMANT_RANGE[1]);
+        e.target.value = S.talk.table[v].f[k];
+        applyAllTalk();
+      });
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    $('talkBW_' + k).addEventListener('change', e => {
+      S.talk.bw[k] = clamp(Number(e.target.value) || 0, BW_RANGE[0], BW_RANGE[1]);
+      e.target.value = S.talk.bw[k];
+      applyAllTalk();
+    });
+    $('talkLV_' + k).addEventListener('change', e => {
+      S.talk.lv[k] = clamp(Number(e.target.value) || 0, LV_RANGE[0], LV_RANGE[1]);
+      e.target.value = S.talk.lv[k];
+      applyAllTalk();
+    });
+  }
+  $('btnTalkReset').addEventListener('click', () => {
+    S.talk.table = talkTable(null);
+    S.talk.bw = TALK_BW_DEFAULT.slice();
+    S.talk.lv = TALK_LV_DEFAULT.slice();
+    pushTalkUI();
+    applyAllTalk();
+  });
 
   // Presets
   $('btnSavePreset').addEventListener('click', savePreset);
@@ -2013,22 +2243,33 @@ function stopMouth() {
 }
 
 // One processed frame of face data: the jaw sets the cutoff position
+// One processed frame of face data. The jaw sets the wah cutoff and the talk box's vowel height.
+// The lips set the talk box's vowel across: pursed lips toward oo, spread lips toward ee.
 function processFace(res) {
   const faces = res && res.faceBlendshapes;
   if (!faces || !faces.length) {
     faceSeen = false;
     if (S.wah.lost === 'min') setWahPos(0);
-    setWahStatus(S.wah.lost === 'min' ? 'No face: returning to minimum' : 'No face: holding position');
+    if (S.talk.lost === 'ah') setTalkPos(0.5, 1);
+    setWahStatus(S.wah.lost === 'min' || S.talk.lost === 'ah' ? 'No face: returning to rest' : 'No face: holding position');
     return;
   }
-  const jaw = faces[0].categories.find(c => c.categoryName === 'jawOpen');
-  const j = jaw ? jaw.score : 0;
+  const cat = name => { const e = faces[0].categories.find(c => c.categoryName === name); return e ? e.score : 0; };
+  const jaw = cat('jawOpen');
+  const round = Math.max(cat('mouthPucker'), cat('mouthFunnel'));
+  const spread = (cat('mouthSmileLeft') + cat('mouthSmileRight')) / 2;
   faceSeen = true;
+
   const w = S.wah;
-  let x = clamp((j - w.openMin) / Math.max(0.01, w.openMax - w.openMin), 0, 1);
-  if (w.invert) x = 1 - x;
-  setWahPos(x);
-  setWahStatus('Jaw ' + j.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz');
+  let wx = clamp((jaw - w.openMin) / Math.max(0.01, w.openMax - w.openMin), 0, 1);
+  setWahPos(w.invert ? 1 - wx : wx);
+
+  const t = S.talk;
+  const ty = clamp((jaw - t.openMin) / Math.max(0.01, t.openMax - t.openMin), 0, 1);
+  const tx = clamp(0.5 + 0.5 * (round - spread) * t.lipSens, 0, 1);
+  setTalkPos(tx, ty);
+
+  setWahStatus('Jaw ' + jaw.toFixed(2) + ' · ' + Math.round(wahFreq()) + ' Hz · vowel ' + dominantVowel());
 }
 
 function frame() {
