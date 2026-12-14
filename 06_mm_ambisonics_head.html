@@ -1,0 +1,3213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter 06 · MediaPipe — Head-Tracked Ambisonics</title>
+
+<!-- Three.js UMD — works on file:// and served origins alike -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- GLTFLoader — pinned to r128, works on file:// and served -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<!-- Resonance Audio UMD -->
+<script defer src="https://cdn.jsdelivr.net/npm/resonance-audio@1.0.0/build/resonance-audio.min.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #0d0f14;
+  --surface:      #161a22;
+  --border:       #252b38;
+  --text:         #d8dce6;
+  --muted:        #5a6175;
+  --accent:       #4f9cf9;
+  --accent2:      #a78bfa;
+  --green:        #34d399;
+  --orange:       #fb923c;
+  --red:          #f87171;
+  --mono:         'IBM Plex Mono', monospace;
+  --jb:           'JetBrains Mono', monospace;
+  --sans:         'IBM Plex Sans', sans-serif;
+  --panel-bg:     rgba(10,10,14,0.90);
+  --panel-border: rgba(255,255,255,0.08);
+  --panel-blur:   20px;
+  --src-a: #fb923c;
+  --src-b: #4fc3f7;
+  --src-c: #f87171;
+  --src-d: #a78bfa;
+  --src-e: #34d399;
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+/* ═══════════════════════════════════════════════════════════════
+   TOP BAR
+   Fixed navigation strip. Displays course identity, chapter
+   context, demo badge, and author credit.
+   ═══════════════════════════════════════════════════════════════ */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px;
+  background: rgba(13,15,20,0.96); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  display: flex; align-items: center; padding: 0 16px; gap: 10px; z-index: 200;
+}
+/* Identity block: logo + stacked text */
+#topbar .tb-identity { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+#topbar .tb-identity img { height: 30px; border-radius: 5px; display: block; }
+#topbar .tb-identity-text { display: flex; flex-direction: column; gap: 1px; }
+#topbar .tb-identity-line1 { font-family: var(--mono); font-size: 11px; color: var(--text); font-weight: 500; white-space: nowrap; letter-spacing: 0.03em; }
+#topbar .tb-identity-line2 { font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+#topbar .tb-sep { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+#topbar .tb-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+#topbar .tb-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(167,139,250,0.10); color: var(--accent2);
+  font-family: var(--mono); font-size: 10px; padding: 3px 10px;
+  border-radius: 20px; border: 1px solid rgba(167,139,250,0.28); white-space: nowrap; flex-shrink: 0;
+}
+#topbar .tb-spacer { flex: 1; }
+/* Author block: "Demo by Name [LinkedIn]" */
+#topbar .tb-author { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+#topbar .tb-author-label { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+#topbar .tb-author-name { font-family: var(--mono); font-size: 10px; color: var(--text); font-weight: 500; white-space: nowrap; }
+#topbar .tb-author .li-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(79,156,249,0.10); color: var(--accent); font-family: var(--mono);
+  font-size: 10px; padding: 2px 9px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+#topbar .tb-author .li-badge:hover { background: rgba(79,156,249,0.2); }
+
+/* ═══════════════════════════════════════════════════════════════
+   3D CANVAS MOUNT
+   Full-viewport container for the Three.js renderer. Sits behind
+   all UI panels at z-index 0.
+   ═══════════════════════════════════════════════════════════════ */
+#canvasMount {
+  position: fixed; top: 52px; left: 0; right: 0; bottom: 0; z-index: 0;
+}
+#canvasMount canvas { display: block; width: 100% !important; height: 100% !important; }
+
+/* ═══════════════════════════════════════════════════════════════
+   SOURCE LABEL OVERLAY
+   Transparent layer for the floating source name tags projected
+   from 3D world space into screen coordinates each frame.
+   ═══════════════════════════════════════════════════════════════ */
+#srcLabels { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 50; }
+.src-label {
+  position: absolute; transform: translate(-50%, -130%);
+  font-family: var(--mono); font-size: 10px; color: var(--text);
+  background: rgba(10,10,18,0.84); border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 4px; padding: 3px 7px; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.3s;
+}
+.src-label.visible { opacity: 1; }
+.src-label::after {
+  content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+  border: 3px solid transparent; border-top-color: rgba(255,255,255,0.09);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LOADING OVERLAY
+   Full-screen splash shown before the experience starts. Contains
+   course identity, asset upload controls, and the Start button.
+   Fades out once the audio engine is ready.
+   ═══════════════════════════════════════════════════════════════ */
+#loadOverlay {
+  position: fixed; inset: 0; background: #07080d;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 500; transition: opacity 0.6s ease;
+}
+#loadOverlay.hidden { opacity: 0; pointer-events: none; }
+
+.lo-inner {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: 100%; max-width: 860px; padding: 0 28px;
+}
+
+.lo-identity { display: flex; align-items: center; gap: 12px; }
+.lo-identity-logo { height: 34px; border-radius: 5px; }
+.lo-identity-text { display: flex; flex-direction: column; gap: 2px; }
+.lo-identity-course { font-family: var(--mono); font-size: 12px; color: var(--text); font-weight: 500; }
+.lo-identity-uni    { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+.lo-chapter { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; }
+.lo-title   { font-family: var(--sans); font-size: clamp(18px,2.6vw,26px); font-weight: 500; color: #f0f2f7; text-align: center; line-height: 1.2; }
+.lo-headphone { font-size: 26px; }
+.lo-hint    { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+.lo-progress-track { width: 220px; height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.lo-progress-fill  { height: 100%; background: var(--accent2); border-radius: 2px; transition: width 0.3s ease; width: 0%; }
+
+/* ── Upload panels row — side by side ── */
+#uploadsRow {
+  display: flex; gap: 10px; width: 100%; align-items: stretch;
+}
+
+/* ── Upload panel inside overlay ── */
+#uploadSection {
+  flex: 1; border: 1px solid var(--border);
+  border-radius: 10px; overflow: hidden;
+}
+.upload-header {
+  background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.upload-header-title { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.upload-header-note  { font-family: var(--mono); font-size: 10px; color: var(--muted); opacity: 0.65; }
+.upload-body { padding: 8px 12px; display: flex; flex-direction: column; gap: 7px; }
+.upload-row  { display: flex; align-items: center; gap: 8px; }
+.upload-src-dot  { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.upload-src-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.upload-src-name { font-family: var(--mono); font-size: 10.5px; color: var(--text); }
+.upload-src-filename { font-family: var(--mono); font-size: 9px; color: var(--accent); opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upload-btn {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+  border-radius: 5px; padding: 4px 10px; cursor: pointer;
+  transition: border-color 0.15s, color 0.15s; white-space: nowrap; flex-shrink: 0;
+}
+.upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+.upload-btn.loaded { border-color: var(--green); color: var(--green); }
+.upload-btn input[type=file] { display: none; }
+.upload-synth-note {
+  font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+  text-align: center; padding: 6px 12px 8px;
+  border-top: 1px solid var(--border); opacity: 0.65; line-height: 1.5;
+}
+
+/* Model upload section — always visible, side by side with audio */
+#modelUploadSection {
+  flex: 1; border: 1px solid var(--border);
+  border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+
+.lo-author-credit {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 2px;
+}
+.lo-author-credit strong { color: var(--text); }
+.lo-li-link {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 4px;
+  background: rgba(79,156,249,0.10); color: var(--accent); font-family: var(--mono);
+  font-size: 10px; padding: 2px 8px; border-radius: 20px;
+  border: 1px solid rgba(79,156,249,0.22); text-decoration: none; transition: background 0.15s;
+}
+.lo-li-link:hover { background: rgba(79,156,249,0.2); }
+
+.lo-start-btn {
+  display: none; align-items: center; gap: 8px;
+  padding: 11px 34px; background: transparent;
+  border: 1px solid var(--accent2); color: var(--accent2);
+  font-family: var(--mono); font-size: 13px; border-radius: 8px;
+  cursor: pointer; transition: background 0.2s, transform 0.1s;
+  letter-spacing: 0.04em;
+}
+.lo-start-btn:hover   { background: rgba(167,139,250,0.12); }
+.lo-start-btn:active  { transform: scale(0.98); }
+.lo-start-btn.visible { display: inline-flex; }
+.lo-start-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ═══════════════════════════════════════════════════════════════
+   GLASS PANEL
+   Base style shared by all sidebar panels. Provides the frosted-
+   glass appearance via backdrop-filter blur and a semi-transparent
+   dark background. All panels extend .gpanel.
+   ═══════════════════════════════════════════════════════════════ */
+.gpanel {
+  background: var(--panel-bg); border: 1px solid var(--panel-border);
+  backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
+  border-radius: 12px;
+}
+.gpanel-label {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  letter-spacing: 0.10em; text-transform: uppercase;
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--panel-border);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SIDEBAR LAYOUT
+   Two fixed columns flanking the central 3D canvas. Each column
+   is a single scrollable container so panels are always reachable
+   regardless of viewport height. Scroll events are stopped from
+   propagating to the canvas zoom handler.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Left column — single scrollable bar */
+#leftCol {
+  position: fixed; top: 60px; left: 14px; bottom: 14px;
+  width: 254px; display: flex; flex-direction: column; gap: 8px;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  z-index: 100; pointer-events: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.10) transparent;
+}
+#leftCol::-webkit-scrollbar { width: 4px; }
+#leftCol::-webkit-scrollbar-track { background: transparent; }
+#leftCol::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 2px; }
+#leftCol::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+#leftCol > * { pointer-events: auto; flex-shrink: 0; }
+
+/* Right column — single scrollable bar */
+#rightCol {
+  position: fixed; top: 60px; right: 14px; bottom: 14px;
+  width: 234px;
+  display: flex; flex-direction: column; gap: 8px;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  z-index: 100; pointer-events: none;
+  /* hide scrollbar track but keep it functional */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.10) transparent;
+}
+#rightCol::-webkit-scrollbar { width: 4px; }
+#rightCol::-webkit-scrollbar-track { background: transparent; }
+#rightCol::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 2px; }
+#rightCol::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+#rightCol > * { pointer-events: auto; flex-shrink: 0; }
+
+/* Info panel — natural height, column scrolls */
+#infoPanel { padding: 12px 14px; flex-shrink: 0; }
+.info-concept { font-size: 11.5px; color: var(--text); line-height: 1.65; margin-bottom: 10px; }
+.info-concept strong { color: var(--accent2); font-weight: 500; }
+.info-divider { height: 1px; background: var(--panel-border); margin: 10px 0; }
+.info-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.info-row:last-child { margin-bottom: 0; }
+.info-key { font-family: var(--mono); font-size: 10px; color: var(--accent); min-width: 70px; padding-top: 1px; flex-shrink: 0; }
+.info-val { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.5; }
+.info-collapse-btn {
+  display: flex; align-items: center; gap: 6px; cursor: pointer;
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--panel-border);
+  background: none; border-left: none; border-right: none; border-bottom: none;
+  width: 100%; text-align: left; transition: color 0.15s;
+}
+.info-collapse-btn:hover { color: var(--text); }
+#infoBody { overflow: hidden; transition: max-height 0.3s ease, opacity 0.3s ease; max-height: 900px; opacity: 1; }
+#infoBody.collapsed { max-height: 0; opacity: 0; }
+
+/* Polar panel sits below info in left col, pushes to bottom */
+#polarPanel { padding: 10px 12px; flex-shrink: 0; }
+#polarCanvases { display: flex; gap: 8px; justify-content: center; margin-bottom: 7px; }
+.polar-canvas-wrap  { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; }
+#polarCanvas, #elevCanvas { display: block; border-radius: 50%; width: 110px !important; height: 110px !important; }
+.polar-ring-label   { font-family: var(--mono); font-size: 9px; color: var(--muted); text-align: center; }
+.polar-explain      { font-family: var(--mono); font-size: 10px; color: var(--muted); text-align: center; margin-bottom: 7px; line-height: 1.4; }
+.source-legend      { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.src-leg-item       { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+.src-dot            { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.src-leg-item.inactive { opacity: 0.3; }
+
+/* Credits panel */
+#creditsPanel { padding: 8px 13px; flex-shrink: 0; }
+#creditsBody  { overflow: hidden; transition: max-height 0.4s ease, opacity 0.3s ease; max-height: 900px; opacity: 1; }
+#creditsBody.collapsed { max-height: 0; opacity: 0; }
+.credit-item  { display: flex; gap: 7px; align-items: flex-start; margin-bottom: 7px; }
+.credit-item:last-child { margin-bottom: 0; }
+.credit-emoji { font-size: 12px; flex-shrink: 0; line-height: 1.5; }
+.credit-text  { font-family: var(--mono); font-size: 9px; color: var(--muted); line-height: 1.55; }
+.credit-text strong { color: var(--text); font-weight: 500; }
+.credit-text a { color: var(--accent); text-decoration: none; }
+.credit-text a:hover { text-decoration: underline; }
+.credit-collapse-btn {
+  display: flex; align-items: center; gap: 6px; cursor: pointer;
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--panel-border);
+  background: none; border-left: none; border-right: none; border-bottom: none;
+  width: 100%; text-align: left; transition: color 0.15s;
+}
+.credit-collapse-btn:hover { color: var(--text); }
+
+/* HUD panel at top of right col */
+#hudPanel { padding: 11px 14px; flex-shrink: 0; }
+.hud-row  { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+.hud-row:last-child { margin-bottom: 0; }
+.hud-key  { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.hud-hint { font-family: var(--mono); font-size: 9px; color: var(--muted); opacity: 0.55; margin-left: 3px; }
+.hud-val  { font-family: var(--jb); font-size: 13px; color: var(--accent); letter-spacing: 0.03em; }
+.hud-val.purple { color: var(--accent2); }
+.hud-val.green  { color: var(--green); }
+.hud-val.orange { color: var(--orange); }
+.order-badge {
+  display: inline-block; background: rgba(167,139,250,0.14); color: var(--accent2);
+  font-family: var(--mono); font-size: 10px; padding: 2px 8px;
+  border-radius: 20px; border: 1px solid rgba(167,139,250,0.3);
+}
+
+/* Controls panel below HUD in right col */
+#ctrlPanel { padding: 11px 13px; flex-shrink: 0; }
+.ctrl-section { margin-bottom: 10px; }
+.ctrl-section:last-child { margin-bottom: 0; }
+.ctrl-label { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 7px; letter-spacing: 0.08em; text-transform: uppercase; }
+.ctrl-sublabel { font-family: var(--mono); font-size: 9px; color: var(--muted); opacity: 0.65; margin-top: 5px; line-height: 1.4; }
+.pill-row {
+  display: flex; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 24px; padding: 3px; gap: 2px;
+}
+.pill-btn {
+  flex: 1; border: none; background: transparent; color: var(--muted);
+  font-family: var(--mono); font-size: 11px; padding: 5px 0; border-radius: 20px;
+  cursor: pointer; transition: background 0.2s, color 0.2s; text-align: center;
+}
+.pill-btn.active        { background: var(--accent2); color: #0d0f14; font-weight: 500; }
+.pill-btn:hover:not(.active) { color: var(--text); }
+.action-btn {
+  width: 100%; padding: 9px 0; background: transparent; border: 1px solid var(--border);
+  color: var(--text); font-family: var(--mono); font-size: 12px; border-radius: 8px;
+  cursor: pointer; transition: border-color 0.2s, color 0.2s, background 0.2s; letter-spacing: 0.03em;
+}
+.action-btn:hover         { border-color: var(--accent);  color: var(--accent);  background: rgba(79,156,249,0.07); }
+.action-btn.playing       { border-color: var(--green);   color: var(--green);   background: rgba(52,211,153,0.08); }
+.action-btn.playing:hover { border-color: var(--green);   color: var(--green);   background: rgba(52,211,153,0.16); }
+
+/* Audio upload panel inside the demo (floating, right col bottom) */
+/* ── Mixer panel: Mute / Solo / Level per source ── */
+#mixPanel { padding: 11px 13px; flex-shrink: 0; }
+.mix-row { margin-bottom: 10px; transition: opacity 0.2s; }
+.mix-row:last-of-type { margin-bottom: 0; }
+.mix-row.soloed-out { opacity: 0.35; }
+.mix-row-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.mix-dot   { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.mix-label { font-family: var(--mono); font-size: 10.5px; color: var(--text); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mix-status { font-family: var(--mono); font-size: 8.5px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.mix-row-controls { display: flex; align-items: center; gap: 5px; }
+.mix-btn {
+  width: 20px; height: 20px; flex-shrink: 0; border-radius: 4px;
+  border: 1px solid var(--border); background: rgba(255,255,255,0.03);
+  color: var(--muted); font-family: var(--mono); font-size: 9px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.mix-btn:hover { border-color: var(--text); color: var(--text); }
+.mix-btn.mute.active { border-color: var(--red);    color: var(--red);    background: rgba(248,113,113,0.16); }
+.mix-btn.solo.active { border-color: var(--orange); color: var(--orange); background: rgba(251,146,60,0.16); }
+.mix-slider {
+  flex: 1; min-width: 0; height: 3px; -webkit-appearance: none; appearance: none;
+  background: var(--border); border-radius: 2px; outline: none; cursor: pointer;
+}
+.mix-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.mix-slider::-moz-range-thumb     { width: 11px; height: 11px; border-radius: 50%; background: var(--accent2); border: none; cursor: pointer; }
+.mix-pct { font-family: var(--jb); font-size: 9px; color: var(--muted); width: 30px; text-align: right; flex-shrink: 0; }
+.mix-upload-btn {
+  width: 20px; height: 20px; flex-shrink: 0; border-radius: 4px;
+  border: 1px solid var(--border); background: rgba(255,255,255,0.03);
+  color: var(--muted); font-size: 11px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: border-color 0.15s, color 0.15s;
+}
+.mix-upload-btn:hover  { border-color: var(--accent); color: var(--accent); }
+.mix-upload-btn.loaded { border-color: var(--green);  color: var(--green); }
+.mix-upload-btn input[type=file] { display: none; }
+.mix-note { font-family: var(--mono); font-size: 9px; color: var(--muted); opacity: 0.55; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--panel-border); line-height: 1.4; }
+
+/* ════════════════════════════════════════
+   MISC OVERLAYS
+   ════════════════════════════════════════ */
+#navHint {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--panel-bg); border: 1px solid var(--panel-border);
+  backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
+  border-radius: 24px; padding: 7px 20px; font-family: var(--mono); font-size: 11px;
+  color: var(--muted); z-index: 100; pointer-events: none;
+  transition: opacity 1.2s ease; white-space: nowrap;
+}
+#navHint.hidden { opacity: 0; }
+
+#orderFlash { position: fixed; inset: 52px 0 0 0; background: rgba(167,139,250,0.08); pointer-events: none; opacity: 0; z-index: 90; transition: opacity 0.08s; }
+
+#hrtfToast {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--panel-bg); border: 1px solid var(--panel-border);
+  backdrop-filter: blur(var(--panel-blur)); -webkit-backdrop-filter: blur(var(--panel-blur));
+  border-radius: 8px; padding: 10px 18px; z-index: 150; pointer-events: none;
+  font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap;
+  display: none; gap: 10px; align-items: center;
+}
+#hrtfToast.visible { display: flex; }
+.hrtf-spinner {
+  width: 12px; height: 12px; border: 2px solid rgba(167,139,250,0.3);
+  border-top-color: var(--accent2); border-radius: 50%;
+  animation: spin 0.8s linear infinite; flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Error */
+#errorBox { display: none; position: fixed; inset: 48px 0 0 0; background: var(--bg); align-items: center; justify-content: center; flex-direction: column; gap: 12px; z-index: 600; }
+#errorBox.visible { display: flex; }
+.err-icon  { font-size: 36px; }
+.err-title { font-family: var(--sans); font-size: 18px; color: var(--red); font-weight: 500; }
+.err-msg   { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: center; max-width: 460px; line-height: 1.6; }
+
+/* ═══════════════════════════════════════════════════════════════
+   HEAD TRACKING PANEL (Chapter 06)
+   ═══════════════════════════════════════════════════════════════ */
+#hdPanel { padding: 11px 13px; flex-shrink: 0; }
+.hd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--panel-border); }
+.hd-head .gpanel-label { margin: 0; padding: 0; border: none; }
+.hd-pill { font-family: var(--mono); font-size: 9px; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.hd-pill.on   { color: var(--green);  border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.08); }
+.hd-pill.warn { color: var(--orange); border-color: rgba(251,146,60,0.35); background: rgba(251,146,60,0.08); }
+.hd-preview { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #07080d; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 9px; }
+/* Video and overlay share one mirror transform, so the landmarks line up with the picture */
+#hdVideo, #hdCanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#hdVideo { opacity: 0; }
+#hdVideo.on { opacity: 1; }
+#hdCanvas { pointer-events: none; }
+.hd-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.hd-placeholder.hide { display: none; }
+.hd-countdown { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+.hd-countdown.show { display: flex; }
+.hd-cd-num { font-family: var(--jb); font-size: 46px; color: rgba(255,255,255,0.92); line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+.hd-cd-txt { font-family: var(--mono); font-size: 10px; color: rgba(255,255,255,0.85); text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+.hd-btn-row { display: flex; gap: 6px; margin-bottom: 8px; }
+.action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.hd-cal-state { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: -2px; }
+.hd-kbd { font-family: var(--mono); font-size: 9px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; color: var(--muted); }
+.hd-checks { display: flex; gap: 10px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.hd-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.hd-checks input { accent-color: var(--accent2); }
+.hd-toggle { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--text); margin-bottom: 4px; cursor: pointer; }
+.hd-toggle input { accent-color: var(--accent2); width: 14px; height: 14px; cursor: pointer; }
+.hd-toggle input:disabled { cursor: not-allowed; }
+.hd-exp { font-family: var(--mono); font-size: 8.5px; color: var(--orange); border: 1px solid rgba(251,146,60,0.35); border-radius: 10px; padding: 1px 6px; margin-left: 6px; }
+.hd-status { font-family: var(--mono); font-size: 9.5px; color: var(--text); line-height: 1.45; margin-top: 9px; min-height: 26px; }
+.hd-progress { height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+.hd-progress > div { height: 100%; width: 0%; background: var(--accent2); transition: width 0.3s ease; }
+#hdDiag { margin-top: 9px; border-top: 1px solid var(--panel-border); padding-top: 7px; }
+#hdDiag summary { font-family: var(--mono); font-size: 10px; color: var(--muted); cursor: pointer; list-style: none; }
+#hdDiag summary:hover { color: var(--text); }
+#hdDiagText { font-family: var(--jb); font-size: 9px; color: var(--muted); line-height: 1.55; white-space: pre; margin-top: 6px; overflow-x: auto; }
+.lo-camera-notice { font-family: var(--mono); font-size: 10px; color: var(--muted); text-align: center; line-height: 1.6; border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; max-width: 620px; }
+.lo-camera-notice strong { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<div id="topbar">
+  <!-- Identity block: logo + stacked course/university -->
+  <div class="tb-identity">
+    <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'">
+    <div class="tb-identity-text">
+      <div class="tb-identity-line1">Multimediaprogrammierung</div>
+      <div class="tb-identity-line2">Technische Universität Ilmenau</div>
+    </div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chapter">Chapter 06 · MediaPipe</div>
+  <div class="tb-badge">Demo 2 — Head-Tracked Ambisonics</div>
+  <div class="tb-spacer"></div>
+  <!-- Author block -->
+  <div class="tb-author">
+    <span class="tb-author-label">Demo created by</span>
+    <span class="tb-author-name">Renato Fera P.</span>
+    <a class="li-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+      LinkedIn
+    </a>
+  </div>
+</div>
+
+<!-- ── 3D Canvas ── -->
+<div id="canvasMount"></div>
+
+<!-- ── Source labels (projected from 3D) ── -->
+<div id="srcLabels"></div>
+
+<!-- ════════════════════════════════════════
+     LOADING OVERLAY — stays on top until "Start Experience"
+     ════════════════════════════════════════ -->
+<div id="loadOverlay">
+  <div class="lo-inner">
+
+    <div class="lo-identity">
+      <img src="ams_group_tui.png" alt="AMS TU Ilmenau" onerror="this.style.display='none'" class="lo-identity-logo">
+      <div class="lo-identity-text">
+        <div class="lo-identity-course">Multimediaprogrammierung</div>
+        <div class="lo-identity-uni">Technische Universität Ilmenau</div>
+      </div>
+    </div>
+
+    <div class="lo-chapter">Chapter 06 · MediaPipe</div>
+    <div class="lo-title">Head-Tracked Ambisonics</div>
+    <div class="lo-headphone">🎧</div>
+    <div class="lo-hint">Use headphones — spatial audio requires headphones<br>to perceive 3D positioning correctly.</div>
+    <div class="lo-camera-notice">Sit at a normal laptop distance with your head and shoulders in view of the camera.<br>The camera is only used after you press <strong>Start Camera</strong> inside the demo. No video is recorded or transmitted.</div>
+
+    <div class="lo-progress-track"><div class="lo-progress-fill" id="loProgress"></div></div>
+    <div class="lo-hint" id="loStatus" style="font-size:10px;">Loading…</div>
+
+    <!-- Upload panels: audio (always) + model (file:// only) — side by side -->
+    <div id="uploadsRow">
+    <div id="uploadSection">
+      <div class="upload-header">
+        <span class="upload-header-title">Audio Sources</span>
+        <span class="upload-header-note" id="uploadHeaderNote">checking…</span>
+      </div>
+      <div class="upload-body">
+        <div class="upload-row">
+          <div class="upload-src-dot" style="background:var(--src-a)"></div>
+          <div class="upload-src-info">
+            <span class="upload-src-name">Speech</span>
+            <span class="upload-src-filename">p020_freeform_speech_01.wav</span>
+          </div>
+          <label class="upload-btn" id="lbl-speech">
+            Upload
+            <input type="file" accept="audio/*" onchange="handleUpload(event,'speech')">
+          </label>
+        </div>
+        <div class="upload-row">
+          <div class="upload-src-dot" style="background:var(--src-b)"></div>
+          <div class="upload-src-info">
+            <span class="upload-src-name">Beep</span>
+            <span class="upload-src-filename">1298.mp3</span>
+          </div>
+          <label class="upload-btn" id="lbl-beep">
+            Upload
+            <input type="file" accept="audio/*" onchange="handleUpload(event,'beep')">
+          </label>
+        </div>
+        <div class="upload-row">
+          <div class="upload-src-dot" style="background:var(--src-c)"></div>
+          <div class="upload-src-info">
+            <span class="upload-src-name">Alarm</span>
+            <span class="upload-src-filename">3411.mp3</span>
+          </div>
+          <label class="upload-btn" id="lbl-alarm">
+            Upload
+            <input type="file" accept="audio/*" onchange="handleUpload(event,'alarm')">
+          </label>
+        </div>
+      </div>
+      <div class="upload-synth-note">Files next to the HTML are loaded automatically when served. Missing files use synthesized fallbacks — the demo always works.</div>
+    </div>
+
+    <!-- 3D model upload — shown only on file://, auto-fetched when served -->
+    <div id="modelUploadSection">
+      <div class="upload-header">
+        <span class="upload-header-title">3D Head Model</span>
+        <span class="upload-header-note" id="modelUploadNote">optional</span>
+      </div>
+      <div class="upload-body">
+        <div class="upload-row">
+          <div class="upload-src-dot" style="background:var(--accent2)"></div>
+          <div class="upload-src-info">
+            <span class="upload-src-name">Girl with Glasses</span>
+            <span class="upload-src-filename">girl_with_glasses.glb</span>
+          </div>
+          <label class="upload-btn" id="lbl-model">
+            Upload
+            <input type="file" accept=".glb,.gltf" onchange="handleModelUpload(event)">
+          </label>
+        </div>
+      </div>
+      <div class="upload-synth-note">Skip to use the built-in head placeholder instead. Expects girl_with_glasses.glb.</div>
+    </div>
+    </div><!-- /uploadsRow -->
+
+    <div class="lo-author-credit">
+      Demo by <strong>Renato Fera P.</strong> &nbsp;·&nbsp;
+      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener" class="lo-li-link">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+
+    <button class="lo-start-btn" id="startBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      Start Experience
+    </button>
+
+  </div>
+</div>
+
+<!-- ── Error display ── -->
+<div id="errorBox">
+  <div class="err-icon">⚠️</div>
+  <div class="err-title">Could not start demo</div>
+  <div class="err-msg" id="errMsg"></div>
+</div>
+
+<!-- ── HRTF loading toast ── -->
+<div id="hrtfToast">
+  <div class="hrtf-spinner"></div>
+  <span id="hrtfToastMsg">Loading binaural filters… ~15 seconds</span>
+</div>
+
+<!-- ════════════════════════════════════════
+     DEMO UI — hidden until onStart() completes
+     ════════════════════════════════════════ -->
+
+<!-- Left column: Polar ring + Info -->
+<div id="leftCol" style="display:none;">
+
+  <!-- Head Tracking (Chapter 06): first in the left column -->
+  <div class="gpanel" id="hdPanel">
+    <div class="hd-head">
+      <span class="gpanel-label">Head Tracking</span>
+      <span class="hd-pill" id="hdPill">OFF</span>
+    </div>
+
+    <div class="hd-preview">
+      <video id="hdVideo" muted playsinline></video>
+      <canvas id="hdCanvas" width="640" height="480"></canvas>
+      <div class="hd-placeholder" id="hdPlaceholder">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style="opacity:0.6"><path d="M9.5 6.5L8 8.5H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-3l-1.5-2h-5zM12 17a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+        Camera off
+      </div>
+      <div class="hd-countdown" id="hdCountdown"></div>
+    </div>
+
+    <div class="hd-btn-row">
+      <button class="action-btn" id="hdStartBtn" onclick="hdToggleCamera()">▶ Start Camera</button>
+    </div>
+    <div class="hd-btn-row">
+      <button class="action-btn" id="hdCalBtn" onclick="hdCalibrate()" disabled>Calibrate<span class="hd-kbd">C</span></button>
+    </div>
+    <div class="hd-cal-state" id="hdCalState">Not calibrated</div>
+
+    <div class="ctrl-section" style="margin-top:10px">
+      <div class="ctrl-label">Control mode</div>
+      <div class="pill-row">
+        <button class="pill-btn active" id="hdModeMouse" onclick="setHeadMode('mouse')">Mouse</button>
+        <button class="pill-btn" id="hdModeCam" onclick="setHeadMode('camera')" disabled>Camera</button>
+      </div>
+      <div class="ctrl-sublabel">Mouse: drag the head as in Chapter 05. Camera: your head drives it.</div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-label">Sensitivity <span id="hdSensVal" style="float:right">1.0×</span></div>
+      <input type="range" class="mix-slider" id="hdSens" min="0.5" max="3" step="0.1" value="1" oninput="hdSetSens(this.value)" style="width:100%">
+      <div class="ctrl-sublabel">1× = your real head angle</div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-label">Invert</div>
+      <div class="hd-checks">
+        <label><input type="checkbox" id="hdInvYaw" onchange="hdSetInvert()">Yaw</label>
+        <label><input type="checkbox" id="hdInvPitch" onchange="hdSetInvert()">Pitch</label>
+        <label><input type="checkbox" id="hdInvRoll" onchange="hdSetInvert()">Roll</label>
+      </div>
+      <div class="ctrl-sublabel">Flip an axis if the virtual head turns the wrong way</div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-label">Base offset</div>
+      <button class="action-btn" id="hdResetOff" onclick="hdResetOffset()" disabled>Reset offset (R)</button>
+      <div class="ctrl-sublabel">Left-drag sideways in Camera mode, or Q / E in 15° steps</div>
+    </div>
+
+    <div class="ctrl-section">
+      <label class="hd-toggle">
+        <span>360° mode<span class="hd-exp">experimental</span></span>
+        <input type="checkbox" id="hd360" onchange="hd360Changed(this)" disabled>
+      </label>
+      <div class="ctrl-sublabel">Uses body tracking to follow you when your face is out of view</div>
+    </div>
+
+    <div class="hd-status" id="hdStatus">Camera is off. The mouse works without it.</div>
+    <div class="hd-progress"><div id="hdProg"></div></div>
+
+    <details id="hdDiag">
+      <summary>Diagnostics</summary>
+      <pre id="hdDiagText">—</pre>
+    </details>
+  </div>
+
+  <div class="gpanel" id="polarPanel">
+    <div class="gpanel-label">Sound Field · Spatial Views</div>
+    <div id="polarCanvases">
+      <div class="polar-canvas-wrap">
+        <canvas id="polarCanvas" width="140" height="140"></canvas>
+        <div class="polar-ring-label">Horizontal Plane</div>
+      </div>
+      <div class="polar-canvas-wrap">
+        <canvas id="elevCanvas" width="140" height="140"></canvas>
+        <div class="polar-ring-label">Vertical Plane</div>
+      </div>
+    </div>
+    <div class="polar-explain">Energy per direction · White needle = listening direction</div>
+    <div class="source-legend" id="srcLegend">
+      <div class="src-leg-item" id="leg-a"><div class="src-dot" style="background:var(--src-a)"></div>A · Speech</div>
+      <div class="src-leg-item" id="leg-b"><div class="src-dot" style="background:var(--src-b)"></div>B · Beep</div>
+      <div class="src-leg-item" id="leg-c"><div class="src-dot" style="background:var(--src-c)"></div>C · Alarm</div>
+      <div class="src-leg-item" id="leg-d"><div class="src-dot" style="background:var(--src-d)"></div>D · Rumble</div>
+      <div class="src-leg-item" id="leg-e"><div class="src-dot" style="background:var(--src-e)"></div>E · Shimmer ↑</div>
+    </div>
+  </div>
+
+  <div class="gpanel" id="infoPanel">
+    <div class="gpanel-label">About this demo</div>
+    <div id="infoBody">
+      <div class="info-concept">
+        <strong>Ambisonics</strong> encodes the sources into one 360° <strong>sound field</strong>. The field belongs to the space, not to the listener: the glowing sphere shows where its energy arrives from. The <strong>head</strong> at the centre is the listener inside that field.
+      </div>
+      <div class="info-concept">
+        In <strong>Camera</strong> mode your own head becomes the listener. The field stays where it is and only the listener turns. Switch between Mouse and Camera to compare the two.
+      </div>
+      <div class="info-concept">
+        <strong>How it works.</strong> MediaPipe's Face Landmarker finds facial landmarks and fits a 3D face to them. The fit gives a rotation matrix, which is converted into yaw, pitch and roll, smoothed, and written to the listener.
+      </div>
+      <div class="info-concept">
+        <strong>Calibration</strong> defines "facing the screen" as 0°. A laptop webcam sits above the screen, so without it the head would look tilted.
+      </div>
+      <div class="info-concept">
+        <strong>The limit.</strong> A face model needs a visible face. Tracking degrades past about ±60° of head turn and is lost when you face away. 360° mode adds body tracking from the shoulders to cover that gap. Its accuracy is roughly 10–20°: enough to hear a source move from front to back, not enough for precise localisation.
+      </div>
+      <div class="info-divider"></div>
+      <div class="info-row"><span class="info-key">Camera</span><span class="info-val">Your head drives the listener (after Start Camera)</span></div>
+      <div class="info-row"><span class="info-key">Calibrate (C)</span><span class="info-val">Set the current pose as 0°</span></div>
+      <div class="info-row"><span class="info-key">Sensitivity</span><span class="info-val">Scale your real angle. 1× = 1:1</span></div>
+      <div class="info-row"><span class="info-key">Base offset</span><span class="info-val">Left-drag sideways, Q / E in 15° steps, R resets</span></div>
+      <div class="info-row"><span class="info-key">Invert</span><span class="info-val">Flip an axis if the head turns the wrong way</span></div>
+      <div class="info-row"><span class="info-key">360° mode</span><span class="info-val">Body tracking, experimental</span></div>
+      <div class="info-row"><span class="info-key">Drag</span><span class="info-val">Mouse mode: rotate the head · right-drag orbits the camera</span></div>
+      <div class="info-row"><span class="info-key">Scroll</span><span class="info-val">Zoom in / out on the canvas</span></div>
+      <div class="info-row"><span class="info-key">Order 1→3</span><span class="info-val">More channels = sharper spatial resolution</span></div>
+      <div class="info-row"><span class="info-key">Mixer</span><span class="info-val">Mute, solo or set the level of any of the 5 sources</span></div>
+    </div>
+    <button class="info-collapse-btn" id="infoCollapseBtn" onclick="toggleInfoPanel()">
+      <svg id="infoCollapseArrow" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style="transition:transform 0.3s"><path d="M7 10l5 5 5-5z"/></svg>
+      <span id="infoCollapseLabel">Hide explanation</span>
+    </button>
+  </div>
+
+</div>
+
+<!-- Right column: HUD + Controls + Audio upload -->
+<div id="rightCol" style="display:none;">
+
+  <div class="gpanel" id="hudPanel">
+    <div class="gpanel-label">Listener State</div>
+    <div class="hud-row">
+      <span class="hud-key">Azimuth <span class="hud-hint">left/right</span></span>
+      <span class="hud-val" id="hudAz">0.0°</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Elevation <span class="hud-hint">up/down</span></span>
+      <span class="hud-val" id="hudEl">0.0°</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Roll <span class="hud-hint">tilt</span></span>
+      <span class="hud-val" id="hudRoll">0.0°</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Base offset <span class="hud-hint">Q/E</span></span>
+      <span class="hud-val" id="hudBase">0.0°</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Tracking source</span>
+      <span class="hud-val purple" id="hudTrack">MOUSE</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Order <span class="hud-hint">channels</span></span>
+      <span class="hud-val purple" id="hudOrder"><span class="order-badge">Order 3 — 16ch</span></span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Active sources</span>
+      <span class="hud-val green" id="hudSrc">5</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">Audio</span>
+      <span class="hud-val orange" id="hudCtx">paused</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-key">FPS</span>
+      <span class="hud-val" id="hudFps">–</span>
+    </div>
+  </div>
+
+  <div class="gpanel" id="ctrlPanel">
+    <div class="gpanel-label">Controls</div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-label">Ambisonic Order</div>
+      <div class="pill-row">
+        <button class="pill-btn" id="ord1Btn" onclick="setOrder(1)">1st — 4ch</button>
+        <button class="pill-btn active" id="ord3Btn" onclick="setOrder(3)">3rd — 16ch</button>
+      </div>
+      <div class="ctrl-sublabel">Order 1: wide, blurry · Order 3: sharp, precise. Use headphones.</div>
+    </div>
+
+    <div class="ctrl-section">
+      <button class="action-btn" id="audioToggleBtn" onclick="toggleAudio()">▶ Start Audio</button>
+    </div>
+  </div>
+
+  <!-- Per-source Mute / Solo / Level mixer (always accessible) -->
+  <div class="gpanel" id="mixPanel">
+    <div class="gpanel-label">Audio Sources · Mixer</div>
+
+    <div class="mix-row" id="mixrow-A">
+      <div class="mix-row-top">
+        <span class="mix-dot" style="background:var(--src-a)"></span>
+        <span class="mix-label">A · Speech</span>
+        <span class="mix-status" id="st-speech"></span>
+      </div>
+      <div class="mix-row-controls">
+        <button class="mix-btn mute" id="mute-A" onclick="toggleMute('A')" title="Mute">M</button>
+        <button class="mix-btn solo" id="solo-A" onclick="toggleSolo('A')" title="Solo">S</button>
+        <input type="range" class="mix-slider" id="level-A" min="0" max="150" value="100" oninput="setLevel('A', this.value)">
+        <span class="mix-pct" id="pct-A">100%</span>
+        <label class="mix-upload-btn" id="aup-speech" title="Replace audio file">⇪<input type="file" accept="audio/*" onchange="handleUploadLive(event,'speech')"></label>
+      </div>
+    </div>
+
+    <div class="mix-row" id="mixrow-B">
+      <div class="mix-row-top">
+        <span class="mix-dot" style="background:var(--src-b)"></span>
+        <span class="mix-label">B · Beep</span>
+        <span class="mix-status" id="st-beep"></span>
+      </div>
+      <div class="mix-row-controls">
+        <button class="mix-btn mute" id="mute-B" onclick="toggleMute('B')" title="Mute">M</button>
+        <button class="mix-btn solo" id="solo-B" onclick="toggleSolo('B')" title="Solo">S</button>
+        <input type="range" class="mix-slider" id="level-B" min="0" max="150" value="100" oninput="setLevel('B', this.value)">
+        <span class="mix-pct" id="pct-B">100%</span>
+        <label class="mix-upload-btn" id="aup-beep" title="Replace audio file">⇪<input type="file" accept="audio/*" onchange="handleUploadLive(event,'beep')"></label>
+      </div>
+    </div>
+
+    <div class="mix-row" id="mixrow-C">
+      <div class="mix-row-top">
+        <span class="mix-dot" style="background:var(--src-c)"></span>
+        <span class="mix-label">C · Alarm</span>
+        <span class="mix-status" id="st-alarm"></span>
+      </div>
+      <div class="mix-row-controls">
+        <button class="mix-btn mute" id="mute-C" onclick="toggleMute('C')" title="Mute">M</button>
+        <button class="mix-btn solo" id="solo-C" onclick="toggleSolo('C')" title="Solo">S</button>
+        <input type="range" class="mix-slider" id="level-C" min="0" max="150" value="100" oninput="setLevel('C', this.value)">
+        <span class="mix-pct" id="pct-C">100%</span>
+        <label class="mix-upload-btn" id="aup-alarm" title="Replace audio file">⇪<input type="file" accept="audio/*" onchange="handleUploadLive(event,'alarm')"></label>
+      </div>
+    </div>
+
+    <div class="mix-row" id="mixrow-D">
+      <div class="mix-row-top">
+        <span class="mix-dot" style="background:var(--src-d)"></span>
+        <span class="mix-label">D · Rumble</span>
+      </div>
+      <div class="mix-row-controls">
+        <button class="mix-btn mute" id="mute-D" onclick="toggleMute('D')" title="Mute">M</button>
+        <button class="mix-btn solo" id="solo-D" onclick="toggleSolo('D')" title="Solo">S</button>
+        <input type="range" class="mix-slider" id="level-D" min="0" max="150" value="100" oninput="setLevel('D', this.value)">
+        <span class="mix-pct" id="pct-D">100%</span>
+      </div>
+    </div>
+
+    <div class="mix-row" id="mixrow-E">
+      <div class="mix-row-top">
+        <span class="mix-dot" style="background:var(--src-e)"></span>
+        <span class="mix-label">E · Shimmer ↑</span>
+      </div>
+      <div class="mix-row-controls">
+        <button class="mix-btn mute" id="mute-E" onclick="toggleMute('E')" title="Mute">M</button>
+        <button class="mix-btn solo" id="solo-E" onclick="toggleSolo('E')" title="Solo">S</button>
+        <input type="range" class="mix-slider" id="level-E" min="0" max="150" value="100" oninput="setLevel('E', this.value)">
+        <span class="mix-pct" id="pct-E">100%</span>
+      </div>
+    </div>
+
+    <div class="mix-note">Mute / solo any source, or drag a level to balance the mix. Speech, Beep and Alarm (⇪) can also be swapped live.</div>
+  </div>
+
+  <div class="gpanel" id="creditsPanel">
+    <div class="gpanel-label">Credits</div>
+    <div id="creditsBody" class="collapsed">
+      <div class="credit-item">
+        <span class="credit-emoji">🧑‍🦱</span>
+        <span class="credit-text">
+          <strong>Girl with Glasses</strong> — 3D model by <strong>nnhhaadd</strong>.<br>
+          <a href="https://skfb.ly/6sHPX" target="_blank" rel="noopener">Sketchfab ↗</a>.
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+        </span>
+      </div>
+      <div class="credit-item">
+        <span class="credit-emoji">🚨</span>
+        <span class="credit-text">
+          <strong>Alarm</strong> — Fire alarm sound effect.<br>
+          <a href="https://bigsoundbank.com/detail-3411.html" target="_blank" rel="noopener">BigSoundBank.com #3411 ↗</a>. Free with attribution.
+        </span>
+      </div>
+      <div class="credit-item">
+        <span class="credit-emoji">🔔</span>
+        <span class="credit-text">
+          <strong>Beep</strong> — Electronic beep sound effect.<br>
+          <a href="https://bigsoundbank.com/detail-1298.html" target="_blank" rel="noopener">BigSoundBank.com #1298 ↗</a>. Free with attribution.
+        </span>
+      </div>
+      <div class="credit-item">
+        <span class="credit-emoji">🗣</span>
+        <span class="credit-text">
+          <strong>Speech</strong> — EARS dataset, speaker p020 (freeform).<br>
+          J. Richter et al., "EARS: An Anechoic Fullband Speech Dataset…," Interspeech 2024.<br>
+          <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>.
+          Converted to mono and level-normalised at playback.<br>
+          <a href="https://sp-uhh.github.io/ears_dataset/" target="_blank" rel="noopener">Source ↗</a>
+        </span>
+      </div>
+      <div class="credit-item">
+        <span class="credit-emoji">🎥</span>
+        <span class="credit-text">
+          <strong>MediaPipe</strong> — Google, Apache 2.0.<br>
+          Face Landmarker (face_landmarker.task, float16) and Pose Landmarker lite (pose_landmarker_lite.task, float16).<br>
+          <a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener">MediaPipe ↗</a>.
+          <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0 ↗</a>
+        </span>
+      </div>
+    </div>
+    <button class="credit-collapse-btn" id="creditsCollapseBtn" onclick="toggleCreditsPanel()">
+      <svg id="creditsCollapseArrow" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style="transition:transform 0.3s;transform:rotate(-90deg)"><path d="M7 10l5 5 5-5z"/></svg>
+      <span id="creditsCollapseLabel">Show credits</span>
+    </button>
+  </div>
+
+</div>
+
+<!-- ── Misc overlays ── -->
+<div id="navHint">Left-drag: head (Mouse) or base offset (Camera) &nbsp;·&nbsp; Right-drag: orbit &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; C: calibrate &nbsp;·&nbsp; Q/E: offset</div>
+<div id="orderFlash"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// GLOBALS
+// ═══════════════════════════════════════════════════════════════════════════
+let renderer, scene, camera, composer, clock;
+let ambiSphere, ambiColorsAttr, vertexDirs, wireSphere;
+let headGroup, headEuler;
+let labelElements = [];
+
+// GLB model state
+let glbArrayBuffer = null;       // ArrayBuffer from upload or auto-fetch
+let glbLoadPromise  = null;      // Promise tracked in pendingLoadPromises
+let headModelLoaded = false;     // true once GLTFLoader placed the model
+
+// Sources placed at clearly distinct, well-separated directions on a sphere
+// of radius ~3 so they sit just outside the ambi-sphere (r=1.5) and are
+// visible even at the default camera distance.
+//   A Speech      — front-left,  slight elevation   (-45° az, +20° el)
+//   B Beep        — right,        ear level           (+90° az,   0° el)
+//   C Alarm       — rear,         high elevation      (180° az, +45° el)
+//   D Rumble      — front-right,  below ear level     (+45° az, -30° el)
+//   E Shimmer     — directly above                    (  0° az, +90° el)
+const R3 = 3.0;
+const SOURCES = [
+  { id:'A', label:'Speech',      color:0xfb923c, pos:[ -R3*Math.sin(Math.PI/4)*Math.cos(20*Math.PI/180),  R3*Math.sin(20*Math.PI/180), -R3*Math.cos(Math.PI/4)*Math.cos(20*Math.PI/180)], file:'p020_freeform_speech_01.wav', uploadKey:'speech', muted:false, solo:false, userLevel:1.0 },
+  { id:'B', label:'Beep',        color:0x4fc3f7, pos:[ R3, 0, 0],                                                                                                                         file:'1298.mp3',                   uploadKey:'beep',   muted:false, solo:false, userLevel:1.0 },
+  { id:'C', label:'Alarm',       color:0xf87171, pos:[ 0,  R3*Math.sin(45*Math.PI/180),  R3*Math.cos(45*Math.PI/180)],                                                                    file:'3411.mp3',                   uploadKey:'alarm',  muted:false, solo:false, userLevel:1.0 },
+  { id:'D', label:'Rumble',      color:0xa78bfa, pos:[ R3*Math.sin(Math.PI/4)*Math.cos(30*Math.PI/180), -R3*Math.sin(30*Math.PI/180), -R3*Math.cos(Math.PI/4)*Math.cos(30*Math.PI/180)], file:null,                         uploadKey:null,     muted:false, solo:false, userLevel:1.0 },
+  { id:'E', label:'Shimmer',     color:0x34d399, pos:[ 0,  R3, 0],                                                                                                                         file:null,                         uploadKey:null,     muted:false, solo:false, userLevel:1.0 },
+];
+
+// Every source funnels down to this same trim level before the user's
+// Mute/Solo/Level controls and Resonance Audio's distance rolloff are
+// applied, so the five sources start out balanced instead of each having
+// its own hand-tuned constant. Real uploaded/fetched files are additionally
+// scaled by computeNormalizationGain() (see below) to bring their peak up
+// to match this same baseline.
+const BASE_SOURCE_GAIN = 0.5;
+
+// Pre-start: ArrayBuffers from file uploads
+const uploadedBuffers = { speech:null, beep:null, alarm:null };
+
+// Tracks in-flight async loads (auto-fetch + manual uploads) so onStart()
+// can wait for them to finish before deciding a file is "missing" and
+// falling back to synthesis. Without this, a large file (e.g. the speech
+// .wav) that is still being read when "Start Experience" is clicked gets
+// silently replaced by the synth fallback, even though it was uploaded.
+const pendingLoadPromises = [];
+
+let audioContext   = null;
+let resonanceAudio = null;
+let masterGain     = null;
+let currentOrder   = 3;
+let rebuildInProgress = false;
+let audioStarted   = false;
+let hrtfReady      = false;
+
+let polarCtx = null, elevCtx = null;
+
+let headEulerYaw = 0, headEulerPitch = 0, headEulerRoll = 0;
+let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+
+// Camera orbit spherical coordinates
+let cameraTheta  = 0;     // azimuth (radians)
+let cameraPhi    = 0.15;  // elevation (radians)
+let cameraRadius = 4.5;   // distance from origin
+
+let orderExponent  = 6;
+const VIRIDIS      = new Float32Array(256 * 3);
+const srcDirs      = [];
+const ENERGY_SCALE = 0.28;
+
+// ─── Three.js post-processing classes (loaded via UMD addons alternative)
+// r128 UMD does not ship EffectComposer in the main bundle.
+// We implement a minimal inline pass-through composer so the scene renders.
+// This avoids CDN addon imports that break on file://.
+class MinimalComposer {
+  constructor(renderer, scene, camera) {
+    this._renderer = renderer;
+    this._scene    = scene;
+    this._camera   = camera;
+    // Bloom via renderer tone mapping (approximated)
+  }
+  setSize(w, h) { this._renderer.setSize(w, h); }
+  render()      { this._renderer.render(this._scene, this._camera); }
+}
+
+// ─── Helpers
+function setSrcStatus(key, msg, ok) {
+  const el = document.getElementById('st-' + key);
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+function showError(msg) {
+  document.getElementById('loadOverlay').style.display = 'none';
+  document.getElementById('errMsg').textContent = msg;
+  document.getElementById('errorBox').classList.add('visible');
+}
+function setProgress(pct, msg) {
+  document.getElementById('loProgress').style.width = pct + '%';
+  if (msg) document.getElementById('loStatus').textContent = msg;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BOOTSTRAP — wait for THREE and ResonanceAudio (both deferred)
+// ═══════════════════════════════════════════════════════════════════════════
+function checkDeps() {
+  if (typeof THREE === 'undefined') {
+    showError('Three.js failed to load. Check your internet connection.');
+    return;
+  }
+  if (typeof ResonanceAudio === 'undefined') {
+    setTimeout(checkDeps, 50);
+    return;
+  }
+  if (!window.AudioContext && !window.webkitAudioContext) {
+    showError('Web Audio API not supported. Use Chrome 120+, Firefox 120+, or Edge 120+.');
+    return;
+  }
+  const testCanvas = document.createElement('canvas');
+  if (!testCanvas.getContext('webgl2') && !testCanvas.getContext('webgl')) {
+    showError('WebGL not supported. Use Chrome 120+, Firefox 120+, or Edge 120+.');
+    return;
+  }
+  initRenderer();
+}
+
+// Start dependency check after DOM is ready and scripts have had time to load
+window.addEventListener('DOMContentLoaded', () => setTimeout(checkDeps, 100));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDIO FILE AUTO-FETCH (served context only — not file://)
+// ═══════════════════════════════════════════════════════════════════════════
+const isFileProtocol = location.protocol === 'file:';
+
+function tryAutoFetch() {
+  if (isFileProtocol) {
+    document.getElementById('uploadHeaderNote').textContent = 'upload files or use synth fallbacks';
+    return;
+  }
+  // Served: also auto-fetch the GLB model from the same directory
+  document.getElementById('modelUploadNote').textContent = 'fetching…';
+  glbLoadPromise = fetch('girl_with_glasses.glb')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(buf => {
+      glbArrayBuffer = buf;
+      document.getElementById('modelUploadNote').textContent = '✓ loaded';
+    })
+    .catch(() => {
+      document.getElementById('modelUploadNote').textContent = 'not found — using fallback';
+    });
+  pendingLoadPromises.push(glbLoadPromise);
+
+  // Served: attempt to fetch each audio file from the same directory
+  document.getElementById('uploadHeaderNote').textContent = 'fetching from server…';
+  let loaded = 0, total = 0;
+  SOURCES.filter(s => s.file && s.uploadKey).forEach(src => {
+    total++;
+    const p = fetch(src.file)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(buf => {
+        uploadedBuffers[src.uploadKey] = buf;
+        loaded++;
+        const btn = document.getElementById('lbl-' + src.uploadKey);
+        if (btn) { btn.textContent = '✓ ' + src.file.slice(0, 18); btn.classList.add('loaded'); }
+        if (loaded === total) document.getElementById('uploadHeaderNote').textContent = 'all files loaded ✓';
+      })
+      .catch(() => {
+        // Silently fall back to synthesis for this source
+        if (++loaded === total) {
+          const anyFailed = SOURCES.some(s => s.uploadKey && !uploadedBuffers[s.uploadKey]);
+          document.getElementById('uploadHeaderNote').textContent = anyFailed ? 'some files missing — synth used' : 'all files loaded ✓';
+        }
+      });
+    pendingLoadPromises.push(p);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PRE-START UPLOAD HANDLER
+// ═══════════════════════════════════════════════════════════════════════════
+function handleUpload(event, key) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const btn = document.getElementById('lbl-' + key);
+  btn.textContent = '…';
+  // Wrapped in a promise, tracked in pendingLoadPromises, so onStart() can
+  // await it. Large files (like the speech .wav) take noticeably longer to
+  // read than the small beep/alarm mp3s, so without this the user could hit
+  // "Start Experience" before this finishes and silently get the synth
+  // fallback instead of their uploaded file.
+  const p = new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      uploadedBuffers[key] = e.target.result;
+      btn.textContent = '✓ ' + file.name.slice(0, 16) + (file.name.length > 16 ? '…' : '');
+      btn.classList.add('loaded');
+      // Re-add hidden input
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'audio/*'; inp.style.display = 'none';
+      inp.onchange = (ev) => handleUpload(ev, key);
+      btn.appendChild(inp);
+      resolve();
+    };
+    reader.onerror = () => { btn.textContent = '✗ Error'; resolve(); };
+    reader.readAsArrayBuffer(file);
+  });
+  pendingLoadPromises.push(p);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODEL UPLOAD HANDLER (pre-start, file:// only)
+// ═══════════════════════════════════════════════════════════════════════════
+function handleModelUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const btn  = document.getElementById('lbl-model');
+  const note = document.getElementById('modelUploadNote');
+  btn.textContent = '…';
+  const p = new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      glbArrayBuffer = e.target.result;
+      btn.textContent = '✓ ' + file.name.slice(0, 16) + (file.name.length > 16 ? '…' : '');
+      btn.classList.add('loaded');
+      note.textContent = '✓ ready';
+      // Re-attach hidden input
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.glb,.gltf'; inp.style.display = 'none';
+      inp.onchange = handleModelUpload;
+      btn.appendChild(inp);
+      resolve();
+    };
+    reader.onerror = () => { btn.textContent = '✗ Error'; resolve(); };
+    reader.readAsArrayBuffer(file);
+  });
+  pendingLoadPromises.push(p);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LIVE UPLOAD HANDLER (inside the demo, hot-swaps the source)
+// ═══════════════════════════════════════════════════════════════════════════
+function handleUploadLive(event, key) {
+  const file = event.target.files[0];
+  if (!file || !audioContext) return;
+  const btn = document.getElementById('aup-' + key);
+  btn.textContent = '…';
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const buffer = await audioContext.decodeAudioData(e.target.result.slice(0));
+      const srcIdx = SOURCES.findIndex(s => s.uploadKey === key);
+      if (srcIdx < 0) return;
+      const src = SOURCES[srcIdx];
+      // Stop old nodes
+      if (src.bufNode) { try { src.bufNode.stop(); } catch(ex) {} src.bufNode = null; }
+      if (src.oscNodes) { src.oscNodes.forEach(n => { try { n.stop(); } catch(ex) {} }); src.oscNodes = null; }
+      if (src.trimGain) { try { src.trimGain.disconnect(); } catch(ex) {} }
+      // Create new buffer node
+      src.buffer = buffer;
+      const norm = computeNormalizationGain(buffer);
+      src.trimGain = audioContext.createGain(); src.trimGain.gain.value = BASE_SOURCE_GAIN * norm;
+      src.bufNode  = audioContext.createBufferSource();
+      src.bufNode.buffer = buffer; src.bufNode.loop = true;
+      src.bufNode.connect(src.trimGain);
+      src.trimGain.connect(src.analyser);
+      src.bufNode.start();   // context may be suspended; it will sound once resumed
+      setSrcStatus(key, '✓ ' + buffer.duration.toFixed(1) + 's file', true);
+      btn.textContent = '✓ ' + file.name.slice(0, 12) + (file.name.length > 12 ? '…' : '');
+      btn.classList.add('loaded');
+      // Re-add hidden input
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'audio/*'; inp.style.display = 'none';
+      inp.onchange = (ev) => handleUploadLive(ev, key);
+      btn.appendChild(inp);
+    } catch(e) {
+      btn.textContent = '✗ Error';
+      setSrcStatus(key, '✗ decode failed', false);
+      console.error('Live upload decode error:', e);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RENDERER INIT
+// ═══════════════════════════════════════════════════════════════════════════
+function initRenderer() {
+  setProgress(10, 'Initializing renderer…');
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
+  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const mount = document.getElementById('canvasMount');
+  mount.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x03040a);
+
+  camera = new THREE.PerspectiveCamera(65, mount.clientWidth / mount.clientHeight, 0.05, 200);
+  // Initial position driven by spherical state (cameraRadius/Theta/Phi defined below)
+  camera.position.set(0, cameraRadius * Math.sin(cameraPhi), cameraRadius * Math.cos(cameraPhi));
+  camera.lookAt(0, 0, 0);
+
+  clock = new THREE.Clock();
+  composer = new MinimalComposer(renderer, scene, camera);
+
+  setProgress(40, 'Building scene geometry…');
+  buildScene();
+  buildSourceLabels();
+
+  setProgress(70, 'Checking audio files…');
+  tryAutoFetch();
+
+  // Start rendering immediately (sphere visible before audio starts)
+  startRenderLoop();
+
+  setProgress(100, 'Ready — click Start Experience');
+  document.getElementById('startBtn').classList.add('visible');
+  document.getElementById('startBtn').addEventListener('click', onStart);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SCENE BUILD
+// ═══════════════════════════════════════════════════════════════════════════
+function buildScene() {
+  buildStarField();
+  buildAmbiSphere();
+  // Head is built later in onStart(), after GLB fetch/upload settles.
+  // We still create the headGroup here so the render loop references it safely.
+  headGroup = new THREE.Group();
+  scene.add(headGroup);
+  headEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  buildSourceMeshes();
+  buildLights();
+}
+
+function buildStarField() {
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(1500 * 3);
+  for (let i = 0; i < 1500; i++) {
+    const u = Math.random() * 2 - 1;
+    const theta = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(1 - u * u);
+    positions[i*3]   = r * Math.cos(theta) * 80;
+    positions[i*3+1] = u * 80;
+    positions[i*3+2] = r * Math.sin(theta) * 80;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.4, sizeAttenuation: true, color: 0xffffff, transparent: true, opacity: 0.5 })));
+}
+
+function buildAmbiSphere() {
+  const geo     = new THREE.SphereGeometry(1.5, 64, 32);
+  const posAttr = geo.attributes.position;
+  const nVerts  = posAttr.count;
+  vertexDirs    = [];
+  for (let i = 0; i < nVerts; i++) {
+    vertexDirs.push(new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)).normalize());
+  }
+  const colors = new Float32Array(nVerts * 3);
+  ambiColorsAttr = new THREE.BufferAttribute(colors, 3);
+  geo.setAttribute('color', ambiColorsAttr);
+
+  // Use MeshBasicMaterial for the ambi sphere — unlit, so vertex colors
+  // show exactly as computed (not washed out by IBL/lights).
+  ambiSphere = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false,
+    side: THREE.DoubleSide,
+  }));
+  scene.add(ambiSphere);
+
+  wireSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(1.52, 32, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.10, wireframe: true, depthWrite: false })
+  );
+  scene.add(wireSphere);
+}
+
+function buildHeadProxy() {
+  // headGroup and headEuler are already created in buildScene().
+  if (glbArrayBuffer && typeof THREE.GLTFLoader !== 'undefined') {
+    // ── GLB path: parse the ArrayBuffer we already have in memory ──────────
+    // girl_with_glasses.glb uses standard glTF 2.0 PBR — no extensions needed.
+    const loader = new THREE.GLTFLoader();
+    loader.parse(
+      glbArrayBuffer,
+      '',   // resource path (not needed — model is self-contained)
+      (gltf) => {
+        const model = gltf.scene;
+
+        // ── Per-mesh tweaks: shadows + env map intensity for richer PBR look.
+        model.traverse((child) => {
+          // Hide the outer bounding sphere meshes (Sphere.002 nodes)
+          if (child.isMesh && child.parent && child.parent.name === 'Sphere.002') {
+            child.visible = false;
+            return;
+          }
+          if (child.isMesh) {
+            child.castShadow    = true;
+            child.receiveShadow = true;
+            if (child.material) {
+              // Boost environment map contribution so PBR materials respond
+              // to the IBL the way Sketchfab's viewer does.
+              child.material.envMapIntensity = 1.2;
+              child.material.needsUpdate = true;
+            }
+          }
+        });
+
+        // ── Orientation: Sketchfab exports face +Z (toward viewer). Three.js
+        //    forward is −Z, so rotate 180° around Y so the face points −Z
+        //    (into the scene) and the arrow points toward the camera as expected.
+        model.rotation.y = Math.PI;
+
+        // ── Scale: fit bounding box height to ≈ 0.60 units so the character
+        //    fills the wireframe sphere without poking through.
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scaleFactor = 0.85 / size.y;
+        model.scale.setScalar(scaleFactor);
+
+        // ── Re-centre so the model sits at the origin (vertically centred).
+        box.setFromObject(model);   // recompute after scale
+        const centre = new THREE.Vector3();
+        box.getCenter(centre);
+        model.position.sub(centre);
+
+        headGroup.add(model);
+        headModelLoaded = true;
+
+        // Forward arrow — points −Z which is the nose/front direction after
+        // the 180° Y rotation above. Origin slightly below head centre.
+        headGroup.add(new THREE.ArrowHelper(
+          new THREE.Vector3(0, 0, -1),
+          new THREE.Vector3(0, -0.05, 0),
+          0.55, 0xffee00, 0.12, 0.07
+        ));
+      },
+      (err) => {
+        console.warn('[GLTFLoader] parse failed — using fallback head:', err);
+        buildFallbackHead();
+      }
+    );
+  } else {
+    // ── Fallback: procedural primitive head (always works) ─────────────────
+    buildFallbackHead();
+  }
+}
+
+function buildFallbackHead() {
+  // Head skull — MeshBasicMaterial is unlit so it ignores scene lighting
+  const headMat  = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), headMat);
+  headMesh.scale.y = 0.85;
+  headGroup.add(headMesh);
+
+  // Dark outline — crisp silhouette
+  const outlineMat  = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+  const outlineMesh = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 14), outlineMat);
+  outlineMesh.scale.y = 0.85;
+  headGroup.add(outlineMesh);
+
+  // Ears
+  const earMat   = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+  const leftEar  = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), earMat);
+  leftEar.position.set(-0.165, 0, 0);
+  headGroup.add(leftEar);
+  const rightEar = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfb923c }));
+  rightEar.position.set(0.165, 0, 0);
+  headGroup.add(rightEar);
+
+  // Forward direction arrow
+  headGroup.add(new THREE.ArrowHelper(
+    new THREE.Vector3(0, 0, -1),
+    new THREE.Vector3(0, 0, 0),
+    0.50, 0xffee00, 0.13, 0.07
+  ));
+}
+
+function buildSourceMeshes() {
+  SOURCES.forEach((src, i) => {
+    const color = new THREE.Color(src.color);
+    const pos   = new THREE.Vector3(...src.pos);
+
+    const coreMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 12, 8),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3, roughness: 0.4, metalness: 0.1 })
+    );
+    coreMesh.position.copy(pos);
+    scene.add(coreMesh);
+
+    const haloMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 12, 8),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.1, transparent: true, opacity: 0.04, depthWrite: false })
+    );
+    haloMesh.position.copy(pos);
+    scene.add(haloMesh);
+
+    const ptLight = new THREE.PointLight(src.color, 0, 2.5);
+    ptLight.position.copy(pos);
+    scene.add(ptLight);
+
+    const spherePoint = pos.clone().normalize().multiplyScalar(1.5);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([pos, spherePoint]);
+    const connLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({
+      color: src.color, transparent: true, opacity: 0.3, dashSize: 0.06, gapSize: 0.04
+    }));
+    connLine.computeLineDistances();
+    scene.add(connLine);
+
+    SOURCES[i].mesh        = coreMesh;
+    SOURCES[i].halo        = haloMesh;
+    SOURCES[i].light       = ptLight;
+    SOURCES[i].line        = connLine;
+    SOURCES[i].rms         = 0;
+    SOURCES[i].scaleTarget = 1.0;
+    SOURCES[i].active      = true;
+
+    srcDirs.push(pos.clone().normalize());
+  });
+}
+
+function buildSourceLabels() {
+  const container = document.getElementById('srcLabels');
+  const colors = ['#fb923c','#4fc3f7','#f87171','#a78bfa','#34d399'];
+  SOURCES.forEach((src, i) => {
+    const div = document.createElement('div');
+    div.className = 'src-label';
+    div.id = 'srclabel-' + i;
+    div.innerHTML = `<span style="color:${colors[i]};font-weight:600">${src.id}</span> ${src.label}`;
+    container.appendChild(div);
+    labelElements.push(div);
+  });
+}
+
+function buildLights() {
+  // ── Environment map — drives PBR material response (IBL).
+  // A procedural RoomEnvironment approximation using PMREMGenerator gives
+  // the soft, bounce-lit quality Sketchfab uses, with no external file needed.
+  // We build it from a simple gradient sky rendered to a CubeRenderTarget.
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+
+  // Build a simple neutral studio environment: light grey top, darker bottom.
+  // Render a tiny sphere scene to a cube map, then generate the PMREM.
+  const envScene = new THREE.Scene();
+  // Hemisphere light baked into the env scene
+  envScene.add(new THREE.HemisphereLight(0xdde8f0, 0x303040, 1.0));
+  const envKey = new THREE.DirectionalLight(0xffffff, 1.0);
+  envKey.position.set(1, 2, 1);
+  envScene.add(envKey);
+
+  // Use WebGLCubeRenderTarget to capture the env scene
+  const cubeRT = new THREE.WebGLCubeRenderTarget(64);
+  const cubeCamera = new THREE.CubeCamera(0.1, 10, cubeRT);
+  envScene.add(cubeCamera);
+  cubeCamera.update(renderer, envScene);
+
+  const envMap = pmremGenerator.fromCubemap(cubeRT.texture).texture;
+  scene.environment = envMap;   // drives all MeshStandardMaterial PBR response
+  pmremGenerator.dispose();
+
+  // ── Scene lights — lower intensity now that IBL handles ambient PBR bounce.
+  // Soft hemisphere for fill and sky colour.
+  scene.add(new THREE.HemisphereLight(0xc8d4e8, 0x1a1a2a, 0.8));
+
+  // Key light — front-top, warm white, main shadow caster.
+  const key = new THREE.DirectionalLight(0xfff5ee, 1.4);
+  key.position.set(1.5, 3, 2.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far  = 20;
+  key.shadow.camera.left = key.shadow.camera.bottom = -2;
+  key.shadow.camera.right = key.shadow.camera.top   =  2;
+  scene.add(key);
+
+  // Fill light — left, slightly cooler, softens key-side shadows.
+  const fill = new THREE.DirectionalLight(0xd0e0ff, 0.5);
+  fill.position.set(-2.5, 1, 1.5);
+  scene.add(fill);
+
+  // Rim / back light — separates character from background.
+  const rim = new THREE.DirectionalLight(0xffeedd, 0.35);
+  rim.position.set(0, 1.5, -3);
+  scene.add(rim);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VIRIDIS LUT
+// ═══════════════════════════════════════════════════════════════════════════
+function buildViridisLUT() {
+  function viridisRGB(t) {
+    t = Math.max(0, Math.min(1, t));
+    const c0=[0.2777273272234177,0.005407344544966578,0.3340998053353061];
+    const c1=[0.1050930431085774,1.404613529898575,1.384590162594685];
+    const c2=[-0.3308618287255563,0.214847559468213,0.09509516302823659];
+    const c3=[-4.634230498983486,-5.799100973351585,-19.33244095627987];
+    const c4=[6.228269936347081,14.17993336680509,56.69055260068105];
+    const c5=[4.776384997670288,-13.74514537774601,-65.35303416955069];
+    const c6=[-5.435455855934631,4.645852612178535,26.3124352495832];
+    return [
+      c0[0]+t*(c1[0]+t*(c2[0]+t*(c3[0]+t*(c4[0]+t*(c5[0]+t*c6[0]))))),
+      c0[1]+t*(c1[1]+t*(c2[1]+t*(c3[1]+t*(c4[1]+t*(c5[1]+t*c6[1]))))),
+      c0[2]+t*(c1[2]+t*(c2[2]+t*(c3[2]+t*(c4[2]+t*(c5[2]+t*c6[2]))))),
+    ];
+  }
+  for (let i = 0; i < 256; i++) {
+    const rgb = viridisRGB(i / 255);
+    VIRIDIS[i*3] = rgb[0]; VIRIDIS[i*3+1] = rgb[1]; VIRIDIS[i*3+2] = rgb[2];
+  }
+}
+function viridisColor(t) {
+  const idx = Math.min(255, Math.max(0, Math.round(t * 255)));
+  return { r: VIRIDIS[idx*3], g: VIRIDIS[idx*3+1], b: VIRIDIS[idx*3+2] };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// START EXPERIENCE
+// ═══════════════════════════════════════════════════════════════════════════
+async function onStart() {
+  const startBtn = document.getElementById('startBtn');
+  startBtn.disabled = true;
+  setProgress(70, 'Creating audio context…');
+
+  try {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    // Keep suspended — nothing plays until user clicks "Start Audio".
+    // Oscillators and buffer sources are all created while suspended.
+    await audioContext.suspend();
+  } catch(e) {
+    showError('Could not create AudioContext: ' + e.message); return;
+  }
+
+  buildViridisLUT();
+
+  // Wait for any upload (FileReader) or auto-fetch that's still in flight.
+  // This is the actual fix: previously, clicking "Start Experience" while a
+  // large file (e.g. the speech .wav) was still being read would make the
+  // decode step below see `uploadedBuffers.speech` as null and silently use
+  // the synth fallback instead — even though the file had been uploaded.
+  if (pendingLoadPromises.length) {
+    setProgress(75, 'Finishing uploads…');
+    await Promise.allSettled(pendingLoadPromises);
+  }
+
+  // Build the head now that GLB data (if any) has arrived
+  setProgress(78, 'Building 3D head model…');
+  buildHeadProxy();
+
+  setProgress(80, 'Decoding audio files…');
+  for (const src of SOURCES.filter(s => s.uploadKey)) {
+    if (!uploadedBuffers[src.uploadKey]) {
+      src.buffer = null;
+      setSrcStatus(src.uploadKey, '✗ file not loaded — synth fallback', false);
+      console.error('[Audio] No data for', src.file, '- not fetched/uploaded. Using synth fallback.');
+      continue;
+    }
+    try {
+      src.buffer = await audioContext.decodeAudioData(uploadedBuffers[src.uploadKey].slice(0));
+      setSrcStatus(src.uploadKey, '✓ ' + src.buffer.duration.toFixed(1) + 's file', true);
+    } catch(e) {
+      src.buffer = null;
+      setSrcStatus(src.uploadKey, '✗ decode failed — synth fallback', false);
+      console.error('[Audio] decodeAudioData failed for', src.file, e);
+    }
+  }
+
+  setProgress(90, 'Initializing spatial audio engine…');
+  try {
+    initResonance(currentOrder);
+  } catch(e) {
+    showError('Could not initialize Resonance Audio: ' + e.message); return;
+  }
+
+  buildSynthSources();
+
+  // All 5 sources are audible from the start; Mute/Solo/Level in the mixer
+  // panel control this from here on, not a fixed "first 3" assumption.
+  updateAllSourceGains();
+
+  setProgress(100, 'Starting…');
+
+  // Fade out overlay and show demo UI
+  const overlay = document.getElementById('loadOverlay');
+  overlay.classList.add('hidden');
+  setTimeout(() => {
+    overlay.style.display = 'none';
+
+    // Show all demo UI panels
+    document.getElementById('leftCol').style.display  = 'flex';
+    document.getElementById('rightCol').style.display = 'flex';
+
+    // Init polar canvas contexts now that panels are visible
+    polarCtx = document.getElementById('polarCanvas').getContext('2d');
+    elevCtx  = document.getElementById('elevCanvas').getContext('2d');
+
+    updateAudioBtn();
+    showHrtfToast();
+
+    // Nav hint fades after 8 seconds
+    setTimeout(() => document.getElementById('navHint').classList.add('hidden'), 8000);
+  }, 500);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HRTF LOADING TOAST
+// ═══════════════════════════════════════════════════════════════════════════
+function showHrtfToast() {
+  const toast = document.getElementById('hrtfToast');
+  toast.classList.add('visible');
+  const startTime = Date.now();
+  const totalMs   = 18000;
+  const interval  = setInterval(() => {
+    const elapsed = Date.now() - startTime;
+    if (elapsed > 15000 && !hrtfReady) {
+      hrtfReady = true;
+      clearInterval(interval);
+      document.getElementById('hrtfToastMsg').textContent = '✓ Binaural filters ready';
+      setTimeout(() => toast.classList.remove('visible'), 2000);
+    }
+  }, 200);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RESONANCE AUDIO INIT
+// ═══════════════════════════════════════════════════════════════════════════
+function initResonance(order) {
+  resonanceAudio = new ResonanceAudio(audioContext, {
+    ambisonicOrder:   order,
+    listenerPosition: [0, 0, 0],
+    listenerForward:  [0, 0, -1],
+    listenerUp:       [0, 1,  0],
+  });
+
+  // Anechoic: use the smallest room Resonance allows (short RT60) then
+  // silence the late-reverb output node entirely. setRoomProperties on a
+  // large room (e.g. 100 m) produces a very long reverb tail regardless of
+  // material — volume drives RT60, not absorption alone. Silencing _room.output
+  // keeps the HRTF/directional rendering untouched while removing all reverb.
+  resonanceAudio.setRoomProperties(
+    { width: 1, height: 1, depth: 1 },
+    { left:'fiber-glass-insulation', right:'fiber-glass-insulation',
+      front:'fiber-glass-insulation', back:'fiber-glass-insulation',
+      down:'fiber-glass-insulation',  up:'fiber-glass-insulation' }
+  );
+  // Kill the late-reverb bus. Resonance Audio exposes _room.output (a GainNode)
+  // which carries the computed late-reverberation signal to the master mix.
+  // Setting its gain to 0 makes the renderer fully anechoic — only the
+  // direction-dependent HRTF convolution remains audible.
+  if (resonanceAudio._room && resonanceAudio._room.output) {
+    resonanceAudio._room.output.gain.value = 0;
+  }
+
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = 1.0;
+
+  const limiter = audioContext.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value      =  0;
+  limiter.ratio.value     = 20;
+  limiter.attack.value    =  0.001;
+  limiter.release.value   =  0.05;
+
+  resonanceAudio.output.connect(masterGain);
+  masterGain.connect(limiter);
+  limiter.connect(audioContext.destination);
+  window._resonanceMasterGain = masterGain;
+  window._resonanceLimiter    = limiter;
+
+  SOURCES.forEach((src) => {
+    src.resonanceSource = resonanceAudio.createSource({ minDistance: 0.5, maxDistance: 20, rolloff: 'logarithmic' });
+    src.resonanceSource.setPosition(...src.pos);
+    src.gainNode = audioContext.createGain();
+    src.gainNode.gain.value = 1.0;
+    src.analyser = audioContext.createAnalyser();
+    src.analyser.fftSize = 256;
+    src.dataArray = new Float32Array(src.analyser.frequencyBinCount);
+    src.gainNode.connect(src.resonanceSource.input);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SYNTHESIS — distinct timbres per source
+// ═══════════════════════════════════════════════════════════════════════════
+function buildSynthSources() {
+  SOURCES.forEach(src => {
+    src.trimGain = audioContext.createGain();
+    src.trimGain.gain.value = BASE_SOURCE_GAIN;
+  });
+
+  // ── A: Speech
+  if (SOURCES[0].buffer) {
+    const norm = computeNormalizationGain(SOURCES[0].buffer);
+    SOURCES[0].bufNode = createLoopingBufferSource(SOURCES[0].buffer);
+    SOURCES[0].trimGain.gain.value = BASE_SOURCE_GAIN * norm;
+    SOURCES[0].bufNode.connect(SOURCES[0].trimGain);
+    SOURCES[0].bufNode.start();
+  } else {
+    const osc  = audioContext.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 160;
+    const f1   = audioContext.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 700;  f1.Q.value = 5;
+    const f2   = audioContext.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1200; f2.Q.value = 4;
+    const mix  = audioContext.createGain(); mix.gain.value = 0.5;
+    const lfo  = audioContext.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.18;
+    const lfoG = audioContext.createGain(); lfoG.gain.value = 8;
+    lfo.connect(lfoG); lfoG.connect(osc.frequency);
+    const ampLfo  = audioContext.createOscillator(); ampLfo.type = 'sine'; ampLfo.frequency.value = 0.5;
+    const ampLfoG = audioContext.createGain(); ampLfoG.gain.value = 0.25;
+    const ampNode = audioContext.createGain(); ampNode.gain.value = 0.6;
+    ampLfo.connect(ampLfoG); ampLfoG.connect(ampNode.gain);
+    osc.connect(f1); osc.connect(f2); f1.connect(mix); f2.connect(mix);
+    mix.connect(ampNode); ampNode.connect(SOURCES[0].trimGain);
+    SOURCES[0].trimGain.gain.value = BASE_SOURCE_GAIN;
+    osc.start(); lfo.start(); ampLfo.start();
+    SOURCES[0].oscNodes = [osc, lfo, ampLfo];
+  }
+
+  // ── B: Beep
+  if (SOURCES[1].buffer) {
+    const norm = computeNormalizationGain(SOURCES[1].buffer);
+    SOURCES[1].bufNode = createLoopingBufferSource(SOURCES[1].buffer);
+    SOURCES[1].trimGain.gain.value = BASE_SOURCE_GAIN * norm;
+    SOURCES[1].bufNode.connect(SOURCES[1].trimGain);
+    SOURCES[1].bufNode.start();
+  } else {
+    const osc     = audioContext.createOscillator(); osc.type = 'sine'; osc.frequency.value = 880;
+    const gateEnv = audioContext.createGain(); gateEnv.gain.value = 0;
+    function scheduleBeeps(startTime, count) {
+      for (let i = 0; i < count; i++) {
+        const t = startTime + i * 1.2;
+        gateEnv.gain.setValueAtTime(0, t);
+        gateEnv.gain.linearRampToValueAtTime(1.0, t + 0.01);
+        gateEnv.gain.setValueAtTime(1.0, t + 0.18);
+        gateEnv.gain.linearRampToValueAtTime(0, t + 0.22);
+      }
+    }
+    scheduleBeeps(audioContext.currentTime + 0.1, 1000);
+    osc.connect(gateEnv); gateEnv.connect(SOURCES[1].trimGain);
+    SOURCES[1].trimGain.gain.value = BASE_SOURCE_GAIN;
+    osc.start();
+    SOURCES[1].oscNodes = [osc];
+  }
+
+  // ── C: Alarm siren
+  if (SOURCES[2].buffer) {
+    const norm = computeNormalizationGain(SOURCES[2].buffer);
+    SOURCES[2].bufNode = createLoopingBufferSource(SOURCES[2].buffer);
+    SOURCES[2].trimGain.gain.value = BASE_SOURCE_GAIN * norm;
+    SOURCES[2].bufNode.connect(SOURCES[2].trimGain);
+    SOURCES[2].bufNode.start();
+  } else {
+    const osc = audioContext.createOscillator(); osc.type = 'sine'; osc.frequency.value = 660;
+    function scheduleSiren(startTime, cycles) {
+      for (let i = 0; i < cycles; i++) {
+        const t = startTime + i * 0.8;
+        osc.frequency.setValueAtTime(660, t);
+        osc.frequency.linearRampToValueAtTime(440, t + 0.4);
+        osc.frequency.setValueAtTime(440, t + 0.4);
+        osc.frequency.linearRampToValueAtTime(660, t + 0.8);
+      }
+    }
+    scheduleSiren(audioContext.currentTime + 0.1, 500);
+    osc.connect(SOURCES[2].trimGain);
+    SOURCES[2].trimGain.gain.value = BASE_SOURCE_GAIN;
+    osc.start();
+    SOURCES[2].oscNodes = [osc];
+  }
+
+  // ── D: Rumble (sub-bass, below-right)
+  {
+    const osc  = audioContext.createOscillator(); osc.type = 'sine'; osc.frequency.value = 60;
+    const osc2 = audioContext.createOscillator(); osc2.type = 'sine'; osc2.frequency.value = 120;
+    const osc2G = audioContext.createGain(); osc2G.gain.value = 0.3;
+    const detLfo = audioContext.createOscillator(); detLfo.type = 'sine'; detLfo.frequency.value = 0.08;
+    const detG   = audioContext.createGain(); detG.gain.value = 3;
+    detLfo.connect(detG); detG.connect(osc.detune);
+    const lpf = audioContext.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 300; lpf.Q.value = 1.0;
+    const ampNode = audioContext.createGain(); ampNode.gain.value = 0.6;
+    const ampLfo  = audioContext.createOscillator(); ampLfo.type = 'sine'; ampLfo.frequency.value = 0.3;
+    const ampLfoG = audioContext.createGain(); ampLfoG.gain.value = 0.3;
+    ampLfo.connect(ampLfoG); ampLfoG.connect(ampNode.gain);
+    osc.connect(lpf); osc2.connect(osc2G); osc2G.connect(lpf);
+    lpf.connect(ampNode); ampNode.connect(SOURCES[3].trimGain);
+    SOURCES[3].trimGain.gain.value = BASE_SOURCE_GAIN;
+    osc.start(); osc2.start(); detLfo.start(); ampLfo.start();
+    SOURCES[3].oscNodes = [osc, osc2, detLfo, ampLfo];
+  }
+
+  // ── E: Shimmer (high crystalline, directly above)
+  {
+    const bufLength  = audioContext.sampleRate * 2;
+    const noiseBuffer = audioContext.createBuffer(1, bufLength, audioContext.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufLength; i++) data[i] = Math.random() * 2 - 1;
+    const noiseNode = audioContext.createBufferSource();
+    noiseNode.buffer = noiseBuffer; noiseNode.loop = true; noiseNode.loopEnd = 2.0;
+    const hpf = audioContext.createBiquadFilter(); hpf.type = 'highpass'; hpf.frequency.value = 5000;
+    const bpf = audioContext.createBiquadFilter(); bpf.type = 'bandpass'; bpf.frequency.value = 7000; bpf.Q.value = 12;
+    const chime  = audioContext.createOscillator(); chime.type = 'sine'; chime.frequency.value = 2093;
+    const chimeG = audioContext.createGain(); chimeG.gain.value = 0.4;
+    const tremNode = audioContext.createGain(); tremNode.gain.value = 0.6;
+    const tremLfo  = audioContext.createOscillator(); tremLfo.type = 'sine'; tremLfo.frequency.value = 6;
+    const tremLfoG = audioContext.createGain(); tremLfoG.gain.value = 0.35;
+    tremLfo.connect(tremLfoG); tremLfoG.connect(tremNode.gain);
+    noiseNode.connect(hpf); hpf.connect(bpf); bpf.connect(tremNode);
+    chime.connect(chimeG); chimeG.connect(tremNode);
+    tremNode.connect(SOURCES[4].trimGain);
+    SOURCES[4].trimGain.gain.value = BASE_SOURCE_GAIN;
+    noiseNode.start(); tremLfo.start(); chime.start();
+    SOURCES[4].bufNode  = noiseNode;
+    SOURCES[4].oscNodes = [tremLfo, chime];
+  }
+
+  // Connect: trimGain → analyser → gainNode → resonanceSource.input
+  SOURCES.forEach(src => {
+    src.trimGain.connect(src.analyser);
+    src.analyser.connect(src.gainNode);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GAIN NORMALIZATION FOR UPLOADED/FETCHED FILES
+// ═══════════════════════════════════════════════════════════════════════════
+// Peak normalization (old approach) brought every file to the same maximum
+// sample value — but perceived loudness tracks RMS energy, not peaks.
+// A speech recording has a low crest factor (lots of silence, brief peaks)
+// so peak-normalizing it still leaves it sounding much quieter than a steady
+// sine-wave beep at the same peak level.
+//
+// RMS normalization targets average energy instead, which matches perceived
+// loudness far better. We compute the true RMS across all channels (sampling
+// every 4th frame for speed), then return the gain that brings it to
+// targetRms. A safety cap (maxGain) prevents over-amplifying near-silent files.
+// A peak guard (peakCeiling) additionally prevents the final signal from
+// clipping even if the source has an unusually high crest factor.
+function computeNormalizationGain(buffer, targetRms = 0.15, maxGain = 12, peakCeiling = 0.95) {
+  let sumSq = 0, peak = 0, count = 0;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let i = 0; i < data.length; i += 4) {
+      const v = data[i];
+      sumSq += v * v;
+      const av = Math.abs(v);
+      if (av > peak) peak = av;
+      count++;
+    }
+  }
+  if (count === 0 || peak < 1e-6) return 1; // effectively silent — leave as-is
+  const rms = Math.sqrt(sumSq / count);
+  if (rms < 1e-6) return 1;
+  const rmsgain  = targetRms / rms;               // gain to hit target RMS
+  const peakgain = peakCeiling / peak;             // gain ceiling to avoid clipping
+  return Math.min(maxGain, rmsgain, peakgain);     // take the most conservative limit
+}
+
+function createLoopingBufferSource(buffer) {
+  const node = audioContext.createBufferSource();
+  node.buffer = buffer; node.loop = true;
+  return node;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDIO TOGGLE
+// ═══════════════════════════════════════════════════════════════════════════
+function startAudio() {
+  if (audioStarted) return;
+  audioStarted = true;
+  // All nodes (oscillators and buffer sources) were started while the context
+  // was suspended. Resuming here is what actually makes them audible.
+  audioContext.resume().then(updateAudioBtn);
+}
+
+function toggleAudio() {
+  if (!audioContext) return;
+  if (!audioStarted) {
+    startAudio(); // resumes context and sets audioStarted
+  } else if (audioContext.state === 'running') {
+    audioContext.suspend().then(updateAudioBtn);
+  } else {
+    audioContext.resume().then(updateAudioBtn);
+  }
+}
+
+function updateAudioBtn() {
+  const btn = document.getElementById('audioToggleBtn');
+  if (!btn) return;
+  if (!audioStarted || !audioContext || audioContext.state !== 'running') {
+    btn.textContent = '▶ Start Audio';
+    btn.classList.remove('playing');
+    if (document.getElementById('hudCtx')) document.getElementById('hudCtx').textContent = 'paused';
+  } else {
+    btn.textContent = '⏹ Stop Audio';
+    btn.classList.add('playing');
+    if (document.getElementById('hudCtx')) document.getElementById('hudCtx').textContent = 'running';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// REBUILD RESONANCE (order change)
+// ═══════════════════════════════════════════════════════════════════════════
+function rebuildResonance(newOrder) {
+  if (rebuildInProgress) return;
+  rebuildInProgress = true;
+
+  const mg  = window._resonanceMasterGain;
+  const now = audioContext.currentTime;
+  mg.gain.setTargetAtTime(0, now, 0.025);
+
+  setTimeout(() => {
+    SOURCES.forEach(src => { try { src.gainNode.disconnect(); } catch(e) {} });
+    try { resonanceAudio.output.disconnect(); } catch(e) {}
+    try { mg.disconnect(); } catch(e) {}
+    if (window._resonanceLimiter) { try { window._resonanceLimiter.disconnect(); } catch(e) {} }
+
+    currentOrder  = newOrder;
+    orderExponent = newOrder === 1 ? 2 : 6;
+    initResonance(newOrder);
+
+    SOURCES.forEach((src) => {
+      try { src.trimGain.disconnect(); } catch(e) {}
+      src.trimGain.connect(src.analyser);
+      src.analyser.connect(src.gainNode);
+    });
+    updateAllSourceGains();
+
+    const mg2 = window._resonanceMasterGain;
+    mg2.gain.setTargetAtTime(1.0, audioContext.currentTime, 0.05);
+
+    document.getElementById('hudOrder').innerHTML =
+      `<span class="order-badge">Order ${newOrder} — ${(newOrder+1)*(newOrder+1)}ch</span>`;
+    document.getElementById('ord1Btn').classList.toggle('active', newOrder === 1);
+    document.getElementById('ord3Btn').classList.toggle('active', newOrder === 3);
+    rebuildInProgress = false;
+  }, 100);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+// MIXER — Mute / Solo / Level per source
+// ═══════════════════════════════════════════════════════════════════════════
+// Solo follows the usual mixing-console convention: if ANY source is
+// soloed, only soloed (and unmuted) sources are heard; with no solo active,
+// every unmuted source is heard at its own level.
+function computeEffectiveLevel(src) {
+  const anySolo = SOURCES.some(s => s.solo);
+  const audible = anySolo ? (src.solo && !src.muted) : !src.muted;
+  return audible ? src.userLevel : 0;
+}
+
+function updateSourceGain(src) {
+  if (!src.gainNode || !audioContext) return;
+  const now = audioContext.currentTime;
+  src.gainNode.gain.setTargetAtTime(computeEffectiveLevel(src), now, 0.05);
+}
+
+function updateMixerUI() {
+  const anySolo = SOURCES.some(s => s.solo);
+  SOURCES.forEach(src => {
+    const muteBtn = document.getElementById('mute-' + src.id);
+    const soloBtn = document.getElementById('solo-' + src.id);
+    const row     = document.getElementById('mixrow-' + src.id);
+    const legItem = document.getElementById('leg-' + src.id.toLowerCase());
+    const audible = computeEffectiveLevel(src) > 0;
+    if (muteBtn) muteBtn.classList.toggle('active', src.muted);
+    if (soloBtn) soloBtn.classList.toggle('active', src.solo);
+    if (row)     row.classList.toggle('soloed-out', anySolo && !src.solo);
+    if (legItem) legItem.classList.toggle('inactive', !audible);
+  });
+}
+
+function updateAllSourceGains() {
+  SOURCES.forEach(updateSourceGain);
+  updateMixerUI();
+  const hudSrcEl = document.getElementById('hudSrc');
+  if (hudSrcEl) hudSrcEl.textContent = SOURCES.filter(s => computeEffectiveLevel(s) > 0).length;
+}
+
+function toggleMute(id) {
+  const src = SOURCES.find(s => s.id === id);
+  if (!src) return;
+  src.muted = !src.muted;
+  updateAllSourceGains();
+}
+
+function toggleSolo(id) {
+  const src = SOURCES.find(s => s.id === id);
+  if (!src) return;
+  src.solo = !src.solo;
+  updateAllSourceGains();
+}
+
+function setLevel(id, value) {
+  const src = SOURCES.find(s => s.id === id);
+  if (!src) return;
+  src.userLevel = Math.max(0, Math.min(1.5, value / 100));
+  const pctEl = document.getElementById('pct-' + id);
+  if (pctEl) pctEl.textContent = Math.round(value) + '%';
+  updateAllSourceGains();
+}
+
+function setOrder(order) {
+  if (order === currentOrder || rebuildInProgress || !audioContext) return;
+  const flash = document.getElementById('orderFlash');
+  flash.style.opacity = '1';
+  setTimeout(() => { flash.style.opacity = '0'; }, 300);
+  rebuildResonance(order);
+}
+
+function toggleInfoPanel() {
+  const body  = document.getElementById('infoBody');
+  const arrow = document.getElementById('infoCollapseArrow');
+  const label = document.getElementById('infoCollapseLabel');
+  const collapsed = body.classList.toggle('collapsed');
+  arrow.style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+  label.textContent = collapsed ? 'Show explanation' : 'Hide explanation';
+}
+
+function toggleCreditsPanel() {
+  const body  = document.getElementById('creditsBody');
+  const arrow = document.getElementById('creditsCollapseArrow');
+  const label = document.getElementById('creditsCollapseLabel');
+  const collapsed = body.classList.toggle('collapsed');
+  arrow.style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+  label.textContent = collapsed ? 'Show credits' : 'Hide credits';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DRAG / SCROLL / TOUCH
+//   Left-drag  → rotate the listener head (yaw + pitch)
+//   Right-drag → orbit the camera around the origin (spherical coords)
+//   Scroll     → zoom (camera radius)
+// ═══════════════════════════════════════════════════════════════════════════
+
+function updateCameraFromSpherical() {
+  if (!camera) return;
+  camera.position.set(
+    cameraRadius * Math.cos(cameraPhi) * Math.sin(cameraTheta),
+    cameraRadius * Math.sin(cameraPhi),
+    cameraRadius * Math.cos(cameraPhi) * Math.cos(cameraTheta)
+  );
+  camera.lookAt(0, 0, 0);
+}
+
+// Track which buttons are down
+let leftDrag  = false;
+let rightDrag = false;
+
+document.addEventListener('contextmenu', e => e.preventDefault()); // suppress right-click menu on canvas
+
+document.addEventListener('mousedown', e => {
+  // Ignore drags that start inside a UI panel — only the canvas should drive
+  // head rotation and camera orbit.
+  const uiPanels = ['leftCol', 'rightCol', 'topbar', 'loadOverlay', 'hrtfToast', 'navHint'];
+  if (uiPanels.some(id => { const el = document.getElementById(id); return el && el.contains(e.target); })) return;
+  if (e.button === 0) { leftDrag  = true; lastMouseX = e.clientX; lastMouseY = e.clientY; }
+  if (e.button === 2) { rightDrag = true; lastMouseX = e.clientX; lastMouseY = e.clientY; }
+});
+document.addEventListener('mousemove', e => {
+  const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
+  lastMouseX = e.clientX; lastMouseY = e.clientY;
+  if (leftDrag) dragHead(dx, dy, 0.005);   // Mouse: rotate head. Camera: move base offset
+  if (rightDrag) {
+    // Right drag → orbit camera
+    cameraTheta -= dx * 0.005;
+    cameraPhi    = Math.max(-1.3, Math.min(1.3, cameraPhi - dy * 0.005));
+    updateCameraFromSpherical();
+  }
+});
+document.addEventListener('mouseup',    e => { if (e.button === 0) leftDrag = false; if (e.button === 2) rightDrag = false; });
+document.addEventListener('mouseleave', () => { leftDrag = false; rightDrag = false; });
+
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  leftDrag = true; lastMouseX = e.touches[0].clientX; lastMouseY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!leftDrag || e.touches.length !== 1) return;
+  const dx = e.touches[0].clientX - lastMouseX, dy = e.touches[0].clientY - lastMouseY;
+  lastMouseX = e.touches[0].clientX; lastMouseY = e.touches[0].clientY;
+  dragHead(dx, dy, 0.006);
+}, { passive: true });
+document.addEventListener('touchend', () => { leftDrag = false; });
+
+// Wheel zoom is scoped to the canvas mount only — scrolling over any UI
+// panel (mixer, info, polar ring, controls) does not affect the camera.
+document.getElementById('canvasMount').addEventListener('wheel', e => {
+  if (!camera) return;
+  cameraRadius = Math.max(1.8, Math.min(9.0, cameraRadius + e.deltaY * 0.005));
+  updateCameraFromSpherical();
+}, { passive: true });
+
+// Prevent sidebar scroll from ever bubbling to the canvas zoom handler.
+document.getElementById('rightCol').addEventListener('wheel', e => { e.stopPropagation(); }, { passive: true });
+document.getElementById('leftCol').addEventListener('wheel',  e => { e.stopPropagation(); }, { passive: true });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PER-SOURCE RMS
+// ═══════════════════════════════════════════════════════════════════════════
+function updateSourceRMS() {
+  SOURCES.forEach(src => {
+    if (!src.analyser || !src.active || !audioStarted || audioContext.state !== 'running') {
+      src.rms = 0; return;
+    }
+    src.analyser.getFloatTimeDomainData(src.dataArray);
+    let sum = 0;
+    for (let i = 0; i < src.dataArray.length; i++) sum += src.dataArray[i] * src.dataArray[i];
+    // The analyser taps the signal before the mute/solo/level gain stage,
+    // so scale it here to match what's actually audible in the mix.
+    src.rms = Math.sqrt(sum / src.dataArray.length) * computeEffectiveLevel(src);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AMBI SPHERE UPDATE
+// ═══════════════════════════════════════════════════════════════════════════
+function updateAmbiSphere() {
+  const nVerts     = vertexDirs.length;
+  const colors     = ambiColorsAttr.array;
+  const activeSrcs = SOURCES.filter(s => s.active);
+
+  for (let i = 0; i < nVerts; i++) {
+    const d = vertexDirs[i];
+    let energy = 0;
+    for (let j = 0; j < activeSrcs.length; j++) {
+      const idx = SOURCES.indexOf(activeSrcs[j]);
+      const dot = Math.max(0, d.x*srcDirs[idx].x + d.y*srcDirs[idx].y + d.z*srcDirs[idx].z);
+      energy += activeSrcs[j].rms * Math.pow(dot, orderExponent);
+    }
+    // Show a gentle ambient pattern when paused so sphere is always visible
+    if (!audioStarted || audioContext.state !== 'running') {
+      energy = 0.12 + 0.06 * Math.abs(d.y);
+    }
+    const t = Math.min(1, energy / ENERGY_SCALE);
+    const c = viridisColor(t);
+    const base = i * 3;
+    colors[base] = c.r; colors[base+1] = c.g; colors[base+2] = c.b;
+  }
+  ambiColorsAttr.needsUpdate = true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// POLAR RING UPDATE
+// ═══════════════════════════════════════════════════════════════════════════
+function updatePolarRing() {
+  if (!polarCtx) return;
+  const C = 70, R = 63;
+  polarCtx.clearRect(0, 0, 140, 140);
+
+  polarCtx.beginPath();
+  polarCtx.arc(C, C, R, 0, Math.PI*2);
+  polarCtx.fillStyle = 'rgba(10,10,18,0.9)';
+  polarCtx.fill();
+  polarCtx.strokeStyle = 'rgba(255,255,255,0.06)'; polarCtx.lineWidth = 1; polarCtx.stroke();
+
+  [R*0.33, R*0.66].forEach(r => {
+    polarCtx.beginPath(); polarCtx.arc(C, C, r, 0, Math.PI*2);
+    polarCtx.strokeStyle = 'rgba(255,255,255,0.04)'; polarCtx.stroke();
+  });
+
+  polarCtx.font = '7px IBM Plex Mono, monospace';
+  polarCtx.fillStyle = 'rgba(255,255,255,0.18)';
+  polarCtx.textAlign = 'center';
+  polarCtx.fillText('F', C, C - R + 9);
+  polarCtx.fillText('B', C, C + R - 2);
+  polarCtx.fillText('L', C - R + 3, C + 3);
+  polarCtx.fillText('R', C + R - 3, C + 3);
+
+  const activeSrcs = SOURCES.filter(s => s.active);
+  const steps = 180;
+  for (let step = 0; step < steps; step++) {
+    const theta = (step / steps) * Math.PI * 2;
+    const dx = Math.sin(theta), dz = -Math.cos(theta);
+    let energy = 0;
+    for (let j = 0; j < activeSrcs.length; j++) {
+      const idx = SOURCES.indexOf(activeSrcs[j]);
+      const dot = Math.max(0, dx*srcDirs[idx].x + dz*srcDirs[idx].z);
+      energy += activeSrcs[j].rms * Math.pow(dot, orderExponent);
+    }
+    const t = Math.min(1, energy / ENERGY_SCALE);
+    const c = viridisColor(t);
+    const minR = R*0.38, maxR = R*0.95;
+    const r = minR + (maxR-minR)*t;
+    polarCtx.beginPath();
+    polarCtx.moveTo(C + Math.sin(theta)*minR, C - Math.cos(theta)*minR);
+    polarCtx.lineTo(C + Math.sin(theta)*r,    C - Math.cos(theta)*r);
+    polarCtx.lineWidth = 2;
+    polarCtx.strokeStyle = `rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`;
+    polarCtx.stroke();
+  }
+
+  const srcColors = ['#fb923c','#4fc3f7','#f87171','#a78bfa','#34d399'];
+  SOURCES.forEach((src, i) => {
+    if (!src.active) return;
+    const p = src.pos;
+    const horiz = Math.sqrt(p[0]*p[0] + p[2]*p[2]) || 1e-9;
+    const norm  = Math.sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]) || 1;
+    const mr = R * 0.90 * (horiz / norm); // shrink dot toward centre when elevated
+    // canvas: right=+X, top=−Z (front = top of ring)
+    polarCtx.beginPath();
+    polarCtx.arc(C + (p[0]/norm)*R*0.90, C + (p[2]/norm)*R*0.90, 4, 0, Math.PI*2);
+    polarCtx.fillStyle = srcColors[i]; polarCtx.fill();
+  });
+
+  // Derive the head's forward vector in world space.
+  // Head euler order is YXZ: yaw first (Y), then pitch (X).
+  // Forward in head-local space is (0,0,-1).
+  // Rotated: fx = -sin(yaw)*cos(pitch), fz = -cos(yaw)*cos(pitch)
+  // The polar ring is a top-down (XZ) view of the fixed sound field.
+  // The needle points where the head arrow points = (fx, fz) in XZ.
+  const fwdX = -Math.sin(headEulerYaw) * Math.cos(headEulerPitch);
+  const fwdZ = -Math.cos(headEulerYaw) * Math.cos(headEulerPitch);
+  // In canvas: right=+X, up=−Z (forward in 3D = up on the top-down map)
+  const needleLen = R * 0.88;
+  const nxP = C + fwdX * needleLen;
+  const nyP = C + fwdZ * needleLen; // +Z is away from front → down on canvas
+  polarCtx.beginPath();
+  polarCtx.moveTo(C, C);
+  polarCtx.lineTo(nxP, nyP);
+  polarCtx.lineWidth = 1.5; polarCtx.strokeStyle = 'rgba(255,255,255,0.75)'; polarCtx.stroke();
+  polarCtx.beginPath();
+  polarCtx.arc(nxP, nyP, 3, 0, Math.PI*2);
+  polarCtx.fillStyle = 'white'; polarCtx.fill();
+
+  polarCtx.beginPath();
+  polarCtx.arc(C, C, 3, 0, Math.PI*2);
+  polarCtx.fillStyle = 'rgba(79,156,249,0.9)'; polarCtx.fill();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ELEVATION RING UPDATE
+// ═══════════════════════════════════════════════════════════════════════════
+function updateElevRing() {
+  if (!elevCtx) return;
+  const C = 70, R = 63;
+  elevCtx.clearRect(0, 0, 140, 140);
+
+  elevCtx.beginPath(); elevCtx.arc(C, C, R, 0, Math.PI*2);
+  elevCtx.fillStyle = 'rgba(10,10,18,0.9)'; elevCtx.fill();
+  elevCtx.strokeStyle = 'rgba(255,255,255,0.06)'; elevCtx.lineWidth = 1; elevCtx.stroke();
+
+  [R*0.33, R*0.66].forEach(r => {
+    elevCtx.beginPath(); elevCtx.arc(C, C, r, 0, Math.PI*2);
+    elevCtx.strokeStyle = 'rgba(255,255,255,0.04)'; elevCtx.stroke();
+  });
+
+  elevCtx.font = '7px IBM Plex Mono, monospace';
+  elevCtx.fillStyle = 'rgba(255,255,255,0.18)';
+  elevCtx.textAlign = 'center';
+  elevCtx.fillText('U', C, C - R + 9);
+  elevCtx.fillText('D', C, C + R - 2);
+  elevCtx.fillText('F', C - R + 3, C + 3);
+  elevCtx.fillText('B', C + R - 3, C + 3);
+
+  const activeSrcs = SOURCES.filter(s => s.active);
+  const steps = 180;
+  for (let step = 0; step < steps; step++) {
+    const theta = (step / steps) * Math.PI * 2;
+    const dy = Math.sin(theta), dz = -Math.cos(theta);
+    let energy = 0;
+    for (let j = 0; j < activeSrcs.length; j++) {
+      const idx = SOURCES.indexOf(activeSrcs[j]);
+      const dot = Math.max(0, dy*srcDirs[idx].y + dz*srcDirs[idx].z);
+      energy += activeSrcs[j].rms * Math.pow(dot, orderExponent);
+    }
+    const t = Math.min(1, energy / ENERGY_SCALE);
+    const c = viridisColor(t);
+    const minR = R*0.38, maxR = R*0.95;
+    const r = minR + (maxR-minR)*t;
+    elevCtx.beginPath();
+    elevCtx.moveTo(C + Math.sin(theta)*minR, C - Math.cos(theta)*minR);
+    elevCtx.lineTo(C + Math.sin(theta)*r,    C - Math.cos(theta)*r);
+    elevCtx.lineWidth = 2;
+    elevCtx.strokeStyle = `rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`;
+    elevCtx.stroke();
+  }
+
+  const srcColors = ['#fb923c','#4fc3f7','#f87171','#a78bfa','#34d399'];
+  SOURCES.forEach((src, i) => {
+    if (!src.active) return;
+    const p = src.pos;
+    const norm = Math.sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]) || 1;
+    // canvas: right = −Z (front), up = +Y
+    elevCtx.beginPath();
+    elevCtx.arc(C + (-p[2]/norm)*R*0.90, C + (-p[1]/norm)*R*0.90, 4, 0, Math.PI*2);
+    elevCtx.fillStyle = srcColors[i]; elevCtx.fill();
+  });
+
+  // Elevation ring is a side (YZ) view.
+  // Forward vector Y component: fwdY = sin(pitch) (upward tilt)
+  // Forward vector Z component: fwdZ = -cos(yaw)*cos(pitch) (depth)
+  // In canvas: right = −Z (front=right), up = +Y
+  const fwdY2 =  Math.sin(headEulerPitch);
+  const fwdZ2 = -Math.cos(headEulerYaw) * Math.cos(headEulerPitch);
+  const pLen = R * 0.88;
+  // Canvas x maps to -Z (front of head = right side of diagram)
+  // Canvas y maps to -Y (up in world = up on canvas)
+  const nxE = C + (-fwdZ2) * pLen;
+  const nyE = C + (-fwdY2) * pLen;
+  elevCtx.beginPath();
+  elevCtx.moveTo(C, C);
+  elevCtx.lineTo(nxE, nyE);
+  elevCtx.lineWidth = 1.5; elevCtx.strokeStyle = 'rgba(255,255,255,0.75)'; elevCtx.stroke();
+  elevCtx.beginPath();
+  elevCtx.arc(nxE, nyE, 3, 0, Math.PI*2);
+  elevCtx.fillStyle = 'white'; elevCtx.fill();
+
+  elevCtx.beginPath();
+  elevCtx.arc(C, C, 3, 0, Math.PI*2);
+  elevCtx.fillStyle = 'rgba(79,156,249,0.9)'; elevCtx.fill();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PROJECT 3D → SCREEN (source labels)
+// ═══════════════════════════════════════════════════════════════════════════
+function projectToScreen(pos3d) {
+  const v     = pos3d.clone().project(camera);
+  const mount = document.getElementById('canvasMount');
+  const W = mount.clientWidth, H = mount.clientHeight;
+  return {
+    x: (v.x  * 0.5 + 0.5) * W,
+    y: (-v.y * 0.5 + 0.5) * H,
+    behind: v.z > 1
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RENDER LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+function startRenderLoop() {
+  const origin      = new THREE.Vector3(0, 0, 0);
+  const unitScale   = new THREE.Vector3(1, 1, 1);
+  const listenerMtx = new THREE.Matrix4();
+  const headQuat    = new THREE.Quaternion();
+
+  function loop() {
+    requestAnimationFrame(loop);
+    clock.getDelta();
+    hdTick();   // head tracking: writes headEulerYaw / Pitch / Roll (Chapter 06)
+
+    if (audioContext) {
+      updateSourceRMS();
+
+      headEuler.set(headEulerPitch, headEulerYaw, headEulerRoll, 'YXZ');
+      headGroup.rotation.copy(headEuler);
+
+      headQuat.setFromEuler(headEuler);
+      listenerMtx.compose(origin, headQuat, unitScale);
+      if (resonanceAudio) resonanceAudio.setListenerFromMatrix({ elements: listenerMtx.elements });
+    } else {
+      // Still allow head rotation visually before audio starts
+      if (headGroup) {
+        headEuler.set(headEulerPitch, headEulerYaw, headEulerRoll, 'YXZ');
+        headGroup.rotation.copy(headEuler);
+      }
+    }
+
+    // Source visual updates
+    SOURCES.forEach((src) => {
+      const rms = src.rms;
+      if (!src.mesh) return;
+      src.mesh.material.emissiveIntensity = 0.2 + rms * 20;
+      src.halo.material.opacity = 0.03 + rms * 0.35;
+      src.light.intensity = rms * 2.5;
+
+      if (Math.abs(src.mesh.scale.x - src.scaleTarget) > 0.001) {
+        const next = THREE.MathUtils.lerp(src.mesh.scale.x, src.scaleTarget, 0.12);
+        src.mesh.scale.setScalar(Math.max(0.001, next));
+        src.halo.scale.setScalar(Math.max(0.001, next));
+        src.line.visible = next > 0.1;
+      }
+    });
+
+    if (audioContext) updateAmbiSphere();
+
+    // Wireframe sphere pulses gently with total audio energy
+    if (wireSphere) {
+      const totalRms = SOURCES.reduce((s, src) => s + src.rms, 0);
+      wireSphere.material.opacity = 0.10 + Math.min(0.15, totalRms * 2.5);
+    }
+
+    updatePolarRing();
+    updateElevRing();
+
+    // Source label positions
+    SOURCES.forEach((src, i) => {
+      const lbl = labelElements[i];
+      if (!lbl) return;
+      if (!src.active || (src.mesh && src.mesh.scale.x < 0.1)) {
+        lbl.classList.remove('visible'); return;
+      }
+      const pos = projectToScreen(src.mesh.position);
+      if (pos.behind) { lbl.classList.remove('visible'); return; }
+      lbl.style.left = pos.x + 'px';
+      lbl.style.top  = pos.y + 'px';
+      lbl.classList.add('visible');
+    });
+
+    // HUD
+    hdUpdateHud();
+
+    composer.render();
+  }
+
+  loop();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RESIZE
+// ═══════════════════════════════════════════════════════════════════════════
+new ResizeObserver(() => {
+  if (!camera || !renderer) return;
+  const mount = document.getElementById('canvasMount');
+  const W = mount.clientWidth, H = mount.clientHeight;
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  renderer.setSize(W, H);
+}).observe(document.getElementById('canvasMount'));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HEAD TRACKING — Chapter 06 (MediaPipe Face Landmarker, optional Pose Landmarker)
+// This block decides only how headEulerYaw / headEulerPitch / headEulerRoll are
+// written. The render loop, listener matrix, head model, rings and HUD are the
+// Chapter 05 ones. See 05_mm_ambisonics.html for the full treatment of Ambisonics,
+// binaural decoding and the Resonance Audio SDK.
+// Nothing here starts on its own: camera, MediaPipe, calibration and 360° mode all
+// start from a button.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// CONCEPT: VIDEO running mode. The face model is called synchronously, once per NEW video frame,
+// with detectForVideo(). The LIVE_STREAM mode (detectAsync with callbacks) is a different mode and
+// does not go together with detectForVideo, so it is not used here. Both models use VIDEO mode.
+const HD_VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const HD_WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const HD_FACE_MODEL    = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const HD_POSE_MODEL    = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+// Contours of the 478-point face mesh, for the preview only (not all landmarks are drawn)
+const HD_FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const HD_EYE_L = [263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466];
+const HD_EYE_R = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246];
+const HD_BROW_L = [276,283,282,295,285,300,293,334,296,336];
+const HD_BROW_R = [46,53,52,65,55,70,63,105,66,107];
+const HD_NOSE  = [168,6,197,195,5,4];
+const HD_LIPS  = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185,61];
+
+// Pose landmark indices (33-point body model). "Left" and "right" are the person's own sides.
+const HD_PL_NOSE = 0, HD_PL_EYE_L = 2, HD_PL_EYE_R = 5, HD_PL_EAR_L = 7, HD_PL_EAR_R = 8;
+const HD_PL_SH_L = 11, HD_PL_SH_R = 12;
+
+const HD_SMOOTH_TAU     = 0.15;  // seconds. alpha = 1 - exp(-dt/tau) is about 0.2 at 30 fps
+const HD_EASE_MS        = 300;   // blends after a mode switch, a source switch or a face returning
+const HD_CAL_COUNTDOWN  = 3.0;   // seconds of "look at the screen"
+const HD_CAL_SAMPLE     = 1.0;   // seconds of sampling
+const HD_CAL_MIN_DETECT = 0.9;   // share of sampled frames that must contain a face
+const HD_CAL_MAX_SPREAD = 0.05;  // radians (about 3°) of wobble allowed while sampling
+const HD_STEP           = 15 * Math.PI / 180;  // Q / E step of the base offset
+const HD_PITCH_LIMIT    = 1.22;  // about 70°, as in Chapter 05
+const HD_POSE_EVERY     = 2;     // pose model runs on every second processed frame
+const HD_BODY_VIS       = 0.5;   // minimum visibility for a shoulder landmark
+const HD_SHOULDER_TAU   = 0.12;  // seconds: smoothing of the body yaw
+const HD_BODY_MAX_RATE  = 4.0;   // rad/s: faster body-yaw changes are treated as errors
+const HD_BODY_FRESH     = 0.6;   // seconds without a pose update before body data counts as lost
+const HD_NECK_TAU       = 5.0;   // seconds: the neck offset decays toward 0 when the face is lost
+
+// CONCEPT: Coordinate convention mismatch. MediaPipe's camera frame: x to the image right, y down,
+// z away from the camera. Three.js (this scene): x right, y up, z toward the viewer.
+// A face looking at the camera has its forward along −z (MediaPipe) and the student's right along −x:
+// the image is a mirror of the student's right hand. The virtual head faces −Z and its right is +X,
+// because the default camera sees it from behind. The map (x, y, z) → (−x, −y, z) sends the student's
+// right to +X and the student's up to +Y. It is a 180° turn about Z, so it is a proper rotation.
+// Changing basis gives R_three = S · R_mp · S with S = diag(−1, −1, 1). Each sign below is checked by
+// applying the rotation to the head's forward vector:
+//   turn to own right: R_mp = Ry(+θ) → R_three = Ry(−θ) → yaw −θ → head turns to its right   : no invert
+//   nod down:          R_mp = Rx(+α) → R_three = Rx(−α) → pitch −α → head looks down          : no invert
+//   tilt to right ear: R_mp = Rz(−ρ) → R_three = Rz(−ρ) → roll −ρ → head tilts to its right  : no invert
+// Positive yaw turns the head to its left in this scene, the same as Chapter 05.
+// The Invert checkboxes stay, all off by default, because these results come from derivation and
+// have to be checked live.
+const HD_FLIP = new THREE.Matrix4().makeScale(-1, -1, 1);
+
+let hdMode = 'mouse';                       // 'mouse' or 'camera' (the Mouse | Camera switch)
+let hdRunning = false, hdLoading = false;   // camera on / camera starting
+let hdBody360 = false, hdBodyLoading = false;
+let hdStream = null, hdFileset = null, hdVisionMod = null;
+let hdLandmarker = null, hdPoseLandmarker = null;
+let hdDelegate = '—', hdPoseDelegate = '—';
+let hdLastVideoTime = -1, hdFrameIdx = 0, hdLastDiag = 0, hdLastTickT = 0;
+let hdFps = 0, hdFpsCount = 0, hdFpsT0 = 0;
+let hdInferMs = 0, hdPoseMs = 0;
+let hdProcessed = false, hdLastResult = null, hdPoseP = null, hdPoseOK = false;
+let hdFaceVisible = false, hdPrevFace = false, hdTrackValid = false;
+let hdSmoothInit = false, hdPrevRaw = null, hdLastFaceT = 0;
+let hdRaw    = { yaw: 0, pitch: 0, roll: 0 };   // latest face, yaw and roll unwrapped
+let hdUnwrap = { yaw: 0, roll: 0 };
+let hdSmooth = { yaw: 0, pitch: 0, roll: 0 };  // after exponential smoothing
+let hdNeutral = { yaw: 0, pitch: 0, roll: 0 }; // calibrated "facing the screen" pose
+let hdCalibrated = false, hdCal = null, hdEase = null;
+let hdShoulderBase = 0;                        // calibrated apparent shoulder width (image x units)
+let hdBodyYaw = 0, hdBodyVel = 0, hdBodyT = 0, hdBodyVisible = false, hdBodyRatio = 1;
+let hdNeck = 0;                                // head yaw relative to the body, used when the face is lost
+let hdSrc = { yaw: 0, pitch: 0, roll: 0 };     // tracked source, neutral removed, before invert/gain
+let hdSourceNow = 'OFF';                       // FACE | BODY | HOLD | OFF
+let hdGain = 1, hdBaseOffset = 0;
+let hdInvert = { yaw: false, pitch: false, roll: false };
+
+const hdVideo  = hdId('hdVideo');
+const hdCanvas = hdId('hdCanvas');
+const hdCtx2   = hdCanvas.getContext('2d');
+
+const _hdM = new THREE.Matrix4(), _hdP = new THREE.Vector3(), _hdQ = new THREE.Quaternion(), _hdS = new THREE.Vector3();
+const _hdR = new THREE.Matrix4(), _hdE = new THREE.Euler(0, 0, 0, 'YXZ');
+
+function hdId(id) { return document.getElementById(id); }
+function hdClamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+// Wraps an angle into −π…π
+function hdWrap(a) { return a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); }
+function hdSetStatus(msg) { hdId('hdStatus').textContent = msg; }
+function hdSetProgress(p) { hdId('hdProg').style.width = p + '%'; }
+
+// CONCEPT: the rotation part of MediaPipe's 4×4 matrix, in the camera frame. The matrix comes as 16
+// numbers in column-major order, which is the order Matrix4.fromArray expects. Decomposition removes
+// translation and any scale, so the rotation axes are normalised.
+// If the axes preview looks transposed, check this first.
+function hdCameraRotation(data) {
+  _hdM.fromArray(data);
+  _hdM.decompose(_hdP, _hdQ, _hdS);
+  return _hdR.makeRotationFromQuaternion(_hdQ);
+}
+
+// CONCEPT: matrix → rotation → Euler. The YXZ order (yaw first, then pitch, then roll) is the one the
+// Chapter 05 head uses. Gimbal lock happens at ±90° pitch, looking straight up or down. It is not a
+// practical problem for a seated student, but the pitch clamp keeps the head away from it.
+function hdAnglesFromMatrix(data) {
+  const R = hdCameraRotation(data);
+  R.premultiply(HD_FLIP).multiply(HD_FLIP);     // S · R · S: camera frame → Three.js axes
+  _hdE.setFromRotationMatrix(R, 'YXZ');
+  return { yaw: _hdE.y, pitch: _hdE.x, roll: _hdE.z };
+}
+
+// Reads a new face: unwraps yaw and roll, then smooths all three
+function hdProcessFace(data, t) {
+  const e = hdAnglesFromMatrix(data);
+  const first = !hdSmoothInit;
+  if (first) {
+    hdUnwrap.yaw = e.yaw; hdUnwrap.roll = e.roll;
+  } else {
+    // CONCEPT: unwrapping. Add the shortest step from the last reading, so an angle that passes ±180°
+    // keeps counting instead of jumping back. A real turn passes through every angle in sequence.
+    // The previous reading is kept across a face loss, so the step stays correct when the face returns.
+    hdUnwrap.yaw  += hdWrap(e.yaw  - hdPrevRaw.yaw);
+    hdUnwrap.roll += hdWrap(e.roll - hdPrevRaw.roll);
+  }
+  hdRaw = { yaw: hdUnwrap.yaw, pitch: e.pitch, roll: hdUnwrap.roll };
+
+  if (first) {
+    hdSmooth = { yaw: hdRaw.yaw, pitch: hdRaw.pitch, roll: hdRaw.roll };
+    hdSmoothInit = true;
+  } else {
+    // CONCEPT: frame-rate-independent smoothing, s = s + α·(x − s) with α = 1 − exp(−dt/τ).
+    // With τ = 0.15 s this is α ≈ 0.2 at 30 fps, and the same feel at any frame rate.
+    // Smoothing trades steadiness for lag: the head follows a turn toward a sound a little late.
+    const dt = hdClamp((t - hdLastFaceT) / 1000, 0.001, 0.25);
+    const a = 1 - Math.exp(-dt / HD_SMOOTH_TAU);
+    hdSmooth.yaw   += a * (hdRaw.yaw   - hdSmooth.yaw);
+    hdSmooth.pitch += a * (hdRaw.pitch - hdSmooth.pitch);
+    hdSmooth.roll  += a * (hdRaw.roll  - hdSmooth.roll);
+  }
+  hdPrevRaw = e;
+  hdLastFaceT = t;
+}
+
+// CONCEPT: Why the face model cannot see the back of the head. The face model is a detector first
+// (it has to find a face), then a landmark fit. From behind there is no face, so no landmarks and no
+// matrix. Past roughly ±60° of turn the fit degrades before that. This is why 360° mode exists.
+
+// ── Body yaw from the shoulders (360° mode) ────────────────────────────────
+// Returns the shoulders as a usable sample, or null when either is not clearly visible.
+function hdParsePose(res) {
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm || !lm[HD_PL_SH_L] || !lm[HD_PL_SH_R]) return null;
+  if (lm[HD_PL_SH_L].visibility < HD_BODY_VIS || lm[HD_PL_SH_R].visibility < HD_BODY_VIS) return null;
+  return {
+    lm,
+    // Both shoulders sit in the same image, so the same x scale applies to both
+    width: Math.abs(lm[HD_PL_SH_L].x - lm[HD_PL_SH_R].x),
+    // Depth sign for the tie-break: the shoulder nearer the camera (smaller z) is on the side the body turns toward
+    depthSign: (lm[HD_PL_SH_L].z - lm[HD_PL_SH_R].z) < 0 ? -1 : 1
+  };
+}
+
+// CONCEPT: Body yaw by shoulder-width ratio, and why continuity is needed. Apparent shoulder width
+// ∝ |cos(yaw)|, so ratio = width / calibrated width, and |yaw| = acos(ratio). The magnitude does not
+// give the sign (left or right) or the front/back side. Continuity decides: every angle consistent
+// with the measured magnitude is a candidate (±mag + nπ), and the candidate nearest to the predicted
+// value wins. A real turn passes through every angle in sequence, so this picks the right one.
+// Where two candidates are equally near, the shoulder depth breaks the tie (secondary evidence only).
+// Expect 10–20° of error, and more near 90°, where the shoulders overlap in the image.
+function hdUpdateBody(p, t) {
+  if (!p || hdShoulderBase <= 0) return;
+  const ratio = hdClamp(p.width / hdShoulderBase, 0, 1);
+  const mag = Math.acos(ratio);
+  const dt = hdClamp((t - hdBodyT) / 1000, 0.01, 0.5);
+  const predicted = hdBodyYaw + hdBodyVel * dt;
+  const cand = (s) => { const n = Math.round((predicted - s * mag) / Math.PI); return s * mag + n * Math.PI; };
+  const cP = cand(1), cM = cand(-1);
+  const dP = Math.abs(cP - predicted), dM = Math.abs(cM - predicted);
+  let c = dP < dM ? cP : cM;
+  if (Math.abs(dP - dM) < 0.1) c = cand(p.depthSign);
+  // Plausibility: a jump faster than a body can turn is a measurement error. Hold the last value.
+  if (Math.abs((c - hdBodyYaw) / dt) > HD_BODY_MAX_RATE) return;
+  const old = hdBodyYaw;
+  const a = 1 - Math.exp(-dt / HD_SHOULDER_TAU);
+  hdBodyYaw = old + a * (c - old);
+  hdBodyVel += 0.3 * ((hdBodyYaw - old) / dt - hdBodyVel);
+  hdBodyT = t;
+  hdBodyRatio = ratio;
+}
+
+// ── Fusion of the face and body layers ─────────────────────────────────────
+// CONCEPT: The face yaw is measured relative to the camera, so it already includes any body turn
+// while the face is visible. Therefore, with the face visible, the face yaw is used directly and the
+// body only supplies the neck offset (head relative to body). Without the face, the virtual yaw is
+// body yaw + the last neck offset, and that offset decays so it cannot get stuck. Pitch and roll
+// always come from the face and are held when it is lost. Both sources are subtracted from their
+// own calibrated neutral, so "facing the screen" is 0° for each.
+function hdFuse(dt, now) {
+  const bodyOK = hdBody360 && hdCalibrated && hdShoulderBase > 0 && (now - hdBodyT) < HD_BODY_FRESH * 1000;
+  hdBodyVisible = bodyOK;
+  let want = 'HOLD';
+  if (hdFaceVisible) {
+    hdSrc.yaw   = hdSmooth.yaw   - hdNeutral.yaw;
+    hdSrc.pitch = hdSmooth.pitch - hdNeutral.pitch;
+    hdSrc.roll  = hdSmooth.roll  - hdNeutral.roll;
+    if (bodyOK) hdNeck += (1 - Math.exp(-dt / 1.0)) * ((hdSrc.yaw - hdBodyYaw) - hdNeck);
+    want = 'FACE';
+  } else if (bodyOK) {
+    hdSrc.yaw = hdBodyYaw + hdNeck;
+    hdNeck *= Math.exp(-dt / HD_NECK_TAU);
+    want = 'BODY';
+  }
+  // CONCEPT: crossfade. Every switch between sources starts an ease from the current head, so the
+  // small disagreement between the two models never causes a visible or audible jump.
+  if (want !== 'HOLD' && want !== hdSourceNow) hdStartEase();
+  hdSourceNow = want;
+}
+
+// ── Output into the Chapter 05 state ───────────────────────────────────────
+// Order fixed by the plan: neutral (done in hdFuse), invert, gain (yaw and pitch only), base offset (yaw only).
+function hdWriteHead(now) {
+  let yaw = hdSrc.yaw, pitch = hdSrc.pitch, roll = hdSrc.roll;
+  if (hdInvert.yaw)   yaw   = -yaw;
+  if (hdInvert.pitch) pitch = -pitch;
+  if (hdInvert.roll)  roll  = -roll;
+  yaw   = yaw * hdGain + hdBaseOffset;
+  pitch = hdClamp(pitch * hdGain, -HD_PITCH_LIMIT, HD_PITCH_LIMIT);
+  if (hdEase) {
+    const k = Math.min(1, (now - hdEase.t0) / HD_EASE_MS);
+    const s = k * k * (3 - 2 * k);                      // smoothstep
+    headEulerYaw   = hdEase.from.yaw   + (yaw   - hdEase.from.yaw)   * s;
+    headEulerPitch = hdEase.from.pitch + (pitch - hdEase.from.pitch) * s;
+    headEulerRoll  = hdEase.from.roll  + (roll  - hdEase.from.roll)  * s;
+    if (k >= 1) hdEase = null;
+  } else {
+    headEulerYaw = yaw; headEulerPitch = pitch; headEulerRoll = roll;
+  }
+}
+
+function hdStartEase() {
+  hdEase = { from: { yaw: headEulerYaw, pitch: headEulerPitch, roll: headEulerRoll }, t0: performance.now() };
+}
+
+// ── Mode ───────────────────────────────────────────────────────────────────
+// Mouse: left-drag writes yaw and pitch directly, as in Chapter 05. Roll eases back to 0.
+// Camera: the head follows the tracked value. Left-drag moves the base offset instead.
+function setHeadMode(m) {
+  if (m === hdMode) return;
+  if (m === 'camera' && !hdRunning) return;
+  hdMode = m;
+  hdEase = null;
+  if (m === 'camera') {
+    hdBaseOffset = 0;                   // the base offset starts from 0 each time
+    if (hdTrackValid) hdStartEase();    // ease from the current head to the face: no hard jump
+  }
+  hdUpdateUI();
+}
+
+// Left-drag. Mouse mode turns the head. Camera mode moves the base offset horizontally.
+function dragHead(dx, dy, k) {
+  if (hdMode === 'camera') { hdBaseOffset += dx * k; return; }
+  headEulerYaw  += dx * k;
+  headEulerPitch = hdClamp(headEulerPitch + dy * k, -HD_PITCH_LIMIT, HD_PITCH_LIMIT);
+}
+
+function hdResetOffset() { hdBaseOffset = 0; }
+
+// ── Per frame ──────────────────────────────────────────────────────────────
+// Called from the render loop, before the head is written to the listener matrix.
+function hdTick() {
+  const now = performance.now();
+
+  // FPS of the render loop
+  hdFpsCount++;
+  if (!hdFpsT0) hdFpsT0 = now;
+  if (now - hdFpsT0 >= 500) { hdFps = Math.round(hdFpsCount * 1000 / (now - hdFpsT0)); hdFpsCount = 0; hdFpsT0 = now; }
+  const dt = hdLastTickT ? hdClamp((now - hdLastTickT) / 1000, 0, 0.1) : 1 / 60;
+  hdLastTickT = now;
+
+  // 1. Detection: only on a new video frame, and only while the page is visible
+  hdProcessed = false;
+  let poseRan = false, pose = null;
+  if (hdRunning && hdLandmarker && hdVideo.readyState >= 2 && hdVideo.currentTime !== hdLastVideoTime && !document.hidden) {
+    hdLastVideoTime = hdVideo.currentTime;
+    hdProcessed = true;
+    const t0 = performance.now();
+    let res = null;
+    try { res = hdLandmarker.detectForVideo(hdVideo, t0); }
+    catch (err) { console.warn('Face detection failed for this frame:', err); }
+    hdInferMs = performance.now() - t0;
+    hdLastResult = res;
+    const hasFace = !!(res && res.faceLandmarks && res.faceLandmarks.length &&
+                       res.facialTransformationMatrixes && res.facialTransformationMatrixes.length);
+    if (hasFace) {
+      const wasLost = !hdFaceVisible;
+      hdFaceVisible = true;
+      hdTrackValid = true;
+      hdProcessFace(res.facialTransformationMatrixes[0].data, t0);
+      if (wasLost) hdStartEase();       // the face came back: ease to it, do not snap
+    } else {
+      hdFaceVisible = false;            // FACE LOST: hdSmooth keeps its value, so the head holds
+    }
+    if (hdFaceVisible !== hdPrevFace) { hdPrevFace = hdFaceVisible; hdUpdateUI(); }
+
+    // Pose: only in 360° mode, and only on every second processed frame
+    if (hdBody360 && hdPoseLandmarker && (hdFrameIdx++ % HD_POSE_EVERY === 0)) {
+      const tp = performance.now();
+      let pr = null;
+      try { pr = hdPoseLandmarker.detectForVideo(hdVideo, tp); }
+      catch (err) { console.warn('Pose detection failed for this frame:', err); }
+      hdPoseMs = performance.now() - tp;
+      poseRan = true;
+      pose = hdParsePose(pr);
+      hdPoseP = pose;
+      hdPoseOK = !!pose;
+      hdUpdateBody(pose, tp);
+    }
+  }
+
+  // 2. Calibration: a countdown, then a sampling window
+  if (hdCal) {
+    const el = (now - hdCal.t0) / 1000;
+    if (el >= HD_CAL_COUNTDOWN + HD_CAL_SAMPLE) {
+      hdFinishCal(now);
+    } else if (el >= HD_CAL_COUNTDOWN && hdProcessed) {
+      hdCal.frames++;
+      if (hdFaceVisible) { hdCal.yaws.push(hdRaw.yaw); hdCal.pitches.push(hdRaw.pitch); hdCal.rolls.push(hdRaw.roll); }
+      if (poseRan) { hdCal.poseRuns++; if (pose) { hdCal.poseOK++; hdCal.widths.push(pose.width); } }
+    }
+  }
+
+  // 3. Fusion and output
+  if (hdRunning) hdFuse(dt, now);
+  if (hdMode === 'camera') {
+    if (hdTrackValid) hdWriteHead(now);
+  } else {
+    hdEase = null;
+    headEulerRoll *= Math.exp(-dt / 0.1);    // roll returns to 0 without a jump in Mouse mode
+  }
+
+  // 4. Preview, countdown and diagnostics (throttled)
+  hdUpdateCountdown(now);
+  if (hdCal || hdProcessed) hdDrawPreview(hdFaceVisible, hdBody360 && hdPoseOK ? hdPoseP : null);
+  if (now - hdLastDiag > 250) { hdLastDiag = now; hdUpdateDiag(); }
+}
+
+// ── Calibration ────────────────────────────────────────────────────────────
+// CONCEPT: Why calibration is needed on a laptop webcam. The webcam sits above the screen, so looking
+// at the middle of the screen already reads as a few degrees of pitch, and nobody sits exactly square
+// to the camera. Calibration defines "facing the screen" as 0°, so the front sources really are in front.
+function hdCalibrate() {
+  if (!hdRunning || hdCal) return;
+  if (!hdFaceVisible) { hdSetStatus('No face in view. Look at the camera, then press Calibrate again.'); return; }
+  hdCal = { t0: performance.now(), frames: 0, yaws: [], pitches: [], rolls: [], poseRuns: 0, poseOK: 0, widths: [] };
+  hdSetStatus('Look at the screen and keep still…');
+  hdUpdateUI();
+}
+
+function hdFinishCal(now) {
+  const c = hdCal;
+  hdCal = null;
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  const sd = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) * (v - m)))); };
+  const faceRatio = c.frames ? c.yaws.length / c.frames : 0;
+  const poseRatio = c.poseRuns ? c.poseOK / c.poseRuns : 0;
+  if (faceRatio < HD_CAL_MIN_DETECT) {
+    hdSetStatus('The face was lost during calibration. Keep it in view and press Calibrate again.');
+  } else if (Math.max(sd(c.yaws), sd(c.pitches)) > HD_CAL_MAX_SPREAD) {
+    hdSetStatus('Hold still while calibrating, then press Calibrate again.');
+  } else if (hdBody360 && poseRatio < 0.8) {
+    hdSetStatus('Keep your head and shoulders in view while calibrating, then press Calibrate again.');
+  } else {
+    hdNeutral = { yaw: mean(c.yaws), pitch: mean(c.pitches), roll: mean(c.rolls) };
+    if (hdBody360 && c.widths.length) hdShoulderBase = mean(c.widths);
+    hdCalibrated = true;
+    // The body reference starts at 0 at calibration, and the neck offset starts from zero
+    hdBodyYaw = 0; hdBodyVel = 0; hdNeck = 0; hdBodyT = now;
+    hdSetStatus(hdBody360 ? 'Calibrated. Face and shoulders now read 0° for the virtual head.'
+                          : 'Calibrated. The screen is now 0° for the virtual head.');
+  }
+  hdUpdateUI();
+}
+
+function hdUpdateCountdown(now) {
+  const box = hdId('hdCountdown');
+  if (!hdCal) { box.classList.remove('show'); return; }
+  const e = (now - hdCal.t0) / 1000;
+  box.innerHTML = e < HD_CAL_COUNTDOWN
+    ? '<span class="hd-cd-num">' + Math.ceil(HD_CAL_COUNTDOWN - e) + '</span><span class="hd-cd-txt">Look at the screen</span>'
+    : '<span class="hd-cd-txt">Hold still</span>';
+  box.classList.add('show');
+}
+
+// ── Camera, models and 360° mode ───────────────────────────────────────────
+// CONCEPT: a dynamic import. The MediaPipe module, its WASM and the model files are fetched only when
+// the student presses Start Camera (or switches 360° mode on). The rest of this file stays a classic script.
+async function hdEnsureVision() {
+  if (!hdVisionMod) hdVisionMod = await import(HD_VISION_MODULE);
+  if (!hdFileset) hdFileset = await hdVisionMod.FilesetResolver.forVisionTasks(HD_WASM_URL);
+}
+
+// GPU first, then CPU if the GPU cannot start
+async function hdCreateTask(Ctor, modelPath, extra) {
+  const make = (delegate) => Ctor.createFromOptions(hdFileset, Object.assign({
+    baseOptions: { modelAssetPath: modelPath, delegate: delegate },
+    runningMode: 'VIDEO'
+  }, extra));
+  try { return { obj: await make('GPU'), delegate: 'GPU' }; }
+  catch (e) { return { obj: await make('CPU'), delegate: 'CPU' }; }
+}
+
+function hdCameraError(err) {
+  const name = err && err.name ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Camera permission was refused. Allow the camera in the browser and press Start Camera again.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera was found.';
+  if (name === 'NotReadableError') return 'The camera is in use by another program.';
+  return 'Could not open the camera: ' + (err && err.message ? err.message : err);
+}
+
+// Start Camera / Stop Camera. Called only from the button.
+async function hdToggleCamera() {
+  if (hdRunning || hdLoading) { hdStopCamera(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    hdSetStatus('This browser has no camera access. The mouse still works.');
+    return;
+  }
+  hdLoading = true;
+  hdUpdateUI();
+  // CONCEPT: getUserMedia is called directly from the click, before any await, so the browser accepts
+  // it as a user gesture. Nothing requests the camera on load.
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+      audio: false
+    });
+  } catch (err) {
+    hdLoading = false;
+    hdUpdateUI();
+    hdSetStatus(hdCameraError(err));
+    return;
+  }
+  hdStream = stream;
+  hdVideo.srcObject = stream;
+  try { await hdVideo.play(); } catch (err) { /* muted video normally plays anyway */ }
+  hdCanvas.width  = hdVideo.videoWidth  || 640;
+  hdCanvas.height = hdVideo.videoHeight || 480;
+
+  try {
+    hdSetProgress(15);
+    hdSetStatus('Loading MediaPipe…');
+    await hdEnsureVision();
+    hdSetProgress(50);
+    hdSetStatus('Loading the face model…');
+    const r = await hdCreateTask(hdVisionMod.FaceLandmarker, HD_FACE_MODEL, {
+      numFaces: 1,
+      outputFacialTransformationMatrixes: true,
+      outputFaceBlendshapes: false,
+      minFaceDetectionConfidence: 0.5,
+      minFacePresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+    hdLandmarker = r.obj;
+    hdDelegate = r.delegate;
+    hdSetProgress(100);
+  } catch (err) {
+    hdSetStatus('Could not load the face model: ' + (err && err.message ? err.message : err));
+    hdLoading = false;
+    hdStopCamera();
+    return;
+  }
+
+  hdRunning = true;
+  hdLoading = false;
+  hdLastVideoTime = -1;
+  hdFaceVisible = false; hdPrevFace = false; hdTrackValid = false;
+  hdSmoothInit = false; hdPrevRaw = null; hdCal = null; hdSourceNow = 'HOLD';
+  setHeadMode('camera');                // the demo switches to camera control
+  hdSetStatus('Camera on. Look at the screen, then press Calibrate (C).');
+  hdUpdateUI();
+}
+
+function hdStopCamera() {
+  if (hdStream) hdStream.getTracks().forEach((t) => t.stop());
+  hdStream = null;
+  if (hdVideo) hdVideo.srcObject = null;
+  hdRunning = false;
+  hdLoading = false;
+  hdFaceVisible = false; hdTrackValid = false; hdCal = null; hdEase = null;
+  hdLastResult = null; hdPoseP = null; hdPoseOK = false; hdProcessed = false;
+  hdBody360 = false; hdBodyVisible = false; hdNeck = 0; hdSourceNow = 'OFF';
+  hdCtx2.clearRect(0, 0, hdCanvas.width, hdCanvas.height);
+  setHeadMode('mouse');
+  hdSetStatus('Camera stopped. Mouse control. The models stay loaded, so the next start is quick.');
+  hdSetProgress(0);
+  hdUpdateUI();
+}
+
+// 360° switch. Loads the pose model the first time it is switched on. Never switched on by itself.
+async function hd360Changed(cb) {
+  if (!cb.checked) {
+    hdBody360 = false; hdBodyVisible = false; hdNeck = 0;
+    hdSetStatus('360° mode off. Face tracking only.');
+    hdUpdateUI();
+    return;
+  }
+  if (!hdRunning) { cb.checked = false; return; }
+  hdBodyLoading = true;
+  hdUpdateUI();
+  hdSetStatus('Loading body model…');
+  try {
+    if (!hdPoseLandmarker) {
+      await hdEnsureVision();
+      const r = await hdCreateTask(hdVisionMod.PoseLandmarker, HD_POSE_MODEL, {
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      hdPoseLandmarker = r.obj;
+      hdPoseDelegate = r.delegate;
+    }
+    hdBody360 = true;
+    hdBodyYaw = 0; hdBodyVel = 0; hdNeck = 0; hdBodyT = performance.now();
+    hdSetStatus(hdShoulderBase > 0
+      ? '360° on. Keep your head and shoulders in view.'
+      : '360° on. Press Calibrate to set the shoulder baseline.');
+  } catch (err) {
+    cb.checked = false;
+    hdBody360 = false;
+    hdSetStatus('The body model could not load: ' + (err && err.message ? err.message : err) + '. Face tracking is unchanged.');
+  } finally {
+    hdBodyLoading = false;
+    hdUpdateUI();
+  }
+}
+
+// ── Preview: outlines, orientation axes and shoulders ──────────────────────
+// CONCEPT: Mirrored display versus unmirrored data. The video and this canvas share one CSS mirror
+// (scaleX(-1)), so the picture looks like a mirror. The landmarks are in the raw camera image, so they
+// are drawn at their raw coordinates with no flip. The countdown text is an HTML element outside the
+// mirror, so it reads correctly.
+function hdDrawPreview(face, pose) {
+  const ctx = hdCtx2, W = hdCanvas.width, H = hdCanvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  if (face && hdLastResult && hdLastResult.faceLandmarks && hdLastResult.faceLandmarks.length) {
+    const lm = hdLastResult.faceLandmarks[0];
+    const path = (idx) => {
+      ctx.beginPath();
+      idx.forEach((i, k) => { const x = lm[i].x * W, y = lm[i].y * H; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.stroke();
+    };
+    ctx.strokeStyle = 'rgba(79,156,249,0.5)';
+    ctx.lineWidth = 2;
+    [HD_FACE_OVAL, HD_EYE_L, HD_EYE_R, HD_BROW_L, HD_BROW_R, HD_NOSE, HD_LIPS].forEach(path);
+
+    // Orientation axes at the nose tip: X red, Y green, Z blue. They come from the camera-frame rotation,
+    // whose columns are the axes (column-major), so column c is (e[c*4], e[c*4+1]) in the image.
+    const e = hdCameraRotation(hdLastResult.facialTransformationMatrixes[0].data).elements;
+    const nx = lm[1].x * W, ny = lm[1].y * H, L = W * 0.12;
+    const axis = (c, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(nx, ny);
+      ctx.lineTo(nx + e[c * 4] * L, ny + e[c * 4 + 1] * L);
+      ctx.stroke();
+    };
+    axis(0, '#ff5252'); axis(1, '#69f0ae'); axis(2, '#448aff');
+  }
+
+  if (pose) {
+    const lm = pose.lm;
+    const P = (i) => [lm[i].x * W, lm[i].y * H];
+    ctx.strokeStyle = 'rgba(167,139,250,0.9)';
+    ctx.fillStyle = '#a78bfa';
+    ctx.lineWidth = 2;
+    const sl = P(HD_PL_SH_L), sr = P(HD_PL_SH_R);
+    ctx.beginPath(); ctx.moveTo(sl[0], sl[1]); ctx.lineTo(sr[0], sr[1]); ctx.stroke();
+    [HD_PL_NOSE, HD_PL_EAR_L, HD_PL_EAR_R].forEach((i) => {
+      if (lm[i].visibility < HD_BODY_VIS) return;
+      const q = P(i);
+      ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  if (hdCal) {
+    const e = (performance.now() - hdCal.t0) / 1000;
+    const frac = e < HD_CAL_COUNTDOWN ? 0 : hdClamp((e - HD_CAL_COUNTDOWN) / HD_CAL_SAMPLE, 0, 1);
+    ctx.strokeStyle = '#4f9cf9';
+    ctx.lineWidth = Math.max(3, H * 0.02);
+    ctx.beginPath();
+    ctx.arc(W / 2, H * 0.88, H * 0.05, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * frac);
+    ctx.stroke();
+  }
+}
+
+// ── Panel and HUD ──────────────────────────────────────────────────────────
+function hdSourceLabel() {
+  if (hdMode === 'mouse') return 'MOUSE';
+  if (!hdRunning) return 'OFF';
+  return hdSourceNow;
+}
+
+function hdUpdateUI() {
+  const pill = hdId('hdPill');
+  let label = 'OFF', cls = 'hd-pill';
+  if (hdLoading) label = 'LOADING';
+  else if (hdRunning) { label = hdFaceVisible ? 'CAMERA ON' : 'FACE LOST'; cls += hdFaceVisible ? ' on' : ' warn'; }
+  pill.textContent = label;
+  pill.className = cls;
+
+  const start = hdId('hdStartBtn');
+  start.textContent = (hdRunning || hdLoading) ? '■ Stop Camera' : '▶ Start Camera';
+  start.disabled = hdLoading;
+
+  hdId('hdCalBtn').disabled = !(hdRunning && hdFaceVisible) || !!hdCal;
+  hdId('hdCalState').textContent = hdCal ? 'Calibrating…' : (hdCalibrated ? 'Calibrated' : 'Not calibrated');
+
+  hdId('hdModeCam').disabled = !hdRunning;
+  hdId('hdModeMouse').classList.toggle('active', hdMode === 'mouse');
+  hdId('hdModeCam').classList.toggle('active', hdMode === 'camera');
+
+  hdId('hd360').disabled = !hdRunning || hdBodyLoading;
+  hdId('hd360').checked = hdBody360;
+  hdId('hdResetOff').disabled = hdMode !== 'camera';
+
+  hdId('hdPlaceholder').classList.toggle('hide', hdRunning || hdLoading);
+  hdVideo.classList.toggle('on', hdRunning);
+}
+
+function hdSetSens(v) {
+  hdGain = Number(v);
+  hdId('hdSensVal').textContent = hdGain.toFixed(1) + '×';
+}
+
+function hdSetInvert() {
+  hdInvert = { yaw: hdId('hdInvYaw').checked, pitch: hdId('hdInvPitch').checked, roll: hdId('hdInvRoll').checked };
+}
+
+// The HUD rows of the Listener State panel
+function hdUpdateHud() {
+  const deg = (r) => (r * 180 / Math.PI).toFixed(1) + '°';
+  const set = (id, v) => { const el = hdId(id); if (el) el.textContent = v; };
+  set('hudAz', deg(hdWrap(headEulerYaw)));
+  set('hudEl', deg(headEulerPitch));
+  set('hudRoll', deg(headEulerRoll));
+  set('hudBase', deg(hdWrap(hdBaseOffset)));
+  set('hudTrack', hdSourceLabel());
+  set('hudFps', hdFps ? String(hdFps) : '–');
+}
+
+// Diagnostics: only while the box is open, updated a few times per second
+function hdUpdateDiag() {
+  const box = hdId('hdDiag');
+  if (!box || !box.open) return;
+  const deg = (r) => (r * 180 / Math.PI).toFixed(1) + '°';
+  const lines = [
+    'face delegate   ' + hdDelegate,
+    'pose delegate   ' + (hdBody360 ? hdPoseDelegate : '—'),
+    'face detected   ' + (hdFaceVisible ? 'yes' : 'no'),
+    'raw             yaw ' + deg(hdRaw.yaw) + '  pitch ' + deg(hdRaw.pitch) + '  roll ' + deg(hdRaw.roll),
+    'smoothed        yaw ' + deg(hdSmooth.yaw) + '  pitch ' + deg(hdSmooth.pitch) + '  roll ' + deg(hdSmooth.roll),
+    'neutral         ' + (hdCalibrated ? 'yes' : 'no') + '  yaw ' + deg(hdNeutral.yaw) + '  pitch ' + deg(hdNeutral.pitch) + '  roll ' + deg(hdNeutral.roll),
+    'pose detected   ' + (hdBody360 ? (hdPoseOK ? 'yes' : 'no') : 'off'),
+    'body yaw        ' + deg(hdBodyYaw) + '   shoulder ratio ' + hdBodyRatio.toFixed(2),
+    'neck offset     ' + deg(hdNeck),
+    'source          ' + hdSourceNow + (hdBody360 ? '' : '  (360° off)'),
+    'calibration     ' + (hdCal ? 'sampling' : (hdCalibrated ? 'done' : 'none')) + '   shoulder base ' + (hdShoulderBase ? hdShoulderBase.toFixed(3) : '—'),
+    'infer           face ' + hdInferMs.toFixed(1) + ' ms   pose ' + hdPoseMs.toFixed(1) + ' ms',
+    'fps             ' + hdFps
+  ];
+  hdId('hdDiagText').textContent = lines.join('\n');
+}
+
+// ── Keyboard: C calibrates; Q / E / R change the base offset in camera mode ──
+// Q turns the offset to the left (+ yaw, as in this scene), E to the right.
+document.addEventListener('keydown', (e) => {
+  if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;   // not while typing in a control
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'c') hdCalibrate();
+  else if (k === 'q' && hdMode === 'camera') hdBaseOffset += HD_STEP;
+  else if (k === 'e' && hdMode === 'camera') hdBaseOffset -= HD_STEP;
+  else if (k === 'r' && hdMode === 'camera') hdResetOffset();
+});
+
+// ── Start-up of this block ─────────────────────────────────────────────────
+// This block is part of the same classic script as the Chapter 05 code. Nothing in it runs until
+// Start Experience is pressed: the render loop is started by checkDeps(), and the first frame only
+// calls hdTick(), which does nothing until the camera is running.
+hdId('hdInvYaw').checked = hdInvert.yaw;
+hdId('hdInvPitch').checked = hdInvert.pitch;
+hdId('hdInvRoll').checked = hdInvert.roll;
+hdUpdateUI();
+</script>
+</body>
+</html>
