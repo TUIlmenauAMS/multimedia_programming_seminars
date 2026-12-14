@@ -583,7 +583,24 @@ function chordNotesFor(row) {
   if (row.seventh) tones.push(row.d + 6);
   return tones.map(j => S.root + F[j % 7] + 12 * Math.floor(j / 7));
 }
-const chordLabelOf = (d, seventh) => ROMAN[d] + (seventh ? '7' : '');
+// The name of a diatonic chord, computed from the intervals of the scale's field. The third and
+// fifth give the triad: uppercase numeral = major (or augmented), lowercase = minor (or diminished).
+// The seventh, together with the triad, gives the seventh's kind. The name always matches the notes.
+function chordLabelOf(d, seventh) {
+  const F = FIELD_STEPS[SCALE_FIELD[S.scale]];
+  const off = j => F[j % 7] + 12 * Math.floor(j / 7) - F[d];   // semitones above the chord root
+  const third = off(d + 2), fifth = off(d + 4);
+  const kind = third === 4 ? (fifth === 8 ? 'A' : 'M') : (fifth === 6 ? 'd' : 'm');
+  const base = (kind === 'M' || kind === 'A') ? ROMAN[d] : ROMAN[d].toLowerCase();
+  if (!seventh) return base + { M: '', m: '', d: '°', A: '+' }[kind];
+  const sevenths = {
+    M: { 11: 'maj7', 10: '7' },
+    m: { 10: 'm7', 11: 'm(maj7)' },
+    d: { 10: 'ø7', 9: '°7' },
+    A: { 11: '+maj7', 10: '+7' },
+  };
+  return base + (sevenths[kind][off(d + 6)] || '7');
+}
 const chordLabel = row => chordLabelOf(row.d, row.seventh);
 const chordKey = row => row.d + (row.seventh ? 's' : 't');
 
@@ -1355,7 +1372,7 @@ function afterMappingChange() {
 function updateChordInfo() {
   if (S.mode !== 'chords') { $('chordInfo').textContent = ''; return; }
   $('chordInfo').textContent = 'Left hand: L1 to L5 each play the chord on their row, from the ' +
-    fieldName() + ' field. Any chord can be a triad or a seventh, but each chord can be used on one row only.';
+    fieldName() + ' field. Any chord can be a triad or a seventh, but each chord can be used on one row only. Names: uppercase is major, lowercase minor, ° diminished, ø half-diminished, maj7 major seventh, 7 dominant seventh, m7 minor seventh.';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
