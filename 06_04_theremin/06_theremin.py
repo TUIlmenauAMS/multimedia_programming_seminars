@@ -66,6 +66,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSpinBox,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -234,7 +235,7 @@ def interval_label(scale_name, steps):
     # so the same step count can have different names in different scales.
     semis = steps_semitones(scale_name, steps)
     name = INTERVAL_NAMES.get(semis, f"{semis} semitones")
-    return f"{name} · {semis} semitones · {steps} steps"
+    return f"{name}, {semis} st, {steps} steps"
 
 
 def shift_steps(all_notes, midi, steps, up):
@@ -1186,7 +1187,7 @@ class NoteHistory(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(120)
+        self.setMinimumHeight(100)
         self.samples = deque(maxlen=900)      # (time, semitone, gain, harmony semitone or None)
         self.zones = []
 
@@ -1236,7 +1237,7 @@ class LFOWidget(QWidget):
     # CONCEPT: the LFO indicator shows the wave the synth is actually using, at its current phase.
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(40)
+        self.setFixedHeight(28)
         self.phase = 0.0
         self.depth = 0.0
         self.unipolar = False
@@ -1308,7 +1309,11 @@ class BarWidget(QWidget):
 # =============================================================================
 
 STYLE = f"""
-QMainWindow, QWidget {{ background: {COL_BG}; color: #d1d5db; font-size: 12px; }}
+QMainWindow, QWidget {{ background: {COL_BG}; color: #d1d5db; font-size: 11px; }}
+QLabel {{ background: transparent; }}
+QTabWidget::pane {{ border: 1px solid #262633; border-radius: 8px; top: -1px; }}
+QTabBar::tab {{ background: #1b1b27; color: #9ca3af; padding: 5px 12px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }}
+QTabBar::tab:selected {{ background: {COL_PANEL}; color: {COL_ACCENT}; }}
 QFrame#panel {{ background: {COL_PANEL}; border: 1px solid #262633; border-radius: 10px; }}
 QLabel#panelTitle {{ color: {COL_ACCENT}; font-weight: bold; }}
 QLabel#title {{ color: #f3f4f6; font-size: 16px; font-weight: bold; }}
@@ -1329,6 +1334,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Multimediaprogrammierung — Chapter 06: MediaPipe — Theremin")
         self.setMinimumSize(1100, 700)
+        self.resize(1280, 820)
         self.s = Settings()
         self.synth = ThereminSynth()
         self.mapper = GestureMapper(self.synth)
@@ -1363,36 +1369,47 @@ class MainWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(390)
+        scroll.setFixedWidth(370)
         host = QWidget()
         col = QVBoxLayout(host)
-        col.setSpacing(10)
+        col.setSpacing(6)
         scroll.setWidget(host)
         root.addWidget(scroll)
 
-        title = QLabel("Two-Hand Scale Theremin")
+        title = QLabel("Two-Hand Scale Theremin · Renato Fera P. · TU Ilmenau AMS")
         title.setObjectName("title")
+        title.setWordWrap(True)
         col.addWidget(title)
-        col.addWidget(QLabel("MediaPipe Hand and Face Landmarker on one camera frame"))
-        author = QLabel("Demo by Renato Fera P. · TU Ilmenau AMS")
-        author.setStyleSheet(f"color: {COL_MUTED};")
-        col.addWidget(author)
         col.addWidget(self._status_panel())
         col.addWidget(self._readout_panel())
-        col.addWidget(self._scale_panel())
-        col.addWidget(self._effects_panel())
-        col.addWidget(self._face_panel())
-        col.addWidget(self._master_panel())
-        col.addWidget(self._preset_panel())
-        col.addWidget(self._info_panel())
-        col.addStretch(1)
+        tabs = QTabWidget()
+        tabs.addTab(self._tab(self._scale_panel()), "Scale")
+        tabs.addTab(self._tab(self._effects_panel()), "Effects")
+        tabs.addTab(self._tab(self._face_panel()), "Face")
+        tabs.addTab(self._tab(self._master_panel(), self._preset_panel(), self._info_panel()),
+                    "Setup")
+        col.addWidget(tabs, 1)
+
+    def _tab(self, *frames):
+        # Each tab is a scroll area as a safety net; the compact layout normally fits.
+        host = QWidget()
+        lay = QVBoxLayout(host)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.setSpacing(6)
+        for f in frames:
+            lay.addWidget(f)
+        lay.addStretch(1)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setWidget(host)
+        return area
 
     def _panel(self, title):
         frame = QFrame()
         frame.setObjectName("panel")
         lay = QVBoxLayout(frame)
-        lay.setContentsMargins(12, 10, 12, 10)
-        lay.setSpacing(6)
+        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setSpacing(4)
         label = QLabel(title.upper())
         label.setObjectName("panelTitle")
         lay.addWidget(label)
