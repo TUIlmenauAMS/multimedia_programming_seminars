@@ -1,0 +1,27 @@
+06_mm_theremin — Demo 06.4, Two-Hand Scale Theremin
+Multimediaprogrammierung, Chapter 06
+Institut für Medientechnik, Technische Universität Ilmenau
+
+Author of this project: Renato Fera P.
+
+
+Third-party components
+----------------------
+
+MediaPipe
+  The MediaPipe Python package and its Tasks API (HandLandmarker and
+  FaceLandmarker) are copyright Google LLC and are licensed under the
+  Apache License, Version 2.0. The full licence text is in the file LICENSE
+  in this folder.
+  https://github.com/google-ai-edge/mediapipe
+
+MediaPipe model files
+  The files models/hand_landmarker.task and models/face_landmarker.task are
+  MediaPipe models, copyright Google LLC, distributed under the Apache License,
+  Version 2.0. They are included unchanged in this repository so that the
+  demo runs without an extra download. Source:
+  https://storage.googleapis.com/mediapipe-models/
+
+Other Python packages (PySide6, opencv-python, sounddevice, numpy) are
+installed by uv from the versions listed in uv.lock. Each keeps its own licence,
+which is included with the package.

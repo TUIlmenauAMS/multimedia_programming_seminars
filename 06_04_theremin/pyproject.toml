@@ -1,0 +1,72 @@
+# =============================================================================
+# pyproject.toml — 06_mm_theremin (Demo 06.4, Two-Hand Scale Theremin)
+# =============================================================================
+# Author   : Renato Fera P.
+# LinkedIn : https://www.linkedin.com/in/renato-profeta/
+# Course   : Multimediaprogrammierung, Chapter 06
+# Institute: Institut für Medientechnik, Technische Universität Ilmenau
+# -----------------------------------------------------------------------------
+# Package manager: uv  (https://docs.astral.sh/uv/)
+#
+# Quick start (run from inside the 06_mm_theremin/ folder):
+#   curl -LsSf https://astral.sh/uv/install.sh | sh   # install uv (Linux/macOS/WSL)
+#   winget install --id=astral-sh.uv -e               # install uv (Windows)
+#
+#   uv run 06_theremin.py                                    # creates .venv, installs deps, starts the app
+#   uv sync                                           # optional: install deps without starting the app
+#
+# This project is a flat uv project: one entry point (06_theremin.py), no src/ directory,
+# and no package build. [tool.uv] package = false keeps uv from building it.
+#
+# Ubuntu system dependencies (install once, system-wide):
+#   sudo apt install libgl1 libegl1 libxcb-cursor0 libxcb-xinerama0 libportaudio2
+#
+#   libgl1            — Mesa OpenGL (required by the PySide6 rendering backend)
+#   libegl1           — EGL interface (required by the Qt platform plugin)
+#   libxcb-cursor0    — XCB cursor lib (required by the Qt xcb plugin, Ubuntu 22+)
+#   libxcb-xinerama0  — multi-monitor support for Qt
+#   libportaudio2     — PortAudio runtime (required by sounddevice)
+#
+# Windows and macOS: no system dependencies needed — Python packages bundle everything.
+# =============================================================================
+
+[project]
+name = "06-mm-theremin"
+version = "0.1.0"
+description = "MediaPipe theremin — two hands control pitch and volume — Multimediaprogrammierung Chapter 06"
+authors = [
+    { name = "Renato Fera P.", email = "renato.profeta@tu-ilmenau.de" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.7.0",          # Qt 6 Python bindings — LGPL, all visuals drawn with QPainter
+    "opencv-python>=4.10.0",   # camera capture and frame conversion
+    "mediapipe>=0.10.0",       # Hand Landmarker and Face Landmarker (Tasks API)
+    "sounddevice>=0.4.6",      # real-time audio output via PortAudio stream callback
+    "numpy>=1.26.0",           # array math for frames, landmarks and audio blocks
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# Run as a script (uv run 06_theremin.py), not installed as a package.
+# Check this key against the uv version used in the course.
+package = false
+
+# ── Ruff linter configuration ─────────────────────────────────────────────────
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+# E/W = pycodestyle errors and warnings
+# F   = Pyflakes (undefined names, unused imports)
+# I   = isort (import ordering)
+# UP  = pyupgrade (modern Python 3.11 syntax)
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

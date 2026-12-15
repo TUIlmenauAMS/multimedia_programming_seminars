@@ -1,0 +1,19 @@
+# =============================================================================
+# .gitignore — 06_mm_theremin (Demo 06.4, Two-Hand Scale Theremin)
+# =============================================================================
+# Place this file inside the 06_mm_theremin/ folder. It is read in addition to
+# the course .gitignore one level up, which already covers .venv, __pycache__,
+# and other Python, editor, and OS files. Rules in this file take precedence
+# for files in this folder and below it.
+# =============================================================================
+
+# ── Partial model downloads ──────────────────────────────────────────────────
+# The model downloader writes to a *.part file first and renames it when complete.
+# No leading slash or folder name, so this matches models/ wherever it sits
+# below this folder.
+*.part
+
+# ── uv metadata ──────────────────────────────────────────────────────────────
+# The course .gitignore ignores .python-version. This demo commits it, because
+# it tells uv to use Python 3.11 for every student.
+!.python-version
