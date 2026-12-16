@@ -331,12 +331,15 @@ class Settings:
     detail: str = "Normal"
     # Voice 1 (main oscillator)
     wave1: str = "sine"
-    # Effects: one at a time
-    effect: str = "Off"               # Off, Pitch Shift, Harmonizer, Whammy
-    interval_steps: int = 7           # scale steps: used by Pitch Shift and Harmonizer
-    up: bool = True                   # direction of Pitch Shift and Harmonizer
-    ps_on: bool = True                # Pitch Shift on/off (like Vibrato)
-    # Voice 2 (harmonizer): level and envelope apply only to the second voice
+    # Pitch effects: one dropdown and one on/off checkbox beside it
+    effect: str = "Pitch Shift"       # Pitch Shift, Harmonizer, Whammy
+    fx_on: bool = False               # the checkbox: the selected effect runs
+    # Pitch Shift: moves the one note by the interval
+    ps_steps: int = 7                 # scale steps
+    ps_up: bool = True
+    # Harmonizer: voice 1 keeps the note, voice 2 plays it shifted by its own interval
+    harm_steps: int = 7
+    harm_up: bool = True
     wave2: str = "triangle"
     harm_db: float = -12.0
     attack_ms: float = 20.0
@@ -366,7 +369,7 @@ DEFAULTS = Settings()
 
 RANGES = {
     "root": (0, 11), "base_octave": (1, 5), "octaves": (1, 3), "portamento_ms": (0, 300),
-    "interval_steps": (1, 12), "harm_db": (-60, 0), "attack_ms": (1, 500),
+    "ps_steps": (1, 12), "harm_steps": (1, 12), "harm_db": (-60, 0), "attack_ms": (1, 500),
     "decay_ms": (1, 1000), "sustain": (0, 1), "release_ms": (1, 1000),
     "whammy_range": (1, 12), "whammy_amt": (0, 12), "puff_floor": (0, 1), "puff_max": (0, 1),
     "brow_kill": (0, 1), "vib_rate": (2, 10), "vib_depth": (0, 100), "trem_rate": (0.5, 12),
@@ -375,7 +378,7 @@ RANGES = {
 CHOICES = {
     "scale": list(SCALES),
     "detail": ["Minimal", "Normal", "High"],
-    "effect": ["Off", "Pitch Shift", "Harmonizer", "Whammy"],
+    "effect": ["Pitch Shift", "Harmonizer", "Whammy"],
     "wave1": WAVES,
     "wave2": WAVES,
 }
@@ -398,11 +401,6 @@ def coerce(name, value, default):
 
 def settings_from_dict(data):
     # CONCEPT: presets are data. Missing or out-of-range values fall back to defaults and are counted.
-    # Presets from the earlier version are translated: Octavator is now Pitch Shift.
-    if data.get("effect") == "Octavator":
-        data = dict(data, effect="Pitch Shift")
-    if "wave" in data and "wave2" not in data:
-        data = dict(data, wave2=data["wave"])
     values, corrected = {}, 0
     for f in fields(Settings):
         default = getattr(DEFAULTS, f.name)
@@ -689,8 +687,8 @@ class GestureMapper:
             self.played = snap_to(self.zones, self.played)
         self.recompute()
 
-    def steps(self):
-        return clamp(self.s.interval_steps, 1, self.n_per_oct)
+    def steps(self, n):
+        return clamp(n, 1, self.n_per_oct)
 
     def whammy_range(self):
         return clamp(self.s.whammy_range, 1, self.n_per_oct)
@@ -853,15 +851,14 @@ class GestureMapper:
 
         played = self.played
         main, harm, harm_level, gate = played, None, 0.0, False
-        if s.effect == "Pitch Shift":
-            if s.ps_on:
-                main = shift_steps(self.all_notes, played, self.steps(), s.up)
-        elif s.effect == "Harmonizer":
+        if s.fx_on and s.effect == "Pitch Shift":
+            main = shift_steps(self.all_notes, played, self.steps(s.ps_steps), s.ps_up)
+        elif s.fx_on and s.effect == "Harmonizer":
             # The original note stays in voice 1; voice 2 plays the shifted note.
-            harm = shift_steps(self.all_notes, played, self.steps(), s.up)
+            harm = shift_steps(self.all_notes, played, self.steps(s.harm_steps), s.harm_up)
             harm_level = db_to_lin(s.harm_db)
             gate = both
-        elif s.effect == "Whammy":
+        elif s.fx_on and s.effect == "Whammy":
             steps = self._pedal_steps(fresh)
             if steps:
                 main = shift_steps(self.all_notes, played, steps, s.whammy_up)
@@ -1657,8 +1654,34 @@ class MainWindow(QMainWindow):
     def _effects_panel(self):
         frame, lay = self._panel("Effects")
         form = QFormLayout()
-        self._add_combo(form, "effect", "Effect",
-                        [(e, e) for e in CHOICES["effect"]], "One effect at a time")
+        # The effect dropdown with the on/off checkbox beside it, like Vibrato and Tremolo
+        self.effect_box = QComboBox()
+        self.effect_box.setToolTip("Pitch Shift, Harmonizer or Whammy")
+        for e in CHOICES["effect"]:
+            self.effect_box.addItem(e, e)
+
+        def push_effect():
+            self.effect_box.blockSignals(True)
+            self.effect_box.setCurrentIndex(max(self.effect_box.findData(self.s.effect), 0))
+            self.effect_box.blockSignals(False)
+
+        self.pushers.append(push_effect)
+        self.effect_box.currentIndexChanged.connect(
+            lambda _i: self._set("effect", self.effect_box.currentData()))
+        self.fx_check = QCheckBox()
+        self.fx_check.setToolTip("Turns the selected effect on or off")
+
+        def push_fx():
+            self.fx_check.blockSignals(True)
+            self.fx_check.setChecked(self.s.fx_on)
+            self.fx_check.blockSignals(False)
+
+        self.pushers.append(push_fx)
+        self.fx_check.toggled.connect(lambda v: self._set("fx_on", v))
+        row = QHBoxLayout()
+        row.addWidget(self.effect_box, 1)
+        row.addWidget(self.fx_check)
+        form.addRow("Effect", row)
         lay.addLayout(form)
 
         # Voice 1: its own oscillator, always visible
@@ -1668,26 +1691,26 @@ class MainWindow(QMainWindow):
                         "The waveform of the main voice")
         lay.addLayout(f1)
 
-        # Shift: interval and direction, for Pitch Shift and Harmonizer
-        self.g_shift, lay_s = self._group(lay)
-        fs = QFormLayout()
-        lay_s.addLayout(fs)
-        self.interval_box = QComboBox()
-        self.interval_box.currentIndexChanged.connect(
-            lambda _i: self._set("interval_steps", self.interval_box.currentData()))
-        fs.addRow("Interval", self.interval_box)
-        self._add_combo(fs, "up", "Direction", [("Up", True), ("Down", False)])
-
-        # Pitch Shift: on/off, like Vibrato
+        # Pitch Shift: the interval and direction move the one note
         self.g_ps, lay_p = self._group(lay)
-        self._add_check(lay_p, "ps_on", "Pitch Shift on",
-                        "Moves the note by the interval. Works with the camera off")
+        fp = QFormLayout()
+        lay_p.addLayout(fp)
+        self.ps_interval_box = QComboBox()
+        self.ps_interval_box.currentIndexChanged.connect(
+            lambda _i: self._set("ps_steps", self.ps_interval_box.currentData()))
+        fp.addRow("Interval", self.ps_interval_box)
+        self._add_combo(fp, "ps_up", "Direction", [("Up", True), ("Down", False)])
 
-        # Harmonizer: the second voice (the original note stays in voice 1)
+        # Harmonizer: voice 2 is the shifted note, so its interval belongs to voice 2
         self.g_harm, lay_h = self._group(lay)
         self._section(lay_h, "Voice 2 oscillator (harmonizer)")
         fh = QFormLayout()
         lay_h.addLayout(fh)
+        self.harm_interval_box = QComboBox()
+        self.harm_interval_box.currentIndexChanged.connect(
+            lambda _i: self._set("harm_steps", self.harm_interval_box.currentData()))
+        fh.addRow("Interval", self.harm_interval_box)
+        self._add_combo(fh, "harm_up", "Direction", [("Up", True), ("Down", False)])
         self._add_combo(fh, "wave2", "Waveform", [(w, w) for w in WAVES],
                         "The waveform of the second voice")
         self._add_slider(fh, "harm_db", "Level (dB)", -60, 0, 1.0,
@@ -1831,7 +1854,6 @@ class MainWindow(QMainWindow):
     def _update_visibility(self):
         # Each effect shows only its own controls. Voice 1 and modulation are always visible.
         e = self.s.effect
-        self.g_shift.setVisible(e in ("Pitch Shift", "Harmonizer"))
         self.g_ps.setVisible(e == "Pitch Shift")
         self.g_harm.setVisible(e == "Harmonizer")
         self.g_whammy.setVisible(e == "Whammy")
@@ -1839,11 +1861,13 @@ class MainWindow(QMainWindow):
     def _rebuild_scale_widgets(self):
         s = self.s
         n = len(SCALES[s.scale])
-        s.interval_steps = clamp(s.interval_steps, 1, n)
+        s.ps_steps = clamp(s.ps_steps, 1, n)
+        s.harm_steps = clamp(s.harm_steps, 1, n)
         s.whammy_range = clamp(s.whammy_range, 1, n)
         s.whammy_amt = min(s.whammy_amt, s.whammy_range)
         items = [(interval_label(s.scale, k), k) for k in range(1, n + 1)]
-        self._fill_combo(self.interval_box, items, s.interval_steps)
+        self._fill_combo(self.ps_interval_box, items, s.ps_steps)
+        self._fill_combo(self.harm_interval_box, items, s.harm_steps)
         self._fill_combo(self.range_box, items, s.whammy_range)
         self.amt_slider.blockSignals(True)
         self.amt_slider.setRange(0, s.whammy_range)
