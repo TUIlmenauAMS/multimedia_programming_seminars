@@ -1,5 +1,5 @@
 # =============================================================================
-# 06_theremin.py — Demo 06.4: Two-Hand Scale Theremin
+# 06_theremin.py — Demo 06.4: Two-Hand Scale Theremin (revised)
 # =============================================================================
 # Author   : Renato Fera P.
 # LinkedIn : https://www.linkedin.com/in/renato-profeta/
@@ -12,11 +12,12 @@
 # app. Nothing starts by itself: the camera, the audio and the models are opened
 # only when you press the matching button or turn on the matching switch.
 #
-# Hands:  the right hand plays the pitch (left-right), the left hand the volume
-#         (up-down). Both hands are needed to make sound.
-# Face:   optional (Face Control switch). Cheek puff and eyebrow lift shape the
-#         effects. The face never sets a pitch: every note stays on the scale.
-# See Demo 3 (06_mm_finger_notes) for the shared worker and callback techniques.
+# Pitch hand:   the index fingertip plays the note (left-right, locked to the scale).
+# Volume hand:  the palm sets the volume (up-down). Both hands are needed for sound.
+# Effects:      Pitch Shift, Harmonizer (original plus shifted note) and Whammy.
+#               Every effect works with the camera off, using the sliders.
+# Face (opt.):  cheek puff is the whammy pedal; eyebrow lift is a kill switch.
+# Voices:       voice 1 and voice 2 each have their own waveform.
 # =============================================================================
 
 # --- Imports -----------------------------------------------------------------
@@ -87,8 +88,9 @@ FACE_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
 CAMERA_INDEX = 0
 CAMERA_W, CAMERA_H, CAMERA_FPS = 640, 480, 30
 DETECT_CONF = 0.5
-SMOOTH_ALPHA = 0.3                # CONCEPT: exponential smoothing; start value from the plan
+SMOOTH_ALPHA = 0.3                # exponential smoothing of the hand positions
 PALM_IDX = [0, 5, 9, 13, 17]      # wrist and the four finger bases: a steady palm centre
+TIP_IDX = 8                       # index fingertip: the pitch hand plays with this point
 DEBOUNCE_FRAMES = 5               # frames a role may be missing before the sound fades
 ROLE_TIE_X = 0.05                 # horizontal tie margin for role assignment
 FACE_FRESH_S = 0.5                # face data older than this is ignored
@@ -103,22 +105,29 @@ VOL_TOP, VOL_BOTTOM = 0.15, 0.85  # comfortable vertical range of the volume han
 ZONE_HYSTERESIS = 0.18            # fraction of one zone width (boundary margin)
 VOL_DB_MIN = -50.0                # bottom of the volume range (true silence below it)
 MAX_FREQ_HZ = 2000.0              # the top note is kept below this frequency
-FACE_HYST = 0.05                  # hysteresis around the cheek-puff threshold
 WHAMMY_MARGIN = 0.15              # fraction of one degree before the whammy target moves
+KILL_HYST = 0.05                  # eyebrow kill switch: gap between switch-on and switch-off
 
 # --- Constants: audio ----------------------------------------------------------
 SAMPLE_RATE = 44100               # requested; the opened stream's real rate is used
 BLOCK = 512                       # frames per callback block
 TAU_AMP = 0.03                    # seconds: normal amplitude smoothing
-TAU_FADE = 0.02                   # seconds: faster fade-out on hand loss
+TAU_FADE = 0.02                   # seconds: faster fade-out (hand loss, kill switch)
 TAU_DEPTH = 0.05                  # seconds: depth ramps for vibrato and tremolo
-MAIN_LEVEL = 0.6                  # level of the main voice before the soft clip
-HARMONICS = (0.25, 0.12, 0.06)    # weak 2nd, 3rd, 4th harmonics: theremin-like warmth
-HARM_NORM = 1.0 + sum(HARMONICS)  # keeps the main voice peak at 1.0
+MAIN_LEVEL = 0.6                  # level of voice 1 before the soft clip
 TAU = 2.0 * math.pi
+WAVES = ["sine", "triangle", "sawtooth", "square"]
 
 # --- Constants: musical data ---------------------------------------------------
-NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+LETTERS = "CDEFGAB"
+LETTER_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+ROOT_SPELL = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+NAMES_SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+NAMES_FLAT = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"]
+FLAT_ROOTS = {1, 3, 5, 8, 10}     # keys written with flats (D♭, E♭, F, A♭, B♭)
+# Spelling of each pitch class for the scale on screen. Set by set_spelling().
+SPELL = list(NAMES_SHARP)
+
 # Each scale is a list of semitone steps between successive degrees (sums to 12).
 SCALES = {
     "Major": [2, 2, 1, 2, 2, 2, 1],
@@ -147,7 +156,7 @@ HAND_CONNECTIONS = [
     (18, 19), (19, 20), (0, 17),
 ]
 
-# --- Constants: colours (from the plan) ----------------------------------------
+# --- Constants: colours ---------------------------------------------------------
 COL_BG = "#0a0a0e"
 COL_PANEL = "#12121a"
 COL_ACCENT = "#4fc3f7"            # pitch hand and its elements
@@ -156,18 +165,20 @@ COL_GREEN = "#76ff03"             # detected / active
 COL_FACE = "#a78bfa"              # face values and face bars
 COL_MUTED = "#6b7280"
 
-# --- Constants: presets ---------------------------------------------------------
+# --- Constants: info text -------------------------------------------------------
 INFO_TEXT = (
     "A theremin is an instrument played without touching it. The original senses "
     "your hand distance with two antennas; here the camera does the sensing.\n\n"
-    "This version: the right hand sets the pitch, locked to the chosen scale; the left "
-    "hand sets the volume. Both hands are needed to make sound. The vertical position "
-    "of the pitch hand and the horizontal position of the volume hand are not used. "
-    "With Face Control on, cheek puff and eyebrow lift shape the chosen effect, and "
-    "every shifted note stays in the scale.\n\n"
-    "Vibrato wobbles the pitch, tremolo wobbles the loudness, the octavator and the "
-    "harmonizer shift the note by a scale interval, and the whammy bends it through "
-    "the scale.\n\nMediaPipe (Google, Apache 2.0)."
+    "The index fingertip of the right hand sets the pitch, locked to the chosen scale. "
+    "The palm of the left hand sets the volume. Both hands are needed to make sound.\n\n"
+    "Effects (one at a time): Pitch Shift moves the note by a scale interval. The "
+    "Harmonizer plays the original note and a second voice shifted by the interval. "
+    "The Whammy bends the note through the scale.\n\n"
+    "With Face Control on, cheek puff is the whammy pedal: the note bends toward the "
+    "top of the whammy range as you puff. Without the camera, the pedal slider does "
+    "the same. Eyebrow lift is a kill switch: above the threshold, the sound stops.\n\n"
+    "Vibrato wobbles the pitch and tremolo wobbles the loudness. Each voice has its own "
+    "waveform.\n\nMediaPipe (Google, Apache 2.0)."
 )
 
 
@@ -184,9 +195,50 @@ def midi_to_hz(m):
     return 440.0 * 2.0 ** ((m - 69) / 12.0)
 
 
+def scale_pitch_classes(root, scale_name):
+    pcs, cur = [], root
+    for step in SCALES[scale_name]:
+        pcs.append(cur % 12)
+        cur += step
+    return pcs
+
+
+def spell_scale(root, scale_name):
+    # CONCEPT: note names follow the scale. A seven-note scale is spelled letter by letter
+    # (F major gives B♭, not A♯). Other scales use the flat or sharp table of the key.
+    pcs = scale_pitch_classes(root, scale_name)
+    names = {}
+    if len(pcs) == 7:
+        start = LETTERS.index(ROOT_SPELL[root][0])
+        ok = True
+        for i, pc in enumerate(pcs):
+            letter = LETTERS[(start + i) % 7]
+            acc = (pc - LETTER_PC[letter]) % 12
+            if acc == 0:
+                names[pc] = letter
+            elif acc == 1:
+                names[pc] = letter + "♯"
+            elif acc == 11:
+                names[pc] = letter + "♭"
+            else:
+                ok = False            # double sharp or flat: use the table instead
+                break
+        if ok:
+            return names
+    table = NAMES_FLAT if root in FLAT_ROOTS else NAMES_SHARP
+    return {pc: table[pc] for pc in pcs}
+
+
+def set_spelling(root, scale_name):
+    # Every on-screen note name is taken from here, so only the scale's notes are named.
+    global SPELL
+    names = spell_scale(root, scale_name)
+    SPELL = [names.get(pc, NAMES_SHARP[pc]) for pc in range(12)]
+
+
 def note_name(m):
     m = int(m)
-    return f"{NAMES[m % 12]}{m // 12 - 1}"
+    return f"{SPELL[m % 12]}{m // 12 - 1}"
 
 
 def pitch_class_colour(pc, alpha=255):
@@ -194,14 +246,6 @@ def pitch_class_colour(pc, alpha=255):
     # in every octave: a 12-step hue wheel.
     r, g, b = colorsys.hsv_to_rgb(pc / 12.0, 0.6, 1.0)
     return QColor(int(r * 255), int(g * 255), int(b * 255), alpha)
-
-
-def scale_pitch_classes(root, scale_name):
-    pcs, cur = [], root
-    for step in SCALES[scale_name]:
-        pcs.append(cur % 12)
-        cur += step
-    return pcs
 
 
 def scale_midi_list(root, scale_name):
@@ -223,6 +267,11 @@ def zone_notes(root, scale_name, base_octave, octaves):
         if octave <= 1 or midi_to_hz(notes[-1]) <= MAX_FREQ_HZ:
             return notes
         octave -= 1
+
+
+def snap_to(zones, m):
+    # The scale note nearest to m (used when the scale changes under a held note).
+    return float(min(zones, key=lambda z: abs(z - m)))
 
 
 def steps_semitones(scale_name, steps):
@@ -257,6 +306,11 @@ def volume_fraction(y):
     return clamp((VOL_BOTTOM - y) / (VOL_BOTTOM - VOL_TOP), 0.0, 1.0)
 
 
+def eyebrow_value(f):
+    # The eyebrow lift: the mean of the three brow shapes from the face model.
+    return float(np.mean([f["browInnerUp"], f["browOuterUpLeft"], f["browOuterUpRight"]]))
+
+
 def dist(p, q):
     return float(np.hypot(p[0] - q[0], p[1] - q[1]))
 
@@ -275,25 +329,30 @@ class Settings:
     swap: bool = False
     camera_bg: bool = True
     detail: str = "Normal"
-    effect: str = "Octavator"
-    interval_steps: int = 7
-    up: bool = True
-    octa_on: bool = True              # octavator on/off when Face Control is off
+    # Voice 1 (main oscillator)
+    wave1: str = "sine"
+    # Effects: one at a time
+    effect: str = "Off"               # Off, Pitch Shift, Harmonizer, Whammy
+    interval_steps: int = 7           # scale steps: used by Pitch Shift and Harmonizer
+    up: bool = True                   # direction of Pitch Shift and Harmonizer
+    ps_on: bool = True                # Pitch Shift on/off (like Vibrato)
+    # Voice 2 (harmonizer): level and envelope apply only to the second voice
+    wave2: str = "triangle"
     harm_db: float = -12.0
-    wave: str = "triangle"
     attack_ms: float = 20.0
     decay_ms: float = 150.0
     sustain: float = 0.7
     release_ms: float = 200.0
+    # Whammy: the pedal. Cheek puff drives it with the face; the slider drives it without
     whammy_range: int = 4
-    whammy_amt: int = 0               # slider value when Face Control is off
+    whammy_amt: int = 0               # pedal position without the face
     whammy_up: bool = True
+    # Face: all optional
     face_on: bool = False
-    puff_thr: float = 0.35
-    puff_floor: float = 0.10
-    puff_max: float = 0.60
-    brow_floor: float = 0.10
-    brow_max: float = 0.60
+    puff_floor: float = 0.05          # cheek puff at rest: the note sits on the original
+    puff_max: float = 0.35            # cheek puff at full: the note is at the top of the range
+    brow_kill: float = 0.50           # eyebrow lift above this silences the sound
+    # Modulation
     vib_on: bool = False
     vib_rate: float = 5.5
     vib_depth: float = 30.0           # cents
@@ -309,15 +368,16 @@ RANGES = {
     "root": (0, 11), "base_octave": (1, 5), "octaves": (1, 3), "portamento_ms": (0, 300),
     "interval_steps": (1, 12), "harm_db": (-60, 0), "attack_ms": (1, 500),
     "decay_ms": (1, 1000), "sustain": (0, 1), "release_ms": (1, 1000),
-    "whammy_range": (1, 12), "whammy_amt": (0, 12), "puff_thr": (0, 1), "puff_floor": (0, 1),
-    "puff_max": (0, 1), "brow_floor": (0, 1), "brow_max": (0, 1), "vib_rate": (2, 10),
-    "vib_depth": (0, 100), "trem_rate": (0.5, 12), "trem_depth": (0, 100), "master": (0, 1),
+    "whammy_range": (1, 12), "whammy_amt": (0, 12), "puff_floor": (0, 1), "puff_max": (0, 1),
+    "brow_kill": (0, 1), "vib_rate": (2, 10), "vib_depth": (0, 100), "trem_rate": (0.5, 12),
+    "trem_depth": (0, 100), "master": (0, 1),
 }
 CHOICES = {
     "scale": list(SCALES),
     "detail": ["Minimal", "Normal", "High"],
-    "effect": ["Off", "Octavator", "Harmonizer", "Whammy"],
-    "wave": ["sine", "triangle", "sawtooth", "square"],
+    "effect": ["Off", "Pitch Shift", "Harmonizer", "Whammy"],
+    "wave1": WAVES,
+    "wave2": WAVES,
 }
 
 
@@ -338,6 +398,11 @@ def coerce(name, value, default):
 
 def settings_from_dict(data):
     # CONCEPT: presets are data. Missing or out-of-range values fall back to defaults and are counted.
+    # Presets from the earlier version are translated: Octavator is now Pitch Shift.
+    if data.get("effect") == "Octavator":
+        data = dict(data, effect="Pitch Shift")
+    if "wave" in data and "wave2" not in data:
+        data = dict(data, wave2=data["wave"])
     values, corrected = {}, 0
     for f in fields(Settings):
         default = getattr(DEFAULTS, f.name)
@@ -366,8 +431,8 @@ def approach(cur, target, tau, n, sr):
 
 
 def wave_shape(p, kind):
-    # Phase p in [0, 1). These waveforms are not band-limited: high harmonics alias.
-    # The second oscillator stays below about 2 kHz, where the aliasing is small.
+    # One oscillator with a chosen waveform. Phase p in [0, 1).
+    # These waveforms are not band-limited: high harmonics alias at high pitches.
     if kind == "sine":
         return np.sin(TAU * p)
     if kind == "sawtooth":
@@ -394,7 +459,8 @@ class ThereminSynth:
         self.harm_gate_req = False
         self.glide_tau = 0.07
         self.attack, self.decay, self.sustain, self.release = 0.02, 0.15, 0.7, 0.2
-        self.harm_wave = "triangle"
+        self.wave1 = "sine"
+        self.wave2 = "triangle"
         self.vib_on, self.vib_rate, self.vib_depth_cents = False, 5.5, 30.0
         self.trem_on, self.trem_rate, self.trem_depth = False, 5.0, 0.4
         self.master = 0.5
@@ -437,7 +503,8 @@ class ThereminSynth:
         self.trem_rate = s.trem_rate
         self.trem_depth = s.trem_depth / 100.0
         self.master = s.master
-        self.harm_wave = s.wave
+        self.wave1 = s.wave1
+        self.wave2 = s.wave2
         self.attack = max(s.attack_ms / 1000.0, 1e-3)
         self.decay = max(s.decay_ms / 1000.0, 1e-3)
         self.sustain = s.sustain
@@ -467,17 +534,14 @@ class ThereminSynth:
         cents = vdepth * lfo_v
         freq = 440.0 * 2.0 ** ((semi + cents / 100.0 - 69.0) / 12.0)
 
-        # 3. Main oscillator: phase accumulated from the instantaneous frequency.
-        # CONCEPT: computing the wave from a block-relative time would click whenever the
-        # frequency changes. Accumulating phase keeps it continuous across blocks.
+        # 3. Voice 1: one oscillator with its own waveform.
+        # CONCEPT: phase is accumulated from the instantaneous frequency, so the wave
+        # stays continuous when the pitch glides or wobbles.
         ph = (self.ph_main + np.cumsum(freq / sr)) % 1.0
         self.ph_main = float(ph[-1])
-        main = (np.sin(TAU * ph)
-                + HARMONICS[0] * np.sin(TAU * 2 * ph)
-                + HARMONICS[1] * np.sin(TAU * 3 * ph)
-                + HARMONICS[2] * np.sin(TAU * 4 * ph)) / HARM_NORM
+        voice1 = wave_shape(ph, self.wave1)
 
-        # 4. Second oscillator (harmonizer): its own phase, pitch, level and ADSR gate
+        # 4. Voice 2 (harmonizer): its own phase, pitch, waveform, level and ADSR gate
         if self.env_gate != self.harm_gate_req:
             # CONCEPT: a gate change starts a new envelope stage from the current level,
             # so the envelope never restarts from a non-zero level without an attack.
@@ -506,7 +570,7 @@ class ThereminSynth:
         hph = (self.ph_harm + np.cumsum(hfreq / sr)) % 1.0
         self.ph_harm = float(hph[-1])
         lvl, self.cur_harm_level = approach(self.cur_harm_level, self.harm_level_target, TAU_AMP, n, sr)
-        voice2 = wave_shape(hph, self.harm_wave) * env * lvl
+        voice2 = wave_shape(hph, self.wave2) * env * lvl
 
         # 5. Tremolo: an LFO on the amplitude, after the voices are summed
         tph = (self.ph_trem + t_block * self.trem_rate) % 1.0
@@ -516,11 +580,11 @@ class ThereminSynth:
         tdepth, self.cur_trem_depth = approach(self.cur_trem_depth, tdepth_target, TAU_DEPTH, n, sr)
         trem_gain = 1.0 - tdepth * trem_lfo          # never below 1 - depth, so never negative
 
-        # 6. Volume and master, then a soft clip so the output cannot exceed ±1
+        # 6. Volume (the kill switch and hand loss go through target_amp), master, soft clip
         tau_amp = TAU_FADE if self.target_amp < self.cur_amp else TAU_AMP
         amp, self.cur_amp = approach(self.cur_amp, self.target_amp, tau_amp, n, sr)
         master, self.cur_master = approach(self.cur_master, self.master, TAU_AMP, n, sr)
-        mix = (MAIN_LEVEL * main + voice2) * trem_gain * amp * master
+        mix = (MAIN_LEVEL * voice1 + voice2) * trem_gain * amp * master
         out = np.tanh(mix)
 
         # Publish one set of values per block
@@ -579,27 +643,29 @@ class GestureMapper:
     # CONCEPT: roles are assigned by screen position, not by MediaPipe's left/right label,
     # because the labels can flip when hands cross or when a hand is partly visible.
     # The labels are used only as a tie-break when the hands are at nearly the same x.
+    # CONCEPT: the mapper reads the same Settings object as the window. The window keeps
+    # mapper.s pointing at its current settings on every change (see _after_change).
 
-    def __init__(self, synth):
+    def __init__(self, synth, settings):
         self.synth = synth
-        self.s = Settings()
+        self.s = settings
         self.face = None              # latest blendshape dict, or None
         self.face_time = 0.0
         self.roles = {}               # role -> landmark array, for drawing the skeletons
         self.prev_pitch = None
         self.prev_vol = None
-        self.pitch_sm = None          # smoothed palm centre (x, y), normalised
-        self.vol_sm = None
+        self.pitch_sm = None          # smoothed index fingertip (x, y), normalised
+        self.vol_sm = None            # smoothed palm centre (x, y), normalised
         self.pitch_miss = 0
         self.vol_miss = 0
         self.zone_k = None            # current zone index (with hysteresis)
         self.zones = []
         self.all_notes = []
         self.n_per_oct = 7
-        self.played = 60.0
+        self.played = 60.0            # the scale note the pitch hand is on
         self.amp = 0.0
-        self.puff_engaged = False
-        self.wk = 0
+        self.killed = False           # eyebrow kill switch is active
+        self.wk = 0                   # whammy pedal position (scale steps, with hysteresis)
         self.out = {"played": 60.0, "main": 60.0, "harm": None, "harm_k": None}
         self.rebuild()
 
@@ -609,8 +675,19 @@ class GestureMapper:
         self.zones = zone_notes(s.root, s.scale, s.base_octave, s.octaves)
         self.all_notes = scale_midi_list(s.root, s.scale)
         self.n_per_oct = len(SCALES[s.scale])
+        set_spelling(s.root, s.scale)
         self.zone_k = None
-        self.played = float(self.zones[0])
+        self.played = snap_to(self.zones, self.played)
+
+    def refresh_note(self):
+        # CONCEPT: after a scale or range change, the note under the hand is recalculated at
+        # once, not at the next hand movement. Without a hand, the nearest scale note is used.
+        if self.pitch_sm is not None:
+            self.zone_k = self._zone_index(self.pitch_sm[0])
+            self.played = float(self.zones[self.zone_k])
+        else:
+            self.played = snap_to(self.zones, self.played)
+        self.recompute()
 
     def steps(self):
         return clamp(self.s.interval_steps, 1, self.n_per_oct)
@@ -634,10 +711,11 @@ class GestureMapper:
 
     # --- Hands -----------------------------------------------------------------------
     def update_hands(self, hands):
-        palms, pts, labels = [], [], []
+        palms, tips, pts, labels = [], [], [], []
         for h in hands[:2]:
             p = h["pts"]
-            palms.append(p[PALM_IDX].mean(axis=0))   # CONCEPT: palm centre, steadier than a fingertip
+            palms.append(p[PALM_IDX].mean(axis=0))   # palm centre: role assignment, volume
+            tips.append(p[TIP_IDX].copy())           # index fingertip: the pitch
             pts.append(p)
             labels.append(h["label"])
         roles = self._assign(palms, labels)
@@ -646,7 +724,7 @@ class GestureMapper:
         for i, role in roles.items():
             self.roles[role] = pts[i]
             if role == "pitch":
-                pitch_raw = palms[i]
+                pitch_raw = tips[i]
             else:
                 vol_raw = palms[i]
         self.update_raw(pitch_raw, vol_raw)
@@ -673,8 +751,8 @@ class GestureMapper:
             if abs(da - db) > ROLE_TIE_X:
                 a_is_pitch = da > db          # the hand farther from the strip is the pitch hand
             else:
-                # Tie-break with the handedness label. Labels are not reliable enough to be
-                # primary (see above). The volume hand is the student's left hand by default.
+                # Tie-break with the handedness label. The volume hand is the student's left
+                # hand by default.
                 wanted = "Right" if self.s.swap else "Left"
                 a_is_pitch = labels[0] != wanted
         if a_is_pitch:
@@ -732,61 +810,60 @@ class GestureMapper:
             return 0.0                # the very bottom of the range is true silence
         return 10.0 ** (VOL_DB_MIN * (1.0 - t) / 20.0)
 
-    # --- Face ---------------------------------------------------------------------------
-    def _puff_state(self, v):
-        # CONCEPT: a threshold with hysteresis, so the octavator does not flicker at the threshold.
-        thr = self.s.puff_thr
-        if v > thr + FACE_HYST:
-            self.puff_engaged = True
-        elif v < thr - FACE_HYST:
-            self.puff_engaged = False
-        return self.puff_engaged
-
-    def _whammy_steps(self, eyebrow):
+    # --- Face: whammy pedal and kill switch ------------------------------------------------
+    def _pedal_steps(self, fresh):
+        # CONCEPT: the whammy pedal. Face on: cheek puff from its rest level (puff floor) to its
+        # full level (puff max) moves the note from the original to the top of the range.
+        # Face off or camera off: the pedal slider sets the same position.
         s = self.s
-        span = max(s.brow_max - s.brow_floor, 1e-3)
-        frac = clamp((eyebrow - s.brow_floor) / span, 0.0, 1.0)
-        u = frac * self.whammy_range()
+        rng = self.whammy_range()
+        if fresh:
+            puff = self.face["cheekPuff"]
+            span = max(s.puff_max - s.puff_floor, 1e-3)
+            frac = clamp((puff - s.puff_floor) / span, 0.0, 1.0)
+            u = frac * rng
+        else:
+            u = float(min(s.whammy_amt, rng))
         # The target degree changes only when the value passes its boundary by a margin
         if abs(u - self.wk) > 0.5 + WHAMMY_MARGIN:
             self.wk = int(round(u))
-        self.wk = min(self.wk, self.whammy_range())
+        self.wk = min(self.wk, rng)
         return self.wk
+
+    def _update_kill(self, brow):
+        # CONCEPT: the kill switch has two thresholds. It switches on above brow_kill and off
+        # below brow_kill minus a small margin, so the sound does not flicker at the threshold.
+        if brow is None:
+            self.killed = False
+        elif brow > self.s.brow_kill + KILL_HYST:
+            self.killed = True
+        elif brow < self.s.brow_kill - KILL_HYST:
+            self.killed = False
+        return self.killed
 
     # --- Targets for the synth -----------------------------------------------------------
     def recompute(self):
         s = self.s
         both = (self.pitch_sm is not None and self.vol_sm is not None
                 and self.pitch_miss <= DEBOUNCE_FRAMES and self.vol_miss <= DEBOUNCE_FRAMES)
-        self.amp = self._volume_amp(self.vol_sm[1]) if both else 0.0
         fresh = (s.face_on and self.face is not None
                  and (time.monotonic() - self.face_time) < FACE_FRESH_S)
+        killed = self._update_kill(eyebrow_value(self.face) if fresh else None)
+        self.amp = 0.0 if (not both or killed) else self._volume_amp(self.vol_sm[1])
 
         played = self.played
         main, harm, harm_level, gate = played, None, 0.0, False
-        if s.effect == "Octavator":
-            engaged = self._puff_state(self.face["cheekPuff"]) if fresh else s.octa_on
-            if engaged:
+        if s.effect == "Pitch Shift":
+            if s.ps_on:
                 main = shift_steps(self.all_notes, played, self.steps(), s.up)
         elif s.effect == "Harmonizer":
+            # The original note stays in voice 1; voice 2 plays the shifted note.
             harm = shift_steps(self.all_notes, played, self.steps(), s.up)
-            full = db_to_lin(s.harm_db)
-            if fresh:
-                puff = self.face["cheekPuff"]
-                frac = clamp((puff - s.puff_floor) / max(s.puff_max - s.puff_floor, 1e-3), 0.0, 1.0)
-                harm_level = full * frac
-            else:
-                harm_level = full
+            harm_level = db_to_lin(s.harm_db)
             gate = both
         elif s.effect == "Whammy":
-            if fresh:
-                f = self.face
-                eyebrow = float(np.mean([f["browInnerUp"], f["browOuterUpLeft"], f["browOuterUpRight"]]))
-                steps = self._whammy_steps(eyebrow)
-            else:
-                steps = min(s.whammy_amt, self.whammy_range())
+            steps = self._pedal_steps(fresh)
             if steps:
-                # CONCEPT: the whammy glide is continuous in motion and rests on scale degrees.
                 main = shift_steps(self.all_notes, played, steps, s.whammy_up)
 
         syn = self.synth
@@ -1014,7 +1091,7 @@ class StageWidget(QWidget):
         font.setStyleHint(QFont.StyleHint.Monospace)
         p.setFont(font)
 
-        # Scale bands: one per playable note, coloured by pitch class
+        # Scale bands: one per playable note, named with the scale's own spelling
         zones = st.get("zones", [])
         x0, x1 = st.get("pitch_area", PITCH_AREA_NORMAL)
         s0, s1 = st.get("strip", STRIP_NORMAL)
@@ -1075,7 +1152,7 @@ class StageWidget(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawEllipse(QPointF(xh, h - 60), 10, 10)
 
-        # Pitch cursor, glow, sounding-note marker and particles
+        # Pitch cursor (index fingertip), glow and particles
         pitch_pt = st.get("pitch_pt")
         played = st.get("played")
         gain = st.get("gain", 0.0)
@@ -1124,20 +1201,23 @@ class StageWidget(QWidget):
             p.setBrush(c)
             p.drawEllipse(QPointF(pa["x"], pa["y"]), 3, 3)
 
-        # Face bars (violet): live values with their thresholds
+        # Face bars (violet): live values with their marks
         face = st.get("face")
         if face is not None:
-            for i, (label, key, thr) in enumerate((
-                    ("PUFF", "cheekPuff", st.get("puff_thr", 0.35)),
-                    ("BROW", "browInnerUp", st.get("brow_floor", 0.10)))):
-                bx, by = w - 150, 40 + i * 22
-                p.fillRect(QRectF(bx, by, 140, 16), QColor("#1b1b27"))
-                value = clamp(face.get(key, 0.0), 0.0, 1.0)
-                p.fillRect(QRectF(bx, by, 140 * value, 16), QColor(167, 139, 250, 150))
+            puff_marks = (st.get("puff_floor", 0.05), st.get("puff_max", 0.35))
+            rows = (("PUFF", face.get("cheekPuff", 0.0), puff_marks),
+                    ("EYEBROW", eyebrow_value(face), (st.get("brow_kill", 0.5),)))
+            for i, (label, value, marks) in enumerate(rows):
+                bx, by = w - 170, 40 + i * 22
+                p.fillRect(QRectF(bx, by, 160, 16), QColor("#1b1b27"))
+                p.fillRect(QRectF(bx, by, 160 * clamp(value, 0.0, 1.0), 16),
+                           QColor(167, 139, 250, 150))
                 p.setPen(QPen(QColor("#ffffff"), 1))
-                p.drawLine(QPointF(bx + 140 * thr, by), QPointF(bx + 140 * thr, by + 16))
+                for mark in marks:
+                    p.drawLine(QPointF(bx + 160 * mark, by), QPointF(bx + 160 * mark, by + 16))
                 p.setPen(QColor(COL_FACE))
-                p.drawText(QRectF(bx + 4, by, 136, 16), Qt.AlignmentFlag.AlignVCenter, label)
+                p.drawText(QRectF(bx + 4, by, 156, 16), Qt.AlignmentFlag.AlignVCenter,
+                           f"{label} {value:.2f}")
 
         # Hints and the camera-off placeholder
         hint = st.get("hint", "")
@@ -1275,17 +1355,18 @@ class LFOWidget(QWidget):
 
 
 class BarWidget(QWidget):
+    # A live 0..1 bar with white marks (thresholds or calibration points).
     def __init__(self, label, colour):
         super().__init__()
         self.label = label
         self.colour = QColor(colour)
         self.value = 0.0
-        self.marker = 0.0
+        self.marks = ()
         self.setFixedHeight(24)
 
-    def set_values(self, value, marker):
+    def set_values(self, value, marks=()):
         self.value = clamp(value, 0.0, 1.0)
-        self.marker = clamp(marker, 0.0, 1.0)
+        self.marks = tuple(clamp(m, 0.0, 1.0) for m in marks)
         self.update()
 
     def paintEvent(self, event):
@@ -1294,9 +1375,10 @@ class BarWidget(QWidget):
         p.fillRect(r, QColor("#1b1b27"))
         p.fillRect(QRectF(0, 0, r.width() * self.value, r.height()),
                    QColor(self.colour.red(), self.colour.green(), self.colour.blue(), 140))
-        x = r.width() * self.marker
         p.setPen(QPen(QColor("#ffffff"), 1))
-        p.drawLine(QPointF(x, 0), QPointF(x, r.height()))
+        for m in self.marks:
+            x = r.width() * m
+            p.drawLine(QPointF(x, 0), QPointF(x, r.height()))
         p.setPen(QColor("#e5e7eb"))
         p.drawText(r.adjusted(6, 0, 0, 0),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
@@ -1316,6 +1398,7 @@ QTabBar::tab {{ background: #1b1b27; color: #9ca3af; padding: 5px 12px; border-t
 QTabBar::tab:selected {{ background: {COL_PANEL}; color: {COL_ACCENT}; }}
 QFrame#panel {{ background: {COL_PANEL}; border: 1px solid #262633; border-radius: 10px; }}
 QLabel#panelTitle {{ color: {COL_ACCENT}; font-weight: bold; }}
+QLabel#sectionTitle {{ color: #9ca3af; font-weight: bold; margin-top: 6px; }}
 QLabel#title {{ color: #f3f4f6; font-size: 16px; font-weight: bold; }}
 QLabel#note {{ color: {COL_GREEN}; font-size: 30px; font-weight: bold; }}
 QPushButton {{ background: #1b1b27; border: 1px solid #33334a; border-radius: 6px; padding: 6px 10px; }}
@@ -1337,7 +1420,7 @@ class MainWindow(QMainWindow):
         self.resize(1280, 820)
         self.s = Settings()
         self.synth = ThereminSynth()
-        self.mapper = GestureMapper(self.synth)
+        self.mapper = GestureMapper(self.synth, self.s)
         self.worker = None
         self.downloader = None
         self.pending = None
@@ -1414,6 +1497,20 @@ class MainWindow(QMainWindow):
         label.setObjectName("panelTitle")
         lay.addWidget(label)
         return frame, lay
+
+    def _group(self, parent_layout):
+        # A group of controls that is shown or hidden as one unit (for example, per effect).
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        parent_layout.addWidget(w)
+        return w, lay
+
+    def _section(self, lay, text):
+        label = QLabel(text)
+        label.setObjectName("sectionTitle")
+        lay.addWidget(label)
 
     # --- Widget helpers: each control writes to the settings and reads back on sync ---
     def _add_slider(self, form, field, label, lo, hi, scale=1.0, tip=""):
@@ -1537,9 +1634,9 @@ class MainWindow(QMainWindow):
         self.scale_box = self._add_combo(form, "scale", "Scale",
                                          [(name, name) for name in SCALES],
                                          "The notes the pitch hand can reach")
-        self.root_box = self._add_combo(form, "root", "Root",
-                                        [(NAMES[i], i) for i in range(12)],
-                                        "Sharps only (a simplification)")
+        self.root_box = self._add_combo(form, "root", "Key",
+                                        [(ROOT_SPELL[i], i) for i in range(12)],
+                                        "Key of the scale. Note names follow the scale")
         self.base_box = self._add_spin(form, "base_octave", "Base octave", 1, 5,
                                        "The top note is limited to about 2 kHz")
         self.octaves_box = self._add_spin(form, "octaves", "Range (octaves)", 1, 3)
@@ -1560,30 +1657,61 @@ class MainWindow(QMainWindow):
     def _effects_panel(self):
         frame, lay = self._panel("Effects")
         form = QFormLayout()
-        self.effect_box = self._add_combo(form, "effect", "Effect",
-                                          [(e, e) for e in CHOICES["effect"]],
-                                          "One effect at a time")
+        self._add_combo(form, "effect", "Effect",
+                        [(e, e) for e in CHOICES["effect"]], "One effect at a time")
+        lay.addLayout(form)
+
+        # Voice 1: its own oscillator, always visible
+        self._section(lay, "Voice 1 oscillator")
+        f1 = QFormLayout()
+        self._add_combo(f1, "wave1", "Waveform", [(w, w) for w in WAVES],
+                        "The waveform of the main voice")
+        lay.addLayout(f1)
+
+        # Shift: interval and direction, for Pitch Shift and Harmonizer
+        self.g_shift, lay_s = self._group(lay)
+        fs = QFormLayout()
+        lay_s.addLayout(fs)
         self.interval_box = QComboBox()
         self.interval_box.currentIndexChanged.connect(
             lambda _i: self._set("interval_steps", self.interval_box.currentData()))
-        form.addRow("Interval", self.interval_box)
-        self._add_combo(form, "up", "Direction", [("Up", True), ("Down", False)])
-        self._add_slider(form, "harm_db", "Second voice (dB)", -60, 0, 1.0,
-                         "Level of the harmonizer's second voice at full puff")
-        self._add_combo(form, "wave", "Second voice wave", [(w, w) for w in CHOICES["wave"]])
-        self._add_slider(form, "attack_ms", "Attack (ms)", 1, 500, 1.0)
-        self._add_slider(form, "decay_ms", "Decay (ms)", 1, 1000, 1.0)
-        self._add_slider(form, "sustain", "Sustain", 0, 1, 100)
-        self._add_slider(form, "release_ms", "Release (ms)", 1, 1000, 1.0)
+        fs.addRow("Interval", self.interval_box)
+        self._add_combo(fs, "up", "Direction", [("Up", True), ("Down", False)])
+
+        # Pitch Shift: on/off, like Vibrato
+        self.g_ps, lay_p = self._group(lay)
+        self._add_check(lay_p, "ps_on", "Pitch Shift on",
+                        "Moves the note by the interval. Works with the camera off")
+
+        # Harmonizer: the second voice (the original note stays in voice 1)
+        self.g_harm, lay_h = self._group(lay)
+        self._section(lay_h, "Voice 2 oscillator (harmonizer)")
+        fh = QFormLayout()
+        lay_h.addLayout(fh)
+        self._add_combo(fh, "wave2", "Waveform", [(w, w) for w in WAVES],
+                        "The waveform of the second voice")
+        self._add_slider(fh, "harm_db", "Level (dB)", -60, 0, 1.0,
+                         "Level of the second voice")
+        self._add_slider(fh, "attack_ms", "Attack (ms)", 1, 500, 1.0)
+        self._add_slider(fh, "decay_ms", "Decay (ms)", 1, 1000, 1.0)
+        self._add_slider(fh, "sustain", "Sustain", 0, 1, 100)
+        self._add_slider(fh, "release_ms", "Release (ms)", 1, 1000, 1.0)
+
+        # Whammy: the pedal
+        self.g_whammy, lay_w = self._group(lay)
+        fw = QFormLayout()
+        lay_w.addLayout(fw)
         self.range_box = QComboBox()
         self.range_box.currentIndexChanged.connect(
             lambda _i: self._set("whammy_range", self.range_box.currentData()))
-        form.addRow("Whammy range", self.range_box)
-        self.amt_slider = self._add_slider(form, "whammy_amt", "Whammy amount (no face)", 0, 12, 1.0)
-        self._add_combo(form, "whammy_up", "Whammy direction", [("Up", True), ("Down", False)])
-        lay.addLayout(form)
-        self.octa_check = self._add_check(lay, "octa_on", "Octavator on (when Face Control is off)")
+        fw.addRow("Whammy range", self.range_box)
+        self._add_combo(fw, "whammy_up", "Whammy direction", [("Up", True), ("Down", False)])
+        self.amt_slider = self._add_slider(
+            fw, "whammy_amt", "Pedal (no face)", 0, 12, 1.0,
+            "Pedal position when the face is not driving it. Cheek puff overrides it")
 
+        # Modulation: always visible
+        self._section(lay, "Modulation")
         self._add_check(lay, "vib_on", "Vibrato (pitch)")
         vform = QFormLayout()
         self._add_slider(vform, "vib_rate", "Rate (Hz)", 2, 10, 10)
@@ -1603,18 +1731,34 @@ class MainWindow(QMainWindow):
 
     def _face_panel(self):
         frame, lay = self._panel("Face")
-        self.bar_puff = BarWidget("cheek puff", COL_FACE)
-        self.bar_brow = BarWidget("eyebrow lift", COL_FACE)
+        self.bar_puff = BarWidget("cheek puff: whammy pedal", COL_FACE)
+        self.bar_brow = BarWidget("eyebrow lift: kill switch", COL_FACE)
         lay.addWidget(self.bar_puff)
         lay.addWidget(self.bar_brow)
         form = QFormLayout()
-        self._add_slider(form, "puff_thr", "Puff threshold", 0, 1, 100, "Octavator engages above this")
-        self._add_slider(form, "puff_floor", "Puff floor", 0, 1, 100)
-        self._add_slider(form, "puff_max", "Puff full level", 0, 1, 100)
-        self._add_slider(form, "brow_floor", "Brow floor", 0, 1, 100)
-        self._add_slider(form, "brow_max", "Brow full bend", 0, 1, 100)
+        self._add_slider(form, "puff_floor", "Puff at rest", 0, 1, 100,
+                         "Puff value where the note sits on the original pitch")
+        self._add_slider(form, "puff_max", "Puff full", 0, 1, 100,
+                         "Puff value where the note reaches the top of the whammy range")
+        self._add_slider(form, "brow_kill", "Eyebrow kill point", 0, 1, 100,
+                         "Eyebrow lift above this value silences the sound")
         lay.addLayout(form)
-        reset = QPushButton("Reset face thresholds")
+        row = QHBoxLayout()
+        rest = QPushButton("Set rest from puff")
+        rest.setToolTip("Sets 'Puff at rest' to the current cheek puff value")
+        rest.clicked.connect(lambda _c=False: self._calibrate("puff_floor"))
+        full = QPushButton("Set full from puff")
+        full.setToolTip("Sets 'Puff full' to the current cheek puff value")
+        full.clicked.connect(lambda _c=False: self._calibrate("puff_max"))
+        row.addWidget(rest)
+        row.addWidget(full)
+        lay.addLayout(row)
+        hint = QLabel("To calibrate: relax your face and press 'Set rest'. Puff as hard as "
+                      "comfortable and press 'Set full'. Face Control must be on and the camera running.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color: {COL_MUTED};")
+        lay.addWidget(hint)
+        reset = QPushButton("Reset face settings")
         reset.clicked.connect(self._reset_face)
         lay.addWidget(reset)
         return frame
@@ -1671,16 +1815,26 @@ class MainWindow(QMainWindow):
         self._after_change(field)
 
     def _after_change(self, field):
+        # The mapper must always read the window's current settings object.
+        self.mapper.s = self.s
         if field in ("scale", "root", "base_octave", "octaves", "swap"):
             self.mapper.rebuild()
-            self.mapper.zone_k = None
             self.history.zones = self.mapper.zones
             self._rebuild_scale_widgets()
         if field == "face_on":
             self._apply_face()
         self.synth.configure(self.s)
-        self.mapper.recompute()
+        self.mapper.refresh_note()
+        self._update_visibility()
         self.stage.update()
+
+    def _update_visibility(self):
+        # Each effect shows only its own controls. Voice 1 and modulation are always visible.
+        e = self.s.effect
+        self.g_shift.setVisible(e in ("Pitch Shift", "Harmonizer"))
+        self.g_ps.setVisible(e == "Pitch Shift")
+        self.g_harm.setVisible(e == "Harmonizer")
+        self.g_whammy.setVisible(e == "Whammy")
 
     def _rebuild_scale_widgets(self):
         s = self.s
@@ -1701,9 +1855,19 @@ class MainWindow(QMainWindow):
         self.history.zones = self.mapper.zones
 
     def _reset_face(self):
-        for field in ("puff_thr", "puff_floor", "puff_max", "brow_floor", "brow_max"):
+        for field in ("puff_floor", "puff_max", "brow_kill"):
             self._set(field, getattr(DEFAULTS, field))
         self._sync_widgets()
+
+    def _calibrate(self, field):
+        f = self.mapper.face
+        if f is None or not self.s.face_on:
+            self._message("Turn on Face Control and start the camera first")
+            return
+        self._set(field, f["cheekPuff"])
+        self._sync_widgets()
+        self._message(f"{'Rest' if field == 'puff_floor' else 'Full'} puff set to "
+                      f"{f['cheekPuff']:.2f}")
 
     def _reset_all(self):
         self.s = Settings()
@@ -1861,7 +2025,7 @@ class MainWindow(QMainWindow):
 
     # --- Repaint and readout timer (about 60 Hz) -----------------------------------------------
     def _tick(self):
-        self.mapper.recompute()          # face freshness and targets, every tick
+        self.mapper.recompute()          # face freshness, kill switch and targets, every tick
         gain = self.synth.pub_gain
         self.history.push(self.synth.pub_semi, gain, self.mapper.out.get("harm"))
         self._update_readouts()
@@ -1869,23 +2033,19 @@ class MainWindow(QMainWindow):
         self.stage.update()
         if self.synth.error:
             self._message(self.synth.error)
-        self.vib_lfo.set_values(self.synth.pub_vib_lfo * 0 + self.synth.ph_vib,
+        self.vib_lfo.set_values(self.synth.ph_vib,
                                 self.synth.pub_vib_depth / max(self.s.vib_depth, 1.0)
                                 if self.s.vib_on else 0.0)
         self.trem_lfo.set_values(self.synth.ph_trem, self.synth.pub_trem_depth, unipolar=True)
         if self.mapper.face is not None and self.s.face_on:
             f = self.mapper.face
-            self.bar_puff.set_values(f["cheekPuff"], self.s.puff_thr)
-            self.bar_brow.set_values(
-                (f["browInnerUp"] + f["browOuterUpLeft"] + f["browOuterUpRight"]) / 3.0,
-                self.s.brow_floor)
+            self.bar_puff.set_values(f["cheekPuff"], (self.s.puff_floor, self.s.puff_max))
+            self.bar_brow.set_values(eyebrow_value(f), (self.s.brow_kill,))
         else:
-            self.bar_puff.set_values(0.0, self.s.puff_thr)
-            self.bar_brow.set_values(0.0, self.s.brow_floor)
+            self.bar_puff.set_values(0.0, (self.s.puff_floor, self.s.puff_max))
+            self.bar_brow.set_values(0.0, (self.s.brow_kill,))
         self.meter.setValue(int(min(self.synth.pub_peak, 1.0) * 1000))
         self.ui_timer.setInterval(33 if self.s.detail == "Minimal" else 16)
-        if self.worker is not None:
-            self.cam_status.setText(self.cam_status.text())   # keep the last worker message
 
     def _stage_state(self):
         m = self.mapper
@@ -1900,6 +2060,8 @@ class MainWindow(QMainWindow):
             hint = "Show both hands"
         elif self.synth.stream is None:
             hint = "Press Start Audio"
+        elif m.killed:
+            hint = "Eyebrows up: sound silenced"
         else:
             hint = ""
         sounding = self.synth.pub_gain > 1e-4
@@ -1909,20 +2071,22 @@ class MainWindow(QMainWindow):
             "pitch_area": m.pitch_area(), "strip": m.strip(),
             "pitch_pt": pitch_pt, "vol_pt": vol_pt,
             "vol_level": volume_fraction(vol_pt[1]) if vol_pt is not None else 0.0,
-            "roles": m.roles if cam else {}, "active_k": m.zone_k if m.pitch_sm is not None else None,
+            "roles": m.roles if cam else {},
+            "active_k": m.zone_k if m.pitch_sm is not None else None,
             "amp": m.amp, "played": m.out.get("played"),
             "sound_semi": self.synth.pub_semi if sounding else None,
-            "harm_semi": self.synth.pub_harm_freq and (
-                12 * math.log2(self.synth.pub_harm_freq / 440.0) + 69) if m.out.get("harm") else None,
+            "harm_semi": (12 * math.log2(self.synth.pub_harm_freq / 440.0) + 69)
+            if m.out.get("harm") is not None and sounding else None,
             "gain": self.synth.pub_gain, "vib_cents": self.synth.pub_vib_cents,
             "face": m.face if (s.face_on and m.face is not None) else None,
-            "puff_thr": s.puff_thr, "brow_floor": s.brow_floor, "hint": hint,
+            "puff_floor": s.puff_floor, "puff_max": s.puff_max,
+            "brow_kill": s.brow_kill, "hint": hint,
         }
 
     def _update_readouts(self):
         syn = self.synth
         if syn.pub_gain > 1e-4:
-            m = int(round(syn.pub_semi))
+            m = int(round(self.mapper.out.get("main", syn.pub_semi)))
             cents = 1200.0 * math.log2(max(syn.pub_freq, 1e-3) / midi_to_hz(m))
             self.lbl_note.setText(note_name(m))
             self.lbl_freq.setText(f"{syn.pub_freq:,.1f} Hz")
