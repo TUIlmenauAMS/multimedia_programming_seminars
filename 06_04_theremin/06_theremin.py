@@ -77,6 +77,7 @@ from PySide6.QtWidgets import (
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(APP_DIR, "models")
 PRESET_DIR = os.path.join(APP_DIR, "presets")
+LOGO_PATH = os.path.join(os.path.dirname(APP_DIR), "ams_group_tui.png")   # repo root, as in the other demos
 HAND_MODEL = os.path.join(MODEL_DIR, "hand_landmarker.task")
 FACE_MODEL = os.path.join(MODEL_DIR, "face_landmarker.task")
 HAND_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -331,6 +332,11 @@ class Settings:
     detail: str = "Normal"
     # Voice 1 (main oscillator)
     wave1: str = "sine"
+    v1_db: float = 0.0
+    v1_attack_ms: float = 20.0
+    v1_decay_ms: float = 150.0
+    v1_sustain: float = 1.0
+    v1_release_ms: float = 200.0
     # Pitch effects: one dropdown and one on/off checkbox beside it
     effect: str = "Pitch Shift"       # Pitch Shift, Harmonizer, Whammy
     fx_on: bool = False               # the checkbox: the selected effect runs
@@ -369,7 +375,7 @@ DEFAULTS = Settings()
 
 RANGES = {
     "root": (0, 11), "base_octave": (1, 5), "octaves": (1, 3), "portamento_ms": (0, 300),
-    "ps_steps": (1, 12), "harm_steps": (1, 12), "harm_db": (-60, 0), "attack_ms": (1, 500),
+    "ps_steps": (1, 12), "harm_steps": (1, 12), "v1_db": (-60, 0), "v1_attack_ms": (1, 500), "v1_decay_ms": (1, 1000), "v1_sustain": (0, 1), "v1_release_ms": (1, 1000), "harm_db": (-60, 0), "attack_ms": (1, 500),
     "decay_ms": (1, 1000), "sustain": (0, 1), "release_ms": (1, 1000),
     "whammy_range": (1, 12), "whammy_amt": (0, 12), "puff_floor": (0, 1), "puff_max": (0, 1),
     "brow_kill": (0, 1), "vib_rate": (2, 10), "vib_depth": (0, 100), "trem_rate": (0.5, 12),
@@ -440,6 +446,39 @@ def wave_shape(p, kind):
     return 4.0 * np.abs(p - 0.5) - 1.0   # triangle
 
 
+class Envelope:
+    # CONCEPT: one ADSR envelope. Attack, decay and sustain while the gate is open, release
+    # after it closes. Each voice has its own envelope, so the two never interfere.
+    def __init__(self):
+        self.gate = False
+        self.t = 0.0
+        self.base = 0.0
+        self.level = 0.0
+
+    def block(self, n, sr, req, a, d, s_lvl, r):
+        if self.gate != req:
+            # A gate change starts a new stage from the current level, so the envelope never
+            # restarts from a non-zero level without an attack.
+            self.gate = req
+            self.base = self.level
+            self.t = 0.0
+        t_env = self.t + np.arange(n) / sr
+        if self.gate:
+            env = np.where(
+                t_env < a, self.base + (1.0 - self.base) * t_env / a,
+                np.where(t_env < a + d, 1.0 + (s_lvl - 1.0) * (t_env - a) / d, s_lvl))
+        else:
+            env = self.base * np.clip(1.0 - t_env / r, 0.0, 1.0)
+        self.level = float(env[-1])
+        t_end = self.t + n / sr
+        self.t = t_end
+        if self.gate:
+            stage = "attack" if t_end < a else "decay" if t_end < a + d else "sustain"
+        else:
+            stage = "release" if self.level > 1e-4 else "idle"
+        return env, stage
+
+
 class ThereminSynth:
     # CONCEPT: real-time rules. The callback has a hard deadline: no I/O, no printing, no
     # Qt calls, no locks, no exceptions escaping. Targets are plain numbers written by the UI
@@ -474,10 +513,12 @@ class ThereminSynth:
         self.ph_harm = 0.0
         self.ph_vib = 0.0
         self.ph_trem = 0.0
-        self.env_gate = False
-        self.env_t = 0.0
-        self.env_base = 0.0
-        self.env_level = 0.0
+        self.env1 = Envelope()
+        self.env2 = Envelope()
+        self.v1_gate_req = False
+        self.v1_level_target = 1.0
+        self.cur_v1_level = 1.0
+        self.v1_attack, self.v1_decay, self.v1_sustain, self.v1_release = 0.02, 0.15, 1.0, 0.2
         # Published for the UI (written once per block, read by the UI timer)
         self.pub_semi = 60.0
         self.pub_freq = midi_to_hz(60)
@@ -507,6 +548,11 @@ class ThereminSynth:
         self.decay = max(s.decay_ms / 1000.0, 1e-3)
         self.sustain = s.sustain
         self.release = max(s.release_ms / 1000.0, 1e-3)
+        self.v1_level_target = db_to_lin(s.v1_db)
+        self.v1_attack = max(s.v1_attack_ms / 1000.0, 1e-3)
+        self.v1_decay = max(s.v1_decay_ms / 1000.0, 1e-3)
+        self.v1_sustain = s.v1_sustain
+        self.v1_release = max(s.v1_release_ms / 1000.0, 1e-3)
 
     # --- Callback ---------------------------------------------------------------
     def _callback(self, outdata, frames, time_info, status):
@@ -537,31 +583,16 @@ class ThereminSynth:
         # stays continuous when the pitch glides or wobbles.
         ph = (self.ph_main + np.cumsum(freq / sr)) % 1.0
         self.ph_main = float(ph[-1])
-        voice1 = wave_shape(ph, self.wave1)
+        v1_env, _ = self.env1.block(n, sr, self.v1_gate_req, self.v1_attack, self.v1_decay,
+                                    self.v1_sustain, self.v1_release)
+        v1_lvl, self.cur_v1_level = approach(self.cur_v1_level, self.v1_level_target,
+                                             TAU_AMP, n, sr)
+        voice1 = wave_shape(ph, self.wave1) * v1_env * v1_lvl
 
         # 4. Voice 2 (harmonizer): its own phase, pitch, waveform, level and ADSR gate
-        if self.env_gate != self.harm_gate_req:
-            # CONCEPT: a gate change starts a new envelope stage from the current level,
-            # so the envelope never restarts from a non-zero level without an attack.
-            self.env_gate = self.harm_gate_req
-            self.env_base = self.env_level
-            self.env_t = 0.0
-        t_env = self.env_t + np.arange(n) / sr
-        if self.env_gate:
-            a, d, s_lvl = self.attack, self.decay, self.sustain
-            env = np.where(
-                t_env < a, self.env_base + (1.0 - self.env_base) * t_env / a,
-                np.where(t_env < a + d, 1.0 + (s_lvl - 1.0) * (t_env - a) / d, s_lvl))
-        else:
-            env = self.env_base * np.clip(1.0 - t_env / self.release, 0.0, 1.0)
-        self.env_level = float(env[-1])
-        t_end = self.env_t + n / sr
-        self.env_t = t_end
-        if self.env_gate:
-            stage = ("attack" if t_end < self.attack
-                     else "decay" if t_end < self.attack + self.decay else "sustain")
-        else:
-            stage = "release" if self.env_level > 1e-4 else "idle"
+        env, stage = self.env2.block(n, sr, self.harm_gate_req, self.attack, self.decay,
+                                     self.sustain, self.release)
+
 
         hsemi, self.cur_hsemi = approach(self.cur_hsemi, self.harm_semi, self.glide_tau, n, sr)
         hfreq = 440.0 * 2.0 ** ((hsemi - 69.0) / 12.0)
@@ -869,6 +900,7 @@ class GestureMapper:
         syn.harm_semi = harm if harm is not None else played
         syn.harm_level_target = harm_level
         syn.harm_gate_req = gate
+        syn.v1_gate_req = both
         harm_k = None
         if harm is not None and gate:
             i = bisect.bisect_left(self.zones, harm)
@@ -1264,7 +1296,7 @@ class NoteHistory(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(100)
+        self.setFixedHeight(170)
         self.samples = deque(maxlen=900)      # (time, semitone, gain, harmony semitone or None)
         self.zones = []
 
@@ -1277,6 +1309,10 @@ class NoteHistory(QWidget):
         w, h = self.width(), self.height()
         p.fillRect(self.rect(), QColor(COL_PANEL))
         now = time.monotonic()
+        if not self.samples:
+            p.setPen(QColor(COL_MUTED))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                       "Note history: start the audio and play. Your notes appear here over time")
         lo = min(self.zones) - 1 if self.zones else 59
         hi = max(self.zones) + 1 if self.zones else 72
 
@@ -1454,12 +1490,36 @@ class MainWindow(QMainWindow):
         col = QVBoxLayout(host)
         col.setSpacing(6)
         scroll.setWidget(host)
-        root.addWidget(scroll)
-
-        title = QLabel("Two-Hand Scale Theremin · Renato Fera P. · TU Ilmenau AMS")
+        # ── Header, always visible above the scrolling controls ──
+        header = QWidget()
+        hl = QVBoxLayout(header)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(6)
+        title = QLabel("Two-Hand Scale Theremin")
         title.setObjectName("title")
-        title.setWordWrap(True)
-        col.addWidget(title)
+        hl.addWidget(title)
+        row = QHBoxLayout()
+        logo_label = QLabel()
+        logo_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        if os.path.exists(LOGO_PATH):
+            pixmap = QPixmap(LOGO_PATH).scaledToHeight(36, Qt.TransformationMode.SmoothTransformation)
+            logo_label.setPixmap(pixmap)
+        else:
+            logo_label.setText("AMS Group – TU Ilmenau")
+            logo_label.setStyleSheet("color: #4f9cf9; font-size: 10px;")
+        author_label = QLabel("Renato Fera P.")
+        author_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        author_label.setStyleSheet("color: #5a6175; font-size: 10px; letter-spacing: 0.5px;")
+        row.addWidget(logo_label)
+        row.addStretch(1)
+        row.addWidget(author_label)
+        hl.addLayout(row)
+        right = QVBoxLayout()
+        right.setSpacing(8)
+        right.addWidget(header)
+        right.addWidget(scroll, 1)
+        root.addLayout(right)
+
         col.addWidget(self._status_panel())
         col.addWidget(self._readout_panel())
         tabs = QTabWidget()
@@ -1469,6 +1529,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self._tab(self._master_panel(), self._preset_panel(), self._info_panel()),
                     "Setup")
         col.addWidget(tabs, 1)
+
 
     def _tab(self, *frames):
         # Each tab is a scroll area as a safety net; the compact layout normally fits.
@@ -1679,8 +1740,8 @@ class MainWindow(QMainWindow):
         self.pushers.append(push_fx)
         self.fx_check.toggled.connect(lambda v: self._set("fx_on", v))
         row = QHBoxLayout()
-        row.addWidget(self.effect_box, 1)
         row.addWidget(self.fx_check)
+        row.addWidget(self.effect_box, 1)
         form.addRow("Effect", row)
         lay.addLayout(form)
 
@@ -1689,6 +1750,12 @@ class MainWindow(QMainWindow):
         f1 = QFormLayout()
         self._add_combo(f1, "wave1", "Waveform", [(w, w) for w in WAVES],
                         "The waveform of the main voice")
+        self._add_slider(f1, "v1_db", "Level (dB)", -60, 0, 1.0,
+                         "Level of the main voice")
+        self._add_slider(f1, "v1_attack_ms", "Attack (ms)", 1, 500, 1.0)
+        self._add_slider(f1, "v1_decay_ms", "Decay (ms)", 1, 1000, 1.0)
+        self._add_slider(f1, "v1_sustain", "Sustain", 0, 1, 100)
+        self._add_slider(f1, "v1_release_ms", "Release (ms)", 1, 1000, 1.0)
         lay.addLayout(f1)
 
         # Pitch Shift: the interval and direction move the one note
@@ -2052,6 +2119,7 @@ class MainWindow(QMainWindow):
         self.mapper.recompute()          # face freshness, kill switch and targets, every tick
         gain = self.synth.pub_gain
         self.history.push(self.synth.pub_semi, gain, self.mapper.out.get("harm"))
+        self.history.update()            # the strip must be redrawn, or it keeps its first picture
         self._update_readouts()
         self.stage.state = self._stage_state()
         self.stage.update()
