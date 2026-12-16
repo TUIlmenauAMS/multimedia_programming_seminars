@@ -1,0 +1,6 @@
+This project uses MediaPipe and its pre-trained model (gesture_recognizer.task).
+
+MediaPipe: Copyright The MediaPipe Authors (Google LLC), licensed under the
+Apache License, Version 2.0. http://www.apache.org/licenses/LICENSE-2.0
+
+This project is not endorsed by Google.
