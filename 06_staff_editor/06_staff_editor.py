@@ -141,6 +141,10 @@ PALETTE = [
     ("erase", "X", "eraser", "erase", None),
 ]
 PALETTE_BY_ID = {entry[0]: entry for entry in PALETTE}
+MIN_NOTE_W = 1.8                  # staff spaces: smallest slot for a notehead
+MIN_REST_W = 1.5                  # staff spaces: smallest slot for a rest
+ACC_SCALE = 0.7                   # accidentals are drawn at 70% of a staff space
+STEM_LEN = 3.0                    # stem length in staff spaces (was 3.5)
 PALETTE_H = 84                    # palette height: symbols above, names below
 
 # --- Constants: Play and Stop over the camera view (large, so a pinch can reach them) ---
@@ -720,14 +724,68 @@ def pinch_ratio(points):
     return dist(px(4), px(8)) / max(dist(px(0), px(9)), 1e-6)
 
 
+def bar_layout(items, bar_w, ls):
+    # CONCEPT: spacing is proportional to duration, but no item gets less room than its
+    # glyphs need. Items that are too short for their glyphs are widened; the rest of the
+    # bar shrinks to keep the bar width. Returns (unit, x) breakpoints from start to end.
+    mins = []
+    for it in items:
+        if it.kind == "note":
+            m = MIN_NOTE_W * ls
+            if it.acc is not None:
+                m += 0.9 * ls              # room for the accidental on the left
+            if it.dur in (6, 12, 24):
+                m += 0.8 * ls              # room for the augmentation dot on the right
+        else:
+            m = MIN_REST_W * ls
+        mins.append(m)
+    fixed = [False] * len(items)
+    while True:
+        free_dur = sum(it.dur for it, f in zip(items, fixed) if not f)
+        if free_dur == 0:
+            break
+        fixed_w = sum(m for m, f in zip(mins, fixed) if f)
+        k = (bar_w - fixed_w) / free_dur   # pixels per unit for the items that are not widened
+        grow = [i for i, (it, m) in enumerate(zip(items, mins)) if not fixed[i] and m > it.dur * k]
+        if not grow:
+            break
+        for i in grow:
+            fixed[i] = True
+    widths = [m if f else it.dur * k for it, m, f in zip(items, mins, fixed)] if free_dur else mins
+    total = sum(widths)
+    if total > 0:
+        widths = [w * bar_w / total for w in widths]   # too narrow: squeeze, but keep the bar whole
+    pts, u, x = [(0, 0.0)], 0, 0.0
+    for it, w in zip(items, widths):
+        u += it.dur
+        x += w
+        pts.append((u, x))
+    return pts
+
+
+def _interp(u, pts):
+    for (u0, x0), (u1, x1) in zip(pts, pts[1:]):
+        if u <= u1:
+            return x0 + (x1 - x0) * (u - u0) / (u1 - u0)
+    return pts[-1][1]
+
+
+def _uninterp(x, pts):
+    for (u0, x0), (u1, x1) in zip(pts, pts[1:]):
+        if x <= x1:
+            return u0 + (u1 - u0) * (x - x0) / (x1 - x0)
+    return pts[-1][0]
+
+
 class Geometry:
     # CONCEPT: drawing and hit-testing use the same numbers, so what the student sees is
     # exactly what is hit. Staff positions are diatonic steps: one step is half a staff
     # space, and position 4 is the middle line.
 
-    def __init__(self, w, h, n_bars):
+    def __init__(self, w, h, bars):
         self.w = w
         self.h = h
+        n_bars = len(bars)
         self.n = n_bars
         self.palette_top = h - PALETTE_H
         self.ls = clamp((self.palette_top - 60) / 9.0, 12.0, 26.0)   # staff space in pixels
@@ -736,6 +794,7 @@ class Geometry:
         self.bx0 = header_layout(self.ls, self.staff_l)[2]   # after clef and time signature
         self.bx1 = max(self.bx0 + 40.0, w - 20.0)
         self.bar_w = (self.bx1 - self.bx0) / n_bars
+        self.layouts = [bar_layout(items, self.bar_w, self.ls) for items in bars]
 
     def y_of(self, pos):
         return self.y_mid + (4 - pos) * self.ls / 2.0
@@ -744,10 +803,10 @@ class Geometry:
         return int(round(4 - (y - self.y_mid) / (self.ls / 2.0)))
 
     def x_of(self, bi, units):
-        return self.bx0 + (bi + units / UNITS_PER_BAR) * self.bar_w
+        return self.bx0 + bi * self.bar_w + _interp(units, self.layouts[bi])
 
     def units_at(self, x, bi):
-        return (x - self.bx0 - bi * self.bar_w) / self.bar_w * UNITS_PER_BAR
+        return _uninterp(x - self.bx0 - bi * self.bar_w, self.layouts[bi])
 
     def bar_rect(self, bi):
         top = self.y_of(POS_MAX) - self.ls
@@ -854,7 +913,7 @@ def draw_time_signature(p, g):
 
 
 def draw_accidental(p, g, cx, y, acc):
-    draw_glyph(p, "acc_" + acc, cx, y, g.ls, "center")
+    draw_glyph(p, "acc_" + acc, cx, y, g.ls * ACC_SCALE, "center")
 
 
 def draw_rest(p, g, cx, dur):
@@ -890,7 +949,7 @@ def draw_note(p, g, cx, y, it, up, stem_end, beamed):
             name = ("flag_16th_" if it.dur == 2 else "flag_8th_") + side
             draw_glyph(p, name, sx, stem_end, ls, "origin", COL_INK)
     if it.acc is not None:
-        draw_accidental(p, g, cx - rx - ls * 0.9, y, it.acc)
+        draw_accidental(p, g, cx - rx - ls * 0.7, y, it.acc)
     if it.dur in (24, 12, 6):                            # the dot sits beside the head
         dy = 0.0 if it.pos % 2 else -0.5 * ls
         draw_glyph(p, "dot", cx + rx + 0.9 * ls, y + dy, ls, "center")
@@ -929,13 +988,13 @@ def draw_palette_icon(p, entry, r):
         off = 0.0 if arg == UNITS_PER_BAR else 1.2 * ls   # stemmed notes sit lower in the cell
         g = IconGeo(ls, cy + off)
         y = g.y_of(4)
-        draw_note(p, g, cx, y, Item("note", arg, 4), True, y - 3.5 * ls, False)
+        draw_note(p, g, cx, y, Item("note", arg, 4), True, y - STEM_LEN * ls, False)
     elif kind == "rest":
         draw_rest(p, IconGeo(ls, cy), cx, arg)
     elif kind == "dot":
         draw_glyph(p, "dot", cx, cy, ls, "center")
     elif kind == "acc":
-        draw_glyph(p, "acc_" + arg, cx, cy, ls, "center")
+        draw_glyph(p, "acc_" + arg, cx, cy, ls * ACC_SCALE, "center")
     elif kind == "erase":
         draw_eraser(p, r)
 
@@ -1026,7 +1085,7 @@ class StageWidget(QWidget):
         self._place_controls()
 
     def geo(self):
-        return Geometry(self.width(), self.height(), self.bar_count)
+        return Geometry(self.width(), self.height(), self.bars)
 
     def set_score(self, bars):
         self.bars = bars
@@ -1104,7 +1163,7 @@ class StageWidget(QWidget):
                 continue
             up = stem_up_for(grp[0], items, {k: grp for k in grp})
             ys = [g.y_of(items[k].pos) for k in grp]
-            ylim = min(ys) - g.ls * 3.5 if up else max(ys) + g.ls * 3.5
+            ylim = min(ys) - g.ls * STEM_LEN if up else max(ys) + g.ls * STEM_LEN
             for k in grp:
                 beamed[k] = grp
                 stem_end[k] = ylim
@@ -1117,7 +1176,7 @@ class StageWidget(QWidget):
             y = g.y_of(it.pos)
             draw_ledger(p, g, cx, it.pos)
             up = stem_up_for(k, items, beamed)
-            end = stem_end.get(k, y - g.ls * 3.5 if up else y + g.ls * 3.5)
+            end = stem_end.get(k, y - g.ls * STEM_LEN if up else y + g.ls * STEM_LEN)
             draw_note(p, g, cx, y, it, up, end, k in beamed)
         for grp in groups:
             if len(grp) >= 2:
