@@ -23,6 +23,7 @@
 # =============================================================================
 
 # --- Imports -----------------------------------------------------------------
+import functools
 import hashlib                    # SHA-256 check of the downloaded model file
 import math                       # pi for the phase wrap
 import os                         # paths next to this file
@@ -42,6 +43,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontDatabase,
     QImage,
     QPainter,
     QPainterPath,
@@ -139,7 +141,20 @@ PALETTE = [
     ("erase", "X", "eraser", "erase", None),
 ]
 PALETTE_BY_ID = {entry[0]: entry for entry in PALETTE}
-PALETTE_H = 66
+PALETTE_H = 84                    # palette height: symbols above, names below
+
+# --- Constants: music font (Bravura, SIL Open Font License, SMuFL standard) -----------
+MUSIC_FONT_PATH = os.path.join(APP_DIR, "fonts", "Bravura.otf")
+MUSIC_FAMILY = "Bravura"
+SMUFL = {
+    "gclef": "\ue050", "time4": "\ue084", "dot": "\ue1e7",
+    "notehead_whole": "\ue0a2", "notehead_half": "\ue0a3", "notehead_black": "\ue0a4",
+    "rest_whole": "\ue4e3", "rest_half": "\ue4e4", "rest_quarter": "\ue4e5",
+    "rest_8th": "\ue4e6", "rest_16th": "\ue4e7",
+    "acc_flat": "\ue260", "acc_natural": "\ue261", "acc_sharp": "\ue262",
+    "flag_8th_up": "\ue240", "flag_8th_down": "\ue241",
+    "flag_16th_up": "\ue242", "flag_16th_down": "\ue243",
+}
 
 # CONCEPT: the 21 hand landmarks are joined by these pairs, so no legacy drawing module is needed.
 HAND_CONNECTIONS = [
@@ -747,32 +762,6 @@ def _pen(color, width=1.4):
     return pen
 
 
-def draw_clef(p, g):
-    # A simplified treble clef drawn with a path (no music font is used).
-    x0, s = g.staff_l + 6, g.ls
-    path = QPainterPath()
-    path.moveTo(x0 + 0.5 * s, g.y_of(-3))
-    path.cubicTo(x0 + 1.2 * s, g.y_of(-1), x0 - 0.2 * s, g.y_of(2), x0 + 0.5 * s, g.y_of(5))
-    path.cubicTo(x0 + 1.3 * s, g.y_of(8), x0 + 0.4 * s, g.y_of(12.5), x0 - 0.1 * s, g.y_of(9))
-    p.setPen(_pen(COL_STAFF, 2.2))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawPath(path)
-
-
-def draw_time_signature(p, g):
-    # The metre is fixed at 4 over 4: the numerator sits on the upper two spaces,
-    # the denominator on the lower two.
-    cx = g.staff_l + 70
-    font = QFont()
-    font.setBold(True)
-    font.setPointSizeF(g.ls * 0.9)
-    p.setFont(font)
-    p.setPen(_pen(COL_STAFF))
-    for text, pos in (("4", 6), ("4", 2)):
-        y = g.y_of(pos)
-        p.drawText(QRectF(cx - g.ls, y - g.ls * 0.5, 2 * g.ls, g.ls), Qt.AlignmentFlag.AlignCenter, text)
-
-
 def draw_ledger(p, g, cx, pos):
     # Ledger lines for notes below the bottom line or above the top line (even positions).
     half = g.ls * 1.1
@@ -787,57 +776,146 @@ def draw_ledger(p, g, cx, pos):
         p.drawLine(QPointF(cx - half, y), QPointF(cx + half, y))
 
 
+# =============================================================================
+# Music notation: SMuFL glyphs from the Bravura font, drawn with QPainterPath
+# =============================================================================
+# CONCEPT: Bravura is the reference font of the SMuFL standard, engraved to correct
+# proportions. One staff space (the distance between two staff lines) is a quarter of
+# the font's em, so every glyph is drawn at four staff spaces. The staff and the
+# palette use the same functions, so a palette symbol looks exactly like the note.
+
+def load_music_font():
+    # Registers Bravura with Qt. Returns False when the font file is missing.
+    if not os.path.exists(MUSIC_FONT_PATH):
+        return False
+    return QFontDatabase.addApplicationFont(MUSIC_FONT_PATH) != -1
+
+
+@functools.lru_cache(maxsize=256)
+def _glyph_path(codepoint, px):
+    # The outline of one glyph with its origin on the baseline. Cached per size.
+    font = QFont(MUSIC_FAMILY)
+    font.setPixelSize(px)
+    path = QPainterPath()
+    path.addText(0, 0, font, codepoint)
+    return path
+
+
+def draw_glyph(p, name, x, y, ls, anchor="center", color=COL_INK):
+    # "center", "top" or "bottom" put that edge of the glyph's bounding box on (x, y).
+    # "origin" puts the glyph's own reference point there (used for clefs and flags).
+    path = _glyph_path(SMUFL[name], round(4 * ls))
+    r = path.boundingRect()
+    if anchor == "origin":
+        dx, dy = x, y
+    else:
+        dx = x - r.center().x()
+        dy = {"center": y - r.center().y(), "top": y - r.top(), "bottom": y - r.bottom()}[anchor]
+    p.save()
+    p.translate(dx, dy)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(QColor(color)))
+    p.drawPath(path)
+    p.restore()
+
+
+def draw_clef(p, g):
+    # Treble clef: the spiral of the G clef is centred on the second line (position 2).
+    draw_glyph(p, "gclef", g.staff_l + 6, g.y_of(2), g.ls, "origin", COL_STAFF)
+
+
+def draw_time_signature(p, g):
+    # The metre is 4/4: one numeral on the upper two spaces, one on the lower two.
+    cx = g.staff_l + 70
+    draw_glyph(p, "time4", cx, g.y_of(6), g.ls, "center", COL_STAFF)
+    draw_glyph(p, "time4", cx, g.y_of(2), g.ls, "center", COL_STAFF)
+
+
 def draw_accidental(p, g, cx, y, acc):
-    ls = g.ls
-    p.setPen(_pen(COL_INK, 1.3))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    if acc == "sharp":
-        for dx in (-0.25, 0.2):
-            p.drawLine(QPointF(cx + dx * ls, y - 0.9 * ls), QPointF(cx + dx * ls, y + 0.9 * ls))
-        for dy in (-0.25, 0.3):
-            p.drawLine(QPointF(cx - 0.5 * ls, y + dy * ls), QPointF(cx + 0.5 * ls, y + dy * ls - 0.2 * ls))
-    elif acc == "flat":
-        p.drawLine(QPointF(cx - 0.3 * ls, y - 1.0 * ls), QPointF(cx - 0.3 * ls, y + 0.4 * ls))
-        path = QPainterPath()
-        path.moveTo(cx - 0.3 * ls, y + 0.1 * ls)
-        path.cubicTo(cx + 0.6 * ls, y - 0.2 * ls, cx + 0.6 * ls, y + 0.7 * ls, cx - 0.3 * ls, y + 0.4 * ls)
-        p.drawPath(path)
-    else:  # natural
-        p.drawLine(QPointF(cx - 0.3 * ls, y - 0.9 * ls), QPointF(cx - 0.3 * ls, y + 0.3 * ls))
-        p.drawLine(QPointF(cx + 0.3 * ls, y - 0.3 * ls), QPointF(cx + 0.3 * ls, y + 0.9 * ls))
-        p.drawLine(QPointF(cx - 0.3 * ls, y - 0.1 * ls), QPointF(cx + 0.3 * ls, y + 0.1 * ls))
+    draw_glyph(p, "acc_" + acc, cx, y, g.ls, "center")
 
 
 def draw_rest(p, g, cx, dur):
     ls = g.ls
     base = {32: 32, 24: 32, 16: 16, 12: 8, 8: 8, 6: 4, 4: 4, 2: 2}[dur]
-    dotted = dur in (24, 12, 6)
-    p.setPen(_pen(COL_INK, 1.6))
-    p.setBrush(QBrush(QColor(COL_INK)))
-    if base == 32:                                       # whole rest hangs from the 4th line
-        p.drawRect(QRectF(cx - 0.7 * ls, g.y_of(6), 1.4 * ls, 0.5 * ls))
+    if base == 32:                                       # whole rest hangs from the fourth line
+        draw_glyph(p, "rest_whole", cx, g.y_of(6), ls, "top")
     elif base == 16:                                     # half rest sits on the middle line
-        p.drawRect(QRectF(cx - 0.7 * ls, g.y_of(4) - 0.5 * ls, 1.4 * ls, 0.5 * ls))
+        draw_glyph(p, "rest_half", cx, g.y_of(4), ls, "bottom")
     else:
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        if base == 8:                                    # quarter rest: zigzag
-            pts = [(cx + 0.3 * ls, g.y_of(6)), (cx - 0.4 * ls, g.y_of(5)),
-                   (cx + 0.4 * ls, g.y_of(3)), (cx - 0.3 * ls, g.y_of(1))]
-            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                p.drawLine(QPointF(ax, ay), QPointF(bx, by))
-        else:                                            # eighth or sixteenth rest: head, stem, flags
-            cy = g.y_of(4)
-            p.setBrush(QBrush(QColor(COL_INK)))
-            p.drawEllipse(QRectF(cx - 0.45 * ls, cy - 0.7 * ls, 0.4 * ls, 0.4 * ls))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawLine(QPointF(cx - 0.2 * ls, cy - 0.5 * ls), QPointF(cx + 0.5 * ls, cy + 1.5 * ls))
-            flags = 1 if base == 4 else 2
-            for f in range(flags):
-                y0 = cy + 1.5 * ls - f * 0.6 * ls
-                p.drawLine(QPointF(cx + 0.5 * ls, y0), QPointF(cx + 0.9 * ls, y0 - 0.5 * ls))
-    if dotted:
-        p.setBrush(QBrush(QColor(COL_INK)))
-        p.drawEllipse(QRectF(cx + 0.8 * ls, g.y_of(4) - 0.1 * ls, 0.2 * ls, 0.2 * ls))
+        name = {8: "rest_quarter", 4: "rest_8th", 2: "rest_16th"}[base]
+        draw_glyph(p, name, cx, g.y_of(4), ls, "center")
+    if dur in (24, 12, 6):                               # augmentation dot in the space above
+        draw_glyph(p, "dot", cx + 1.0 * ls, g.y_of(5), ls, "center")
+
+
+def draw_note(p, g, cx, y, it, up, stem_end, beamed):
+    ls = g.ls
+    rx = ls * 0.6
+    if it.dur == UNITS_PER_BAR:
+        head = "notehead_whole"
+    elif it.dur <= 12:
+        head = "notehead_black"
+    else:
+        head = "notehead_half"
+    draw_glyph(p, head, cx, y, ls, "center")
+    if it.dur != UNITS_PER_BAR:                          # stem, then flags if not beamed
+        sx = cx + rx - 0.8 if up else cx - rx + 0.8
+        p.setPen(_pen(COL_INK, 1.3))
+        p.drawLine(QPointF(sx, y), QPointF(sx, stem_end))
+        if not beamed and it.dur in (2, 4, 6):
+            side = "up" if up else "down"
+            name = ("flag_16th_" if it.dur == 2 else "flag_8th_") + side
+            draw_glyph(p, name, sx, stem_end, ls, "origin", COL_INK)
+    if it.acc is not None:
+        draw_accidental(p, g, cx - rx - ls * 0.9, y, it.acc)
+    if it.dur in (24, 12, 6):                            # the dot sits beside the head
+        dy = 0.0 if it.pos % 2 else -0.5 * ls
+        draw_glyph(p, "dot", cx + rx + 0.9 * ls, y + dy, ls, "center")
+
+
+class IconGeo:
+    # Stand-in for Geometry inside a palette cell: the same y mapping, centred on cy.
+    def __init__(self, ls, cy):
+        self.ls = ls
+        self._cy = cy
+
+    def y_of(self, pos):
+        return self._cy + (4 - pos) * self.ls / 2.0
+
+
+def draw_eraser(p, r):
+    # A tilted eraser block with a band, in the warm accent colour.
+    c = r.center()
+    w, h = r.height() * 0.40, r.height() * 0.26
+    p.save()
+    p.translate(c)
+    p.rotate(-35)
+    p.setPen(_pen(COL_INK, 1.2))
+    p.setBrush(QBrush(QColor(COL_WARM)))
+    p.drawRoundedRect(QRectF(-w / 2, -h / 2, w, h), 3, 3)
+    p.drawLine(QPointF(-w * 0.1, -h / 2), QPointF(-w * 0.1, h / 2))
+    p.restore()
+
+
+def draw_palette_icon(p, entry, r):
+    # The palette symbol, drawn with the same functions as the staff.
+    kind, arg = entry[3], entry[4]
+    ls = r.height() / 5.0
+    cx, cy = r.center().x(), r.center().y()
+    if kind == "note":
+        off = 0.0 if arg == UNITS_PER_BAR else 1.2 * ls   # stemmed notes sit lower in the cell
+        g = IconGeo(ls, cy + off)
+        y = g.y_of(4)
+        draw_note(p, g, cx, y, Item("note", arg, 4), True, y - 3.5 * ls, False)
+    elif kind == "rest":
+        draw_rest(p, IconGeo(ls, cy), cx, arg)
+    elif kind == "dot":
+        draw_glyph(p, "dot", cx, cy, ls, "center")
+    elif kind == "acc":
+        draw_glyph(p, "acc_" + arg, cx, cy, ls, "center")
+    elif kind == "erase":
+        draw_eraser(p, r)
 
 
 def stem_up_for(k, items, beamed):
@@ -848,39 +926,6 @@ def stem_up_for(k, items, beamed):
         avg = sum(items[i].pos for i in grp) / len(grp)
         return avg < 4
     return items[k].pos < 4
-
-
-def draw_note(p, g, cx, y, it, up, stem_end, beamed):
-    ls = g.ls
-    rx, ry = ls * 0.6, ls * 0.45
-    p.setPen(_pen(COL_INK, 1.4))
-    if it.dur == UNITS_PER_BAR:                          # whole note: wide and hollow, no stem
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(QRectF(cx - rx * 1.2, y - ry, rx * 2.4, ry * 2))
-    else:
-        filled = it.dur <= 12
-        p.setBrush(QBrush(QColor(COL_INK)) if filled else Qt.BrushStyle.NoBrush)
-        p.drawEllipse(QRectF(cx - rx, y - ry, 2 * rx, 2 * ry))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        sx = cx + rx - 0.8 if up else cx - rx + 0.8
-        p.drawLine(QPointF(sx, y), QPointF(sx, stem_end))
-        if not beamed and it.dur in (2, 4, 6):
-            sgn = 1 if up else -1
-            for f in range(2 if it.dur == 2 else 1):
-                y0 = stem_end + sgn * f * ls * 0.7
-                path = QPainterPath()
-                path.moveTo(sx, y0)
-                path.cubicTo(sx + ls * 0.9, y0 + sgn * ls * 0.6,
-                             sx + ls * 0.9, y0 + sgn * ls * 1.3,
-                             sx + ls * 0.2, y0 + sgn * ls * 1.9)
-                p.drawPath(path)
-    if it.acc is not None:
-        draw_accidental(p, g, cx - rx - ls * 0.9, y, it.acc)
-    if it.dur in (24, 12, 6):                            # the dot sits beside the head
-        dy = 0.0 if it.pos % 2 else -0.5 * ls
-        p.setBrush(QBrush(QColor(COL_INK)))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(QRectF(cx + rx + 0.4 * ls, y + dy - 0.1 * ls, 0.2 * ls, 0.2 * ls))
 
 
 def draw_beam(p, g, bi, items, starts, grp, up, beam_y):
@@ -1069,13 +1114,10 @@ class StageWidget(QWidget):
         p.drawLine(QPointF(x, g.y_of(POS_MAX) - g.ls), QPointF(x, g.y_of(POS_MIN) + g.ls))
 
     def _paint_palette(self, p, g):
-        font_big = QFont()
-        font_big.setBold(True)
-        font_big.setPointSizeF(12)
         font_small = QFont()
         font_small.setPointSizeF(7.5)
         for (entry, r) in zip(PALETTE, g.palette_rects()):
-            pid, short, name, kind, _ = entry
+            pid, name = entry[0], entry[2]
             selected = pid == self.tool
             hovered = pid == self.hover
             bg = QColor(18, 18, 26, 235)
@@ -1085,15 +1127,12 @@ class StageWidget(QWidget):
             p.setPen(_pen(border, 2.0 if selected else 1.2))
             p.setBrush(QBrush(bg))
             p.drawRoundedRect(r, 8, 8)
-            colour = COL_MUTED if kind == "rest" else COL_INK
-            top = QRectF(r.x(), r.y() + 2, r.width(), r.height() * 0.55)
-            bottom = QRectF(r.x(), r.y() + r.height() * 0.55, r.width(), r.height() * 0.4)
-            p.setFont(font_big)
-            p.setPen(_pen(colour))
-            p.drawText(top, Qt.AlignmentFlag.AlignCenter, short)
+            icon = QRectF(r.x(), r.y() + 4, r.width(), r.height() * 0.62)
+            label = QRectF(r.x(), r.y() + r.height() * 0.66, r.width(), r.height() * 0.32)
+            draw_palette_icon(p, entry, icon)
             p.setFont(font_small)
             p.setPen(_pen(COL_MUTED))
-            p.drawText(bottom, Qt.AlignmentFlag.AlignCenter, name)
+            p.drawText(label, Qt.AlignmentFlag.AlignCenter, name)
 
     def _paint_hint(self, p, g):
         if not self.hint:
@@ -1750,8 +1789,11 @@ def main():
     palette.setColor(QPalette.ColorRole.ButtonText, QColor("#d1d5db"))
     app.setPalette(palette)
     app.setStyleSheet(STYLE)
+    music_ok = load_music_font()
     window = MainWindow()
     window.show()
+    if not music_ok:
+        window._say("Music font missing: put Bravura.otf in the fonts folder.")
     return app.exec()
 
 
