@@ -143,6 +143,16 @@ PALETTE = [
 PALETTE_BY_ID = {entry[0]: entry for entry in PALETTE}
 PALETTE_H = 84                    # palette height: symbols above, names below
 
+# --- Constants: Play and Stop over the camera view (large, so a pinch can reach them) ---
+STAGE_BTN_W, STAGE_BTN_H = 132, 56
+STAGE_PAD, STAGE_GAP = 16, 12     # distance from the stage corner, and between the buttons
+STAGE_BTN_STYLE = f"""
+QPushButton {{ background: rgba(18, 18, 26, 170); color: #f3f4f6; border: 2px solid #3a3a4a;
+               border-radius: 10px; font-size: 17px; font-weight: bold; }}
+QPushButton:hover {{ border-color: {COL_ACCENT}; }}
+QPushButton:pressed {{ background: rgba(79, 195, 247, 90); }}
+"""
+
 # --- Constants: music font (Bravura, SIL Open Font License, SMuFL standard) -----------
 MUSIC_FONT_PATH = os.path.join(APP_DIR, "fonts", "Bravura.otf")
 MUSIC_FAMILY = "Bravura"
@@ -723,7 +733,7 @@ class Geometry:
         self.ls = clamp((self.palette_top - 60) / 9.0, 12.0, 26.0)   # staff space in pixels
         self.y_mid = self.palette_top / 2.0 + 8
         self.staff_l = 20.0
-        self.bx0 = self.staff_l + 92.0               # room for clef and time signature
+        self.bx0 = header_layout(self.ls, self.staff_l)[2]   # after clef and time signature
         self.bx1 = max(self.bx0 + 40.0, w - 20.0)
         self.bar_w = (self.bx1 - self.bx0) / n_bars
 
@@ -819,14 +829,26 @@ def draw_glyph(p, name, x, y, ls, anchor="center", color=COL_INK):
     p.restore()
 
 
+def header_layout(ls, staff_l):
+    # Positions the clef and time signature from their measured outlines, so the
+    # time signature always starts after the clef. Returns the clef origin x, the
+    # centre x of the time signature, and the x of the first bar line.
+    clef_x = staff_l + 6
+    clef_w = _glyph_path(SMUFL["gclef"], round(4 * ls)).boundingRect().right()
+    time_w = _glyph_path(SMUFL["time4"], round(4 * ls)).boundingRect().width()
+    time_x = clef_x + clef_w + 0.6 * ls + time_w / 2.0
+    bar_x = time_x + time_w / 2.0 + 0.8 * ls
+    return clef_x, time_x, bar_x
+
+
 def draw_clef(p, g):
     # Treble clef: the spiral of the G clef is centred on the second line (position 2).
-    draw_glyph(p, "gclef", g.staff_l + 6, g.y_of(2), g.ls, "origin", COL_STAFF)
+    draw_glyph(p, "gclef", header_layout(g.ls, g.staff_l)[0], g.y_of(2), g.ls, "origin", COL_STAFF)
 
 
 def draw_time_signature(p, g):
     # The metre is 4/4: one numeral on the upper two spaces, one on the lower two.
-    cx = g.staff_l + 70
+    cx = header_layout(g.ls, g.staff_l)[1]
     draw_glyph(p, "time4", cx, g.y_of(6), g.ls, "center", COL_STAFF)
     draw_glyph(p, "time4", cx, g.y_of(2), g.ls, "center", COL_STAFF)
 
@@ -983,6 +1005,25 @@ class StageWidget(QWidget):
         self.playhead = None
         self.hand = None              # list of normalised (x, y) points, or None
         self.hint = ""
+        self.controls = []            # Play and Stop, drawn over the camera view
+
+    def add_controls(self, buttons):
+        self.controls = buttons
+        for b in buttons:
+            b.show()
+        self._place_controls()
+
+    def _place_controls(self):
+        # Top-right corner, the last button on the far right.
+        x = self.width() - STAGE_PAD
+        for b in reversed(self.controls):
+            x -= b.width()
+            b.move(x, STAGE_PAD)
+            x -= STAGE_GAP
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_controls()
 
     def geo(self):
         return Geometry(self.width(), self.height(), self.bar_count)
@@ -1254,6 +1295,9 @@ class MainWindow(QMainWindow):
         root.setSpacing(12)
 
         self.stage = StageWidget()
+        self.play_btn = self._stage_button("▶  Play", self._play)
+        self.stop_btn = self._stage_button("■  Stop", self._stop_play)
+        self.stage.add_controls([self.play_btn, self.stop_btn])
         self.stage.pressed.connect(self._mouse_press)
         self.stage.moved.connect(self._mouse_move)
         self.stage.released.connect(self._mouse_release)
@@ -1285,11 +1329,7 @@ class MainWindow(QMainWindow):
 
         col.addWidget(self._section("Audio"))
         self.audio_status = QLabel("Audio: off")
-        row = QHBoxLayout()
-        row.addWidget(self._button("Start Audio", self._start_audio))
-        row.addWidget(self._button("Stop Audio", self._stop_audio))
         col.addWidget(self.audio_status)
-        col.addLayout(row)
 
         col.addWidget(self._section("Score: key C major, 4/4"))
         row = QHBoxLayout()
@@ -1313,10 +1353,6 @@ class MainWindow(QMainWindow):
         col.addWidget(self._button("Clear score", self._clear_score))
 
         col.addWidget(self._section("Transport"))
-        row = QHBoxLayout()
-        row.addWidget(self._button("Play", self._play))
-        row.addWidget(self._button("Stop", self._stop_play))
-        col.addLayout(row)
         self.lbl_pos = QLabel("Stopped")
         self.lbl_pos.setFont(mono_font(11))
         col.addWidget(self.lbl_pos)
@@ -1365,6 +1401,14 @@ class MainWindow(QMainWindow):
         lbl = QLabel(text.upper())
         lbl.setObjectName("section")
         return lbl
+
+    def _stage_button(self, text, slot):
+        b = QPushButton(text, self.stage)
+        b.setFixedSize(STAGE_BTN_W, STAGE_BTN_H)
+        b.setStyleSheet(STAGE_BTN_STYLE)
+        b.clicked.connect(lambda _=False, f=slot: f())
+        self.buttons.append(b)
+        return b
 
     def _button(self, text, slot):
         b = QPushButton(text)
@@ -1660,8 +1704,9 @@ class MainWindow(QMainWindow):
 
     def _play(self):
         if self.synth.stream is None:
-            self._say("Press Start Audio")
-            return
+            self._start_audio()          # opens the output on the first Play
+            if self.synth.stream is None:
+                return                   # the status line already says why
         self._score_changed()
         self.synth.request_play()
 
@@ -1736,10 +1781,6 @@ class MainWindow(QMainWindow):
         self.audio_status.setText(f"Audio: {text}")
         if ok:
             self._score_changed()
-
-    def _stop_audio(self):
-        self.synth.stop()
-        self.audio_status.setText("Audio: off")
 
     def _say(self, text):
         self.msg.setText(text)
