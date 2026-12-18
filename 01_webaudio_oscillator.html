@@ -1,377 +1,421 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Web Audio API – Oscillator Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 1: Oscillator — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img {
-      width: 120px;
-      border-radius: 12px;
-      flex-shrink: 0;
-    }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    /* ── Pill buttons ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Section headings ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-    .control-row label {
-      min-width: 120px;
-      font-weight: 500;
-      font-size: 0.95rem;
-    }
-    .control-row input[type=range] {
-      flex: 1;
-      min-width: 160px;
-      accent-color: #1a73e8;
-    }
-    .control-row select {
-      padding: 6px 10px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    .value-badge {
-      min-width: 64px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 0.92rem;
-      color: #555;
-    }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 8px; }
+.demo-intro p:last-child { margin-bottom: 0; }
 
-    /* ── Buttons ── */
-    .btn-row { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
-    .btn {
-      padding: 10px 28px;
-      border: none;
-      border-radius: 24px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn-start  { background: #1a73e8; color: #fff; }
-    .btn-stop   { background: #e53935; color: #fff; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
 
-    /* ── Canvas ── */
-    canvas {
-      display: block;
-      width: 100%;
-      height: 120px;
-      border-radius: 8px;
-      background: #1e1e2e;
-      margin-top: 20px;
-    }
+/* ── Buttons ── */
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 6px; border: none; font-family: var(--mono); font-size: 13px; font-weight: 500; cursor: pointer; transition: opacity 0.15s, filter 0.15s; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #0d0f14; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.12); }
+.btn-danger { background: rgba(248,113,113,0.15); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+.btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.25); }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
+/* ── Waveform selector ── */
+.field-label { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 10px; display: block; }
+.mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mode-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); user-select: none; }
+.mode-card:hover { border-color: var(--accent); color: var(--text); }
+.mode-card.active { border-color: var(--accent2); background: rgba(167,139,250,0.08); color: var(--accent2); }
+.mode-card .mode-icon { font-size: 18px; display: block; margin-bottom: 4px; }
+.mode-card .mode-name { display: block; }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
-  </style>
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 80px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-row .slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 72px; text-align: right; }
+
+/* ── Canvas ── */
+.canvas-wrapper { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #07080d; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+.canvas-wrapper canvas { display: block; width: 100% !important; height: 100% !important; }
+
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 10px 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 18px; border-right: 1px solid var(--border); min-width: 110px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
+
+/* ── Signal chain ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
+
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .mode-grid { grid-template-columns: repeat(2, 1fr); }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
+    </div>
+    <div class="header-info">
       <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 01: Web Audio API &mdash; Demo: Oscillator</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
+      <h2>Chapter 01: Web Audio API</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
       </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
     </div>
-  </header>
-
-  <!-- ── Intro ── -->
-  <h2 class="section">1. What is an Oscillator?</h2>
-  <p>
-    An <strong>OscillatorNode</strong> is a source node in the Web Audio API that generates a periodic waveform at a given frequency. It is the most fundamental building block for synthesizing sound in the browser — no audio file required.
-  </p>
-  <p>
-    The oscillator connects to the <code>AudioContext</code> destination (your speakers) through a <code>GainNode</code> that controls the volume. The signal chain is:
-  </p>
-  <div class="info-box">
-    <code>OscillatorNode</code> &rarr; <code>GainNode</code> &rarr; <code>AudioContext.destination</code>
   </div>
-  <p>
-    The four standard waveform types are <strong>sine</strong>, <strong>square</strong>, <strong>sawtooth</strong>, and <strong>triangle</strong>. Each has a distinct harmonic content and timbre.
-  </p>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="01_multimediaprogrammierung_webaudio.html">Chapter 01: Web Audio API</a>
+  <span>›</span>
+  Demo 1: Oscillator
+</nav>
 
-  <!-- ── Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>Use the controls below to explore how frequency, gain, and waveform type shape the sound. The oscilloscope shows the waveform in real time.</p>
+<main>
 
-  <div class="demo-card">
-    <h3>Oscillator Controls</h3>
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 1 · Chapter 01</span>
+    <h1>Oscillator</h1>
+    <p>An <strong>OscillatorNode</strong> generates a periodic waveform at a chosen frequency, with no audio file required. Choose a waveform, set the frequency and gain, and press Start to hear the signal. The oscilloscope shows the waveform as it is generated.</p>
+    <p>Each waveform has a different harmonic content and therefore a different timbre: sine is pure, square is hollow, sawtooth is bright and triangle is soft.</p>
+  </section>
 
-    <div class="control-row">
-      <label for="waveform">Waveform</label>
-      <select id="waveform">
-        <option value="sine">Sine</option>
-        <option value="square">Square</option>
-        <option value="sawtooth">Sawtooth</option>
-        <option value="triangle">Triangle</option>
-      </select>
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue" id="statusDot"></span>Signal Generator</div>
+    <div class="panel-body">
+
+      <span class="field-label">Waveform</span>
+      <div class="mode-grid">
+        <div class="mode-card active" data-wave="sine"><span class="mode-icon">∿</span><span class="mode-name">Sine</span></div>
+        <div class="mode-card" data-wave="square"><span class="mode-icon">⊓</span><span class="mode-name">Square</span></div>
+        <div class="mode-card" data-wave="sawtooth"><span class="mode-icon">⋀</span><span class="mode-name">Sawtooth</span></div>
+        <div class="mode-card" data-wave="triangle"><span class="mode-icon">△</span><span class="mode-name">Triangle</span></div>
+      </div>
+
+      <div class="slider-row">
+        <label for="freq">Frequency</label>
+        <input type="range" id="freq" min="55" max="1760" value="440" step="1">
+        <span class="slider-val" id="freqVal">440 Hz</span>
+      </div>
+
+      <div class="slider-row">
+        <label for="gain">Gain</label>
+        <input type="range" id="gain" min="0" max="1" value="0.5" step="0.01">
+        <span class="slider-val" id="gainVal">0.50</span>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btnStart">▶ Start</button>
+        <button class="btn btn-danger" id="btnStop" disabled>■ Stop</button>
+      </div>
     </div>
-
-    <div class="control-row">
-      <label for="freq">Frequency</label>
-      <input type="range" id="freq" min="55" max="1760" value="440" step="1" />
-      <span class="value-badge" id="freqVal">440 Hz</span>
-    </div>
-
-    <div class="control-row">
-      <label for="gain">Gain (Volume)</label>
-      <input type="range" id="gain" min="0" max="1" value="0.5" step="0.01" />
-      <span class="value-badge" id="gainVal">0.50</span>
-    </div>
-
-    <div class="btn-row">
-      <button class="btn btn-start" id="btnStart">▶ Start</button>
-      <button class="btn btn-stop"  id="btnStop" disabled>■ Stop</button>
-    </div>
-
-    <canvas id="scope" width="800" height="120"></canvas>
   </div>
 
-  <hr />
+  <div class="canvas-wrapper">
+    <canvas id="scope"></canvas>
+  </div>
 
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    The <code>AudioContext</code> is the entry point for all Web Audio operations. Once created, you instantiate an <code>OscillatorNode</code> and a <code>GainNode</code>, connect them in series, and call <code>oscillator.start()</code>. The <code>AnalyserNode</code> taps into the signal to feed the oscilloscope canvas without affecting playback.
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Frequency</span>
+      <span class="hud-cell-val" id="hudFreq">440 Hz</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Period</span>
+      <span class="hud-cell-val purple" id="hudPeriod">2.27 ms</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Waveform</span>
+      <span class="hud-cell-val green" id="hudWave">Sine</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Gain</span>
+      <span class="hud-cell-val orange" id="hudGain">0.50</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Signal Chain</div>
+    <div class="panel-body">
+      <div class="chain">
+        <span class="node">OscillatorNode</span><span class="arrow">→</span><span class="node">GainNode</span><span class="arrow">→</span><span class="node">AnalyserNode</span><span class="arrow">→</span><span class="node">AudioContext.destination</span>
+      </div>
+      <p style="margin-top:14px;">Browsers only allow audio to start after a user action, which is why the oscillator starts when you press Start. Frequency and gain changes are applied smoothly while the sound is playing.</p>
+    </div>
+  </div>
+
+  <div>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode" target="_blank" rel="noopener">OscillatorNode – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank" rel="noopener">GainNode – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext" target="_blank" rel="noopener">AudioContext – MDN &#8599;</a>
+  </div>
+
+</main>
+
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo 1: Oscillator<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
   </p>
-  <div class="info-box">
-    <strong>Note:</strong> Browsers require a user gesture (button click) before allowing audio playback. This is why the oscillator only starts when you press <em>Start</em>.
-  </div>
+</footer>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode" target="_blank">OscillatorNode — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank">GainNode — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext" target="_blank">AudioContext — MDN &#8599;</a>
-  </div>
+<script>
+const WAVE_NAMES = { sine: 'Sine', square: 'Square', sawtooth: 'Sawtooth', triangle: 'Triangle' };
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo: Oscillator<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+const freqInput  = document.getElementById('freq');
+const gainInput  = document.getElementById('gain');
+const freqVal    = document.getElementById('freqVal');
+const gainVal    = document.getElementById('gainVal');
+const btnStart   = document.getElementById('btnStart');
+const btnStop    = document.getElementById('btnStop');
+const statusDot  = document.getElementById('statusDot');
+const hudFreq    = document.getElementById('hudFreq');
+const hudPeriod  = document.getElementById('hudPeriod');
+const hudWave    = document.getElementById('hudWave');
+const hudGain    = document.getElementById('hudGain');
+const canvas     = document.getElementById('scope');
+const cctx       = canvas.getContext('2d');
 
-  <!-- ── JavaScript ── -->
-  <script>
-    let audioCtx = null;
-    let oscillator = null;
-    let gainNode = null;
-    let analyser = null;
-    let rafId = null;
+const audio = { ctx: null, osc: null, gain: null, analyser: null, rafId: null };
+let waveType = 'sine';
 
-    const btnStart  = document.getElementById('btnStart');
-    const btnStop   = document.getElementById('btnStop');
-    const freqSlider = document.getElementById('freq');
-    const gainSlider = document.getElementById('gain');
-    const waveSelect = document.getElementById('waveform');
-    const freqVal   = document.getElementById('freqVal');
-    const gainVal   = document.getElementById('gainVal');
-    const canvas    = document.getElementById('scope');
-    const ctx2d     = canvas.getContext('2d');
+function updateReadouts() {
+  const f = Number(freqInput.value);
+  const g = Number(gainInput.value);
+  freqVal.textContent = f + ' Hz';
+  gainVal.textContent = g.toFixed(2);
+  hudFreq.textContent = f + ' Hz';
+  hudPeriod.textContent = (1000 / f).toFixed(2) + ' ms';
+  hudWave.textContent = WAVE_NAMES[waveType];
+  hudGain.textContent = g.toFixed(2);
+}
 
-    freqSlider.addEventListener('input', () => {
-      freqVal.textContent = freqSlider.value + ' Hz';
-      if (oscillator) oscillator.frequency.setTargetAtTime(Number(freqSlider.value), audioCtx.currentTime, 0.01);
-    });
+function setWave(type) {
+  waveType = type;
+  document.querySelectorAll('.mode-card').forEach(el => {
+    el.classList.toggle('active', el.dataset.wave === type);
+  });
+  if (audio.osc) audio.osc.type = type;
+  updateReadouts();
+}
 
-    gainSlider.addEventListener('input', () => {
-      gainVal.textContent = Number(gainSlider.value).toFixed(2);
-      if (gainNode) gainNode.gain.setTargetAtTime(Number(gainSlider.value), audioCtx.currentTime, 0.01);
-    });
+document.querySelectorAll('.mode-card').forEach(el => {
+  el.addEventListener('click', () => setWave(el.dataset.wave));
+});
 
-    waveSelect.addEventListener('change', () => {
-      if (oscillator) oscillator.type = waveSelect.value;
-    });
+freqInput.addEventListener('input', () => {
+  if (audio.osc) audio.osc.frequency.setTargetAtTime(Number(freqInput.value), audio.ctx.currentTime, 0.01);
+  updateReadouts();
+});
 
-    btnStart.addEventListener('click', () => {
-      if (audioCtx) audioCtx.close();
+gainInput.addEventListener('input', () => {
+  if (audio.gain) audio.gain.gain.setTargetAtTime(Number(gainInput.value), audio.ctx.currentTime, 0.01);
+  updateReadouts();
+});
 
-      audioCtx  = new AudioContext();
-      gainNode  = audioCtx.createGain();
-      analyser  = audioCtx.createAnalyser();
-      oscillator = audioCtx.createOscillator();
+function setRunning(running) {
+  btnStart.disabled = running;
+  btnStop.disabled = !running;
+  statusDot.className = 'dot ' + (running ? 'green' : 'blue');
+}
 
-      analyser.fftSize = 2048;
+function startSignal() {
+  stopSignal();
 
-      oscillator.type = waveSelect.value;
-      oscillator.frequency.value = Number(freqSlider.value);
-      gainNode.gain.value = Number(gainSlider.value);
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
 
-      oscillator.connect(gainNode);
-      gainNode.connect(analyser);
-      analyser.connect(audioCtx.destination);
+  osc.type = waveType;
+  osc.frequency.value = Number(freqInput.value);
+  gain.gain.value = Number(gainInput.value);
 
-      oscillator.start();
+  osc.connect(gain);
+  gain.connect(analyser);
+  analyser.connect(ctx.destination);
+  osc.start();
 
-      btnStart.disabled = true;
-      btnStop.disabled  = false;
+  Object.assign(audio, { ctx, osc, gain, analyser });
+  setRunning(true);
+  drawScope();
+}
 
-      drawScope();
-    });
+function stopSignal() {
+  if (audio.osc) audio.osc.stop();
+  if (audio.ctx) audio.ctx.close();
+  cancelAnimationFrame(audio.rafId);
+  Object.assign(audio, { ctx: null, osc: null, gain: null, analyser: null, rafId: null });
+  clearScope();
+  setRunning(false);
+}
 
-    btnStop.addEventListener('click', () => {
-      if (oscillator) { oscillator.stop(); oscillator = null; }
-      if (audioCtx)   { audioCtx.close(); audioCtx = null; }
-      cancelAnimationFrame(rafId);
-      clearScope();
-      btnStart.disabled = false;
-      btnStop.disabled  = true;
-    });
+btnStart.addEventListener('click', startSignal);
+btnStop.addEventListener('click', stopSignal);
 
-    function drawScope() {
-      const bufLen = analyser.frequencyBinCount;
-      const dataArr = new Float32Array(bufLen);
-      const W = canvas.width;
-      const H = canvas.height;
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  clearScope();
+}
 
-      function draw() {
-        rafId = requestAnimationFrame(draw);
-        analyser.getFloatTimeDomainData(dataArr);
+function drawGrid(W, H) {
+  cctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    cctx.strokeStyle = 'rgba(154,154,176,0.10)';
+    cctx.beginPath();
+    cctx.moveTo(0, H * i / 4);
+    cctx.lineTo(W, H * i / 4);
+    cctx.stroke();
+  }
+  cctx.strokeStyle = 'rgba(154,154,176,0.30)';
+  cctx.beginPath();
+  cctx.moveTo(0, H / 2);
+  cctx.lineTo(W, H / 2);
+  cctx.stroke();
+}
 
-        ctx2d.fillStyle = '#1e1e2e';
-        ctx2d.fillRect(0, 0, W, H);
+function clearScope() {
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  cctx.fillStyle = '#07080d';
+  cctx.fillRect(0, 0, W, H);
+  drawGrid(W, H);
+}
 
-        ctx2d.lineWidth = 2;
-        ctx2d.strokeStyle = '#1a73e8';
-        ctx2d.beginPath();
+function drawScope() {
+  const data = new Float32Array(audio.analyser.frequencyBinCount);
 
-        const sliceW = W / bufLen;
-        let x = 0;
-        for (let i = 0; i < bufLen; i++) {
-          const v = (dataArr[i] * 0.9 + 1) / 2;
-          const y = v * H;
-          i === 0 ? ctx2d.moveTo(x, y) : ctx2d.lineTo(x, y);
-          x += sliceW;
-        }
-        ctx2d.stroke();
-      }
-      draw();
+  function frame() {
+    audio.rafId = requestAnimationFrame(frame);
+    audio.analyser.getFloatTimeDomainData(data);
+
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    cctx.fillStyle = '#07080d';
+    cctx.fillRect(0, 0, W, H);
+    drawGrid(W, H);
+
+    cctx.lineWidth = 2;
+    cctx.strokeStyle = '#4f9cf9';
+    cctx.beginPath();
+    const step = W / data.length;
+    for (let i = 0; i < data.length; i++) {
+      const y = H * (1 - ((data[i] * 0.9) + 1) / 2);
+      i === 0 ? cctx.moveTo(0, y) : cctx.lineTo(i * step, y);
     }
+    cctx.stroke();
+  }
+  frame();
+}
 
-    function clearScope() {
-      ctx2d.fillStyle = '#1e1e2e';
-      ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    clearScope();
-  </script>
+new ResizeObserver(resizeCanvas).observe(canvas);
+resizeCanvas();
+updateReadouts();
+</script>
 </body>
 </html>
