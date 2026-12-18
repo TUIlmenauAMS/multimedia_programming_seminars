@@ -1,239 +1,341 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebGL 2 – Video Filters Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 6: Video Filters — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --accent:    #1a73e8;
-      --danger:    #e53935;
-      --border:    #e0e0e0;
-      --canvas-bg: #1e1e2e;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px; line-height: 1.6; color: #212121;
-      background: #fff; max-width: 900px; margin: 0 auto; padding: 0 24px 48px;
-    }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    [hidden] { display: none !important; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Header ── */
-    .nb-header { display: flex; align-items: center; gap: 24px; border-bottom: 2px solid #e0e0e0; padding: 16px 0; margin-bottom: 32px; }
-    .nb-header img { width: 120px; border-radius: 12px; flex-shrink: 0; }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Pills ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill { display: inline-block; padding: 6px 14px; border: 1px solid #1a73e8; border-radius: 20px; text-decoration: none; font-weight: 600; font-size: 0.92rem; color: #1a73e8; transition: background 0.15s, color 0.15s; }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Sections ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
-    ol, ul.list { margin: 0 0 12px 24px; }
-    li { margin-bottom: 6px; }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 10px; }
+.demo-intro p:last-child { margin-bottom: 0; }
+.demo-intro code, .panel-body code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-    /* ── Demo card ── */
-    .demo-card { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 12px; padding: 28px 32px; margin: 24px 0; }
-    .demo-card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 20px; color: #444; text-transform: uppercase; letter-spacing: 0.04em; }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.panel-body ol { margin: 0 0 0 22px; font-size: 14px; }
+.panel-body li { margin-bottom: 8px; }
+.panel-body li:last-child { margin-bottom: 0; }
+.panel-body strong { color: #eef0f6; font-weight: 500; }
 
-    /* ── Controls ── */
-    .control-row { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-    .control-row label { min-width: 130px; font-weight: 500; font-size: 0.95rem; }
-    .control-row input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
-    .control-row input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
-    .control-row input[type=file]  { font-size: 0.9rem; }
-    .control-row select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 0.95rem; background: #fff; }
-    .value-badge { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.92rem; color: #555; }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    /* Buttons */
-    .btn-row { display: flex; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
-    .btn { padding: 8px 24px; border: none; border-radius: 24px; font-size: 0.92rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
-    .btn:active { transform: scale(0.97); }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* ── Toggles, select, colour picker ── */
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.row:first-child { margin-top: 0; }
+.row > label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; cursor: pointer; }
+.row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); cursor: pointer; }
+.row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+.row input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.row .hint { font-size: 13px; color: var(--muted); }
 
-    /* Keyboard focus */
-    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 2px;
-    }
+/* keyboard focus */
+input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
-    /* ── Canvas ── */
-    canvas { display: block; width: 100%; height: 120px; border-radius: 8px; background: var(--canvas-bg); margin-top: 20px; }
-    canvas.gl-canvas { height: auto; aspect-ratio: 16 / 10; margin-top: 0; }
-    .canvas-wrap { margin-bottom: 12px; }
+/* ── Canvas ── */
+.gl-wrap { padding: 18px; }
+.canvas-wrap { position: relative; }
+canvas.gl-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 10px; background: #07080d; border: 1px solid var(--border);
+  touch-action: none; cursor: grab;
+}
+canvas.gl-canvas:active { cursor: grabbing; }
+.drag-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin-top: 12px; }
 
-    /* ── Stats ── */
-    .stats { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.82rem; color: #555; margin-top: 10px; line-height: 1.6; }
 
-    /* ── Error banner ── */
-    .error-banner { background: #fdecea; border-left: 5px solid var(--danger); border-radius: 6px; padding: 12px 18px; margin: 20px 0; color: #7f1d1d; }
-    .error-banner pre { white-space: pre-wrap; font-size: 0.85rem; margin-top: 8px; }
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-right: 1px solid var(--border); min-width: 100px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
 
-    /* ── Shader source ── */
-    details.shader-source { margin: 16px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; background: #fafafa; }
-    details.shader-source summary { cursor: pointer; font-weight: 600; }
-    details.shader-source h4 { font-size: 0.92rem; margin: 14px 0 0; color: #444; }
-    details.shader-source pre { overflow-x: auto; font-size: 0.82rem; line-height: 1.5; margin-top: 6px; font-family: "SFMono-Regular", Consolas, monospace; }
+/* ── Signal chain / formula box ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
 
-    /* ── Info box ── */
-    .info-box { border-left: 5px solid #1a73e8; background: rgba(26,115,232,0.07); border-radius: 6px; padding: 12px 18px; margin: 20px 0; font-size: 0.95rem; }
-    .info-box p:last-child { margin-bottom: 0; }
+/* ── Info callout ── */
+.callout { border-left: 3px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 14px 18px; margin-top: 14px; }
+.callout p { font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.callout p:last-child { margin-bottom: 0; }
 
-    code { background: #f1f3f4; border-radius: 4px; padding: 1px 6px; font-size: 0.9em; font-family: "SFMono-Regular", Consolas, monospace; }
+/* ── Shader source ── */
+details.shader-source { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 16px; }
+details.shader-source summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+details.shader-source h4 { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; font-weight: 500; }
+details.shader-source pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: #c9d1d9; }
 
-    /* ── Footer ── */
-    .nb-footer { text-align: center; padding: 18px 0 8px; margin-top: 48px; border-top: 2px solid #e0e0e0; font-size: 0.92rem; color: #444; line-height: 1.7; }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Error banner ── */
+.error-banner { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); border-left: 4px solid var(--red); border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; color: var(--text); }
+.error-banner strong { color: var(--red); font-weight: 500; }
+.error-banner pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--text); }
 
-    @media (max-width: 600px) {
-      .nb-header { flex-direction: column; align-items: flex-start; }
-      .demo-card { padding: 20px 16px; }
-    }
-  </style>
+/* ── Pill links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
+
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .slider-row label, .row > label { min-width: 90px; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Video-demo additions ── */
+[hidden] { display: none !important; }
+.pill-row { display: flex; flex-wrap: wrap; margin-top: 20px; }
+.btn-row { margin-top: 14px; }
+.btn { padding: 8px 24px; border: none; border-radius: 20px; background: var(--accent); color: #fff; font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.15s; }
+.btn:hover { opacity: 0.9; }
+.source-note { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 12px; }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
-      <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 02: WebGL 2 &mdash; Demo: Video Filters</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
-      </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
     </div>
-  </header>
-
-  <!-- ── Section 1: Concept ── -->
-  <h2 class="section">1. Video as a Texture</h2>
-  <p>
-    A <strong>video is just a texture whose pixels change every frame.</strong> Instead of uploading an image once, the render loop calls <code>gl.texImage2D</code> every frame with the current video frame as the source. Everything else — UV coordinates, filtering, the sampler uniform — works exactly as in Demo 5.
-  </p>
-  <p>
-    Once the video frame lives in GPU memory as a texture, the <strong>fragment shader runs once per pixel in parallel</strong>. A 1080p frame has about 2 million pixels, and the GPU processes them all at the same time. This makes image-processing filters — grayscale, edge detection, blur — trivially fast: the vertex shader just draws a fullscreen quad; the fragment shader does all the work.
-  </p>
-
-  <div class="info-box">
-    <p><strong>Per-frame upload:</strong> each frame, if the video is ready (<code>readyState &ge; HAVE_CURRENT_DATA</code>), the demo calls <code>gl.texImage2D(..., videoElement)</code> to replace the texture contents. No mipmaps are generated (it would require regenerating them for every frame — use <code>LINEAR</code> min-filter instead). <code>CLAMP_TO_EDGE</code> is set so the video edges don't bleed.</p>
-    <p><strong>Optimisation note:</strong> <code>texSubImage2D</code> can update a sub-region without reallocating; <code>requestVideoFrameCallback</code> fires only when a new frame is decoded, avoiding redundant uploads. Both are mentioned in code comments but not implemented here for clarity.</p>
+    <div class="header-info">
+      <h1>Multimediaprogrammierung</h1>
+      <h2>Chapter 02: WebGL 2</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
+      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
   </div>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="02_multimediaprogrammierung_webgl.html">Chapter 02: WebGL 2</a>
+  <span>›</span>
+  Demo 6: Video Filters
+</nav>
 
-  <!-- ── Section 2: Interactive Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>
-    The demo starts with an animated procedural pattern — no file, no permission needed. Switch to a local video file or your webcam and compare the filters using the split slider: the left side shows the original, the right the filtered output.
-  </p>
+<main>
+
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 6 · Chapter 02</span>
+    <h1>Video Filters</h1>
+    <p>A <strong>video is a texture whose pixels change every frame.</strong> Instead of uploading an image once, the render loop calls <code>gl.texImage2D</code> every frame with the current video frame. UV coordinates, filtering and the sampler uniform work exactly as in the Textures demo.</p>
+    <p>The <strong>fragment shader runs once per pixel, in parallel</strong>. A 1080p frame has about 2 million pixels, and the GPU processes them all at the same time. That makes image-processing filters such as grayscale, edge detection and blur fast: the vertex shader only draws a quad, and the fragment shader does all the work.</p>
+  </section>
 
   <div id="errorSlot"></div>
 
-  <div class="demo-card">
-    <h3>Video Filters</h3>
-
-    <div class="canvas-wrap">
-      <canvas id="glcanvas" class="gl-canvas" role="img"
-        aria-label="A real-time video filter demo rendered with WebGL 2."></canvas>
+  <!-- Canvas -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Video filters</div>
+    <div class="gl-wrap">
+      <div class="canvas-wrap">
+        <canvas id="glcanvas" class="gl-canvas" role="img"
+          aria-label="A real-time video filter demo rendered with WebGL 2."></canvas>
+      </div>
+      <p class="drag-hint">The left side is the original, the right side the filtered result</p>
     </div>
-
-    <!-- Source -->
-    <div class="control-row">
-      <label for="source">Source</label>
-      <select id="source">
-        <option value="pattern" selected>Animated pattern</option>
-        <option value="file">Video file…</option>
-        <option value="webcam">Webcam</option>
-      </select>
-    </div>
-
-    <!-- File input — shown only when source === 'file' -->
-    <div class="control-row" id="fileRow" hidden>
-      <label for="videoFile">Video file</label>
-      <input type="file" id="videoFile" accept="video/*" />
-    </div>
-
-    <!-- Play/pause button — hidden for pattern source -->
-    <div class="btn-row" id="playPauseRow" hidden>
-      <button class="btn btn-primary" id="playPause">Pause</button>
-    </div>
-
-    <!-- Filter -->
-    <div class="control-row" style="margin-top: 18px;">
-      <label for="filter">Filter</label>
-      <select id="filter">
-        <option value="0" selected>None</option>
-        <option value="1">Grayscale</option>
-        <option value="2">Sepia</option>
-        <option value="3">Invert</option>
-        <option value="4">Threshold</option>
-        <option value="5">Edge detection (Sobel)</option>
-        <option value="6">Blur (3×3 box)</option>
-      </select>
-    </div>
-
-    <!-- Amount blend -->
-    <div class="control-row">
-      <label for="amount">Amount</label>
-      <input type="range" id="amount" min="0" max="1" step="0.01" value="1" />
-      <span class="value-badge" id="amountVal">1.00</span>
-    </div>
-
-    <!-- Split view -->
-    <div class="control-row">
-      <label for="split">Split view</label>
-      <input type="checkbox" id="split" checked />
-    </div>
-
-    <div class="control-row" id="splitPosRow">
-      <label for="splitPos">Split position</label>
-      <input type="range" id="splitPos" min="0" max="1" step="0.01" value="0.5" />
-      <span class="value-badge" id="splitPosVal">0.50</span>
-    </div>
-
-    <div class="stats" id="stats" aria-live="off"></div>
   </div>
 
-  <hr />
+  <!-- HUD -->
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Source</span>
+      <span class="hud-cell-val" id="hudSource">Pattern</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Frame size</span>
+      <span class="hud-cell-val purple" id="hudSize">512×512</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Filter</span>
+      <span class="hud-cell-val green" id="hudFilter">None</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">FPS</span>
+      <span class="hud-cell-val orange" id="hudFps">–</span>
+    </div>
+  </div>
 
-  <!-- ── Section 3: How It Works ── -->
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    This demo is Demo 5 with the cube replaced by a fullscreen quad and the static texture replaced by a live video feed. The key differences:
-  </p>
-  <ol>
-    <li><strong>Three frame sources.</strong> <code>getFrameSource()</code> returns either a <code>&lt;video&gt;</code> element or a procedurally animated 2D <code>&lt;canvas&gt;</code> — the render loop does not need to know which.</li>
-    <li><strong>Per-frame texture upload.</strong> Each frame, if the source has data, <code>texImage2D</code> is called with the source element. The texture is set up once at init with <code>LINEAR</code> filtering and <code>CLAMP_TO_EDGE</code> wrapping, and mipmaps are skipped.</li>
-    <li><strong>Letterboxing.</strong> The vertex shader receives a <code>u_scale</code> vec2 that shrinks the quad so the video's aspect ratio is preserved within the canvas. The area outside stays the canvas background color.</li>
-    <li><strong>Split view.</strong> A second varying, <code>v_canvasUv</code>, carries the canvas-relative x position (0…1). The fragment shader uses it — not <code>v_uv</code> — to draw the divider line and select left (original) vs right (filtered).</li>
-    <li><strong>Seven filters</strong> implemented as GLSL functions, selected at runtime by <code>uniform int u_filter</code>. Each function takes and returns a <code>vec3</code> color. Neighbor sampling (Sobel, blur) uses <code>textureSize(u_texture, 0)</code> to compute a texel step.</li>
-  </ol>
+  <!-- Source -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Source</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="source">Input</label>
+        <select id="source">
+          <option value="pattern" selected>Animated pattern</option>
+          <option value="file">Video file…</option>
+          <option value="webcam">Webcam</option>
+        </select>
+      </div>
+      <div class="row" id="fileRow" hidden>
+        <label for="videoFile">Video file</label>
+        <input type="file" id="videoFile" accept="video/*">
+      </div>
+      <div class="btn-row" id="playPauseRow" hidden>
+        <button class="btn" id="playPause" type="button">Pause</button>
+      </div>
+      <p class="source-note">Audio is muted, because the demo only uses the video frames. The pattern needs no file and no permission.</p>
+    </div>
+  </div>
 
-  <div class="info-box">
-    <p><strong>Webcam and <code>file://</code>:</strong> <code>getUserMedia</code> requires a secure context (HTTPS or localhost). When run via <code>file://</code>, the browser may block it. The demo catches the failure, shows an error banner, and falls back to the animated pattern. Switching sources stops old media tracks and revokes any object URL to avoid leaks.</p>
-    <p><strong>GPU cost model:</strong> <code>if/else if</code> on a uniform in GLSL ES 3.00 is legal and clear for teaching. On a GPU, branches that are uniform (all threads take the same path) are cheap — the driver compiles them as conditional moves or separate code paths. Dynamic branches on <em>per-pixel</em> data would cost more.</p>
+  <!-- Filter -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Filter</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="filter">Filter</label>
+        <select id="filter">
+          <option value="0" selected>None</option>
+          <option value="1">Grayscale</option>
+          <option value="2">Sepia</option>
+          <option value="3">Invert</option>
+          <option value="4">Threshold</option>
+          <option value="5">Edge detection (Sobel)</option>
+          <option value="6">Blur (3×3 box)</option>
+        </select>
+      </div>
+      <div class="slider-row">
+        <label for="amount">Amount</label>
+        <input type="range" id="amount" min="0" max="1" step="0.01" value="1">
+        <span class="slider-val" id="amountVal">1.00</span>
+      </div>
+      <div class="row">
+        <label for="split">Split view</label>
+        <input type="checkbox" id="split" checked>
+        <span class="hint">Left: original, right: filtered</span>
+      </div>
+      <div class="slider-row" id="splitPosRow">
+        <label for="splitPos">Split position</label>
+        <input type="range" id="splitPos" min="0" max="1" step="0.01" value="0.5">
+        <span class="slider-val" id="splitPosVal">0.50</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Pipeline</div>
+    <div class="panel-body">
+      <div class="chain"><span class="node">Video frame</span><span class="arrow">→</span><span class="node">texImage2D</span><span class="arrow">→</span><span class="node">Fragment shader (filter)</span><span class="arrow">→</span><span class="node">Split view</span><span class="arrow">→</span><span class="node">Canvas</span></div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>How it works</div>
+    <div class="panel-body">
+      <p>This demo is the Textures demo with the cube replaced by a fullscreen quad and the static texture replaced by a live frame source. The key differences:</p>
+      <ol>
+        <li><strong>Three frame sources.</strong> <code>getFrameSource()</code> returns either a <code>&lt;video&gt;</code> element or a procedurally animated 2D <code>&lt;canvas&gt;</code>. The render loop does not need to know which one it received.</li>
+        <li><strong>Per-frame texture upload.</strong> Each frame, if the source has data, <code>texImage2D</code> is called with the source element. The texture is set up once at start-up with <code>LINEAR</code> filtering and <code>CLAMP_TO_EDGE</code> wrapping, and mipmaps are skipped.</li>
+        <li><strong>Letterboxing.</strong> The vertex shader receives a <code>u_scale</code> vector that shrinks the quad, so the video's aspect ratio is kept inside the canvas. The area outside the quad keeps the canvas background color.</li>
+        <li><strong>Split view.</strong> A second varying, <code>v_canvasX</code>, carries the canvas-relative x position (0 to 1). The fragment shader uses it, not <code>v_uv</code>, to draw the divider and to choose the original or the filtered color on each side.</li>
+        <li><strong>Six filters</strong>, implemented as GLSL functions and selected at runtime by <code>uniform int u_filter</code>. Each function takes and returns a <code>vec3</code> color. Neighbor sampling (Sobel, blur) uses <code>textureSize(u_texture, 0)</code> to compute the size of one texel.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>Per-frame upload.</strong> Each frame, if the video is ready (<code>readyState &ge; HAVE_CURRENT_DATA</code>), the demo calls <code>gl.texImage2D(..., videoElement)</code> to replace the texture contents. No mipmaps are generated, because they would have to be rebuilt for every frame, so the demo uses <code>LINEAR</code> filtering instead. <code>CLAMP_TO_EDGE</code> keeps the video edges from bleeding.</p>
+        <p><strong>Optimisation note.</strong> <code>texSubImage2D</code> can update a sub-region without reallocating, and <code>requestVideoFrameCallback</code> fires only when a new frame is decoded, which avoids redundant uploads. Both are mentioned in the code comments but not implemented here, for clarity.</p>
+        <p><strong>Webcam and <code>file://</code>.</strong> <code>getUserMedia</code> requires a secure context (HTTPS or localhost). When the page is opened from <code>file://</code>, the browser may block the webcam. The demo catches the failure, shows a message and falls back to the animated pattern. Switching sources stops the old media tracks and revokes any object URL, so nothing is left running.</p>
+        <p><strong>GPU cost model.</strong> <code>if / else if</code> on a uniform is legal in GLSL ES 3.00 and clear for teaching. Because every pixel takes the same branch, the GPU handles it cheaply. Branches on per-pixel data would cost more.</p>
+      </div>
+    </div>
   </div>
 
   <details class="shader-source">
@@ -244,24 +346,24 @@
     <pre id="fsSource"></pre>
   </details>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank">texImage2D &mdash; MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement" target="_blank">HTMLVideoElement &mdash; MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank">getUserMedia &mdash; MDN &#8599;</a>
-    <a class="pill" href="https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf" target="_blank">GLSL ES 3.00 spec (textureSize) &#8599;</a>
+  <div class="pill-row">
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank" rel="noopener">texImage2D – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement" target="_blank" rel="noopener">HTMLVideoElement – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" rel="noopener">getUserMedia – MDN &#8599;</a>
+    <a class="pill-link" href="https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf" target="_blank" rel="noopener">GLSL ES 3.00 spec (textureSize) &#8599;</a>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo: Video Filters<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+</main>
 
-  <!-- ── JavaScript ── -->
-  <script type="module">
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo 6: Video Filters<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
+
+<script type="module">
     /**
      * ═══════════════════════════════════════════════════════════════════
      * Chapter 02: WebGL 2 · Demo 6: Video Filters
@@ -270,7 +372,7 @@
      *           upload, image-processing filters in the fragment shader
      *           (grayscale, sepia, invert, threshold, Sobel, blur),
      *           split-view comparison, letterboxed quad rendering.
-     * Notebook: section 10 (Textures — video subsection).
+     * Chapter 02, section 10 (Textures, video subsection).
      *
      * Steps in this file:
      *   STEP 0  Collect DOM references once
@@ -304,7 +406,10 @@
       splitPosRow: document.querySelector('#splitPosRow'),
       splitPos:    document.querySelector('#splitPos'),
       splitPosVal: document.querySelector('#splitPosVal'),
-      stats:       document.querySelector('#stats'),
+      hudSource: document.querySelector('#hudSource'),
+      hudSize:   document.querySelector('#hudSize'),
+      hudFilter: document.querySelector('#hudFilter'),
+      hudFps:    document.querySelector('#hudFps'),
       errorSlot:   document.querySelector('#errorSlot'),
       vsSource:    document.querySelector('#vsSource'),
       fsSource:    document.querySelector('#fsSource'),
@@ -316,7 +421,7 @@
 
     // NEW in this demo: the vertex shader emits two UVs:
     //   v_uv        — texture-space coordinate (0..1 within the letterboxed video)
-    //   v_canvasUv  — canvas-relative x (0..1 left→right, used for the split line)
+    //   v_canvasX  — canvas-relative x (0..1 left→right, used for the split line)
     // u_scale shrinks the quad to preserve the source's aspect ratio.
     const vertexShaderSource = `#version 300 es
 
@@ -336,11 +441,10 @@ out float v_canvasX;
 
 void main() {
   v_uv      = a_uv;
-  // v_canvasX: remap the NDC x after scaling to 0..1 canvas space.
-  // We compute it from the *unscaled* position so the split line
-  // is anchored to the canvas, not to the video quad.
+  // v_canvasX: canvas-relative x (0..1). It is computed from the unscaled
+  // position, so the split line stays fixed to the canvas, not to the video quad.
   v_canvasX = (a_position.x + 1.0) * 0.5;
-  // Apply letterbox scale — the quad stays centered at (0,0).
+  // Apply letterbox scale - the quad stays centered at (0,0).
   gl_Position = vec4(a_position * u_scale, 0.0, 1.0);
 }`;
 
@@ -355,7 +459,7 @@ precision highp float;
 in vec2  v_uv;
 in float v_canvasX;
 
-uniform sampler2D u_texture;  // texture unit 0 — the video/pattern frame
+uniform sampler2D u_texture;  // texture unit 0 - the video/pattern frame
 uniform int       u_filter;   // 0=none 1=gray 2=sepia 3=invert 4=thresh 5=sobel 6=blur
 uniform float     u_amount;   // 0..1 blend: 0 = original, 1 = fully filtered
 uniform bool      u_split;    // enable left/right split view
@@ -363,7 +467,7 @@ uniform float     u_splitPos; // canvas-relative x of the split divider, 0..1
 
 out vec4 outColor;
 
-// ── Helper: Rec. 709 luminance ─────────────────────────────────────
+// -- Helper: Rec. 709 luminance -------------------------------------
 // These weights match human eye sensitivity: green contributes most,
 // red moderate, blue least. Using 0.333 for all three gives a "flat"
 // gray that looks too bright in blue/green areas.
@@ -371,7 +475,7 @@ float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// ── Filter functions (all take/return linear sRGB vec3) ───────────
+// -- Filter functions (all take/return linear sRGB vec3) -----------
 
 vec3 filterGrayscale(vec3 c) {
   float l = luma(c);
@@ -396,7 +500,7 @@ vec3 filterThreshold(vec3 c) {
   return vec3(luma(c) > 0.5 ? 1.0 : 0.0);
 }
 
-// ── Sobel edge detection ──────────────────────────────────────────
+// -- Sobel edge detection ------------------------------------------
 // Samples a 3x3 neighbourhood of luminance values and applies the
 // Sobel kernels Gx (horizontal) and Gy (vertical).
 // textureSize(u_texture, 0) returns the texture dimensions in pixels,
@@ -422,8 +526,8 @@ vec3 filterSobel(vec2 uv) {
   return vec3(clamp(edge, 0.0, 1.0));
 }
 
-// ── 3x3 box blur ─────────────────────────────────────────────────
-// Averages all 9 texels in a 3x3 neighbourhood — simple but effective.
+// -- 3x3 box blur -------------------------------------------------
+// Averages all 9 texels in a 3x3 neighbourhood - simple but effective.
 vec3 filterBlur(vec2 uv) {
   vec2 t = 1.0 / vec2(textureSize(u_texture, 0));
   vec3 sum = vec3(0.0);
@@ -435,7 +539,7 @@ vec3 filterBlur(vec2 uv) {
   return sum / 9.0;
 }
 
-// ── Main ──────────────────────────────────────────────────────────
+// -- Main ----------------------------------------------------------
 void main() {
   vec3 original = texture(u_texture, v_uv).rgb;
 
@@ -443,7 +547,7 @@ void main() {
   // Branching on a uniform int is legal in GLSL ES 3.00.
   // Because u_filter is the same for every fragment in a draw call
   // (it is uniform), the GPU takes the same branch for all pixels
-  // — this is cheap ("uniform branch").
+  // - this is cheap ("uniform branch").
   vec3 filtered;
   if      (u_filter == 1) { filtered = filterGrayscale(original); }
   else if (u_filter == 2) { filtered = filterSepia(original); }
@@ -459,8 +563,9 @@ void main() {
   // Split view: left of the divider shows the original, right the result.
   // v_canvasX is in canvas space (0..1), independent of letterboxing.
   if (u_split) {
-    // Thin white divider line: ~2 px wide (0.003 is ~2.7 px on a 900 px canvas).
-    float dividerHalfWidth = 0.003;
+    // Thin white divider, about 2 px wide on a 900 px canvas: the line is drawn
+    // where the distance to the split is below this half-width (fraction of the canvas).
+    float dividerHalfWidth = 0.0011;
     if (abs(v_canvasX - u_splitPos) < dividerHalfWidth) {
       outColor = vec4(1.0);
       return;
@@ -542,7 +647,7 @@ void main() {
       banner.append(title, pre);
       ui.errorSlot.replaceChildren(banner);
       if (fatal) {
-        document.querySelectorAll('.demo-card input, .demo-card select, .demo-card button')
+        document.querySelectorAll('main input, main select, main button')
           .forEach(el => { el.disabled = true; });
       }
     }
@@ -668,7 +773,12 @@ void main() {
      * @param {File|null} [file]  required when mode === 'file'
      * @returns {Promise<void>}
      */
+    // Incremented on every source switch. A webcam request that finishes after
+    // a newer switch checks this and releases its stream instead of keeping it.
+    let sourceGeneration = 0;
+
     async function switchSource(mode, file = null) {
+      const gen = ++sourceGeneration;
       // Always stop and release the previous source before starting a new one.
       stopWebcam();
       revokeObjectURL();
@@ -711,10 +821,17 @@ void main() {
           return;
         }
         try {
-          currentStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          if (gen !== sourceGeneration) {
+            // The user switched source while the permission prompt was open: release the camera.
+            stream.getTracks().forEach(track => track.stop());
+            return;
+          }
+          currentStream = stream;
           videoEl.srcObject = currentStream;
           await videoEl.play().catch(() => {});
         } catch (err) {
+          if (gen !== sourceGeneration) return; // a newer switch is in charge
           showError(
             `Webcam access failed: ${err.message}\nFalling back to animated pattern.`,
             false
@@ -986,12 +1103,12 @@ void main() {
           frameCount  = 0;
           lastFpsTime = timestamp;
         }
-        const srcLabel = state.source === 'pattern' ? 'pattern'
-                       : state.source === 'file'    ? 'file'
-                       :                              'webcam';
-        ui.stats.textContent =
-          `source: ${srcLabel} · frame: ${state.sourceW}×${state.sourceH} · ` +
-          `filter: ${FILTER_NAMES[state.filter]} · FPS: ${fpsSmooth}`;
+        // HUD: the input source, the frame size, the active filter and the FPS.
+        ui.hudSource.textContent = state.source === 'pattern' ? 'Pattern'
+                                 : state.source === 'file'    ? 'Video file' : 'Webcam';
+        ui.hudSize.textContent   = `${state.sourceW}×${state.sourceH}`;
+        ui.hudFilter.textContent = FILTER_NAMES[state.filter];
+        ui.hudFps.textContent    = fpsSmooth ? String(fpsSmooth) : '–';
       }
 
       // ════════════════════════════════════════════════════════════════
@@ -1022,16 +1139,9 @@ void main() {
       main();
     } catch (error) {
       console.error(error);
-      // showError is defined at module scope — call it here.
-      const banner = document.createElement('div');
-      banner.className = 'error-banner';
-      const title = document.createElement('strong');
-      title.textContent = 'This demo could not start.';
-      const pre = document.createElement('pre');
-      pre.textContent = error.message;
-      banner.append(title, pre);
-      document.querySelector('#errorSlot').replaceChildren(banner);
+      showError(error.message);
     }
   </script>
+
 </body>
 </html>

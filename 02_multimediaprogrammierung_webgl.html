@@ -663,6 +663,7 @@ gl.uniform3f(colorLoc, 1.0, 0.5, 0.0);
 }
 requestAnimationFrame(render);
 </code></pre>
+<p>The example above uses the raw timestamp directly. That is fine for an animation that always runs at one speed. If you want a speed control or a pause button, <strong>accumulate the time</strong> instead: each frame adds the time since the last frame, multiplied by the speed, as in <code>time += (now - last) / 1000 * speed</code>. Changing the speed then changes how fast time advances from that moment on, instead of jumping to a different point on the raw timeline. While the animation is paused, no time is added, so it resumes exactly where it stopped. The uniforms demo uses this approach.</p>
 <p>Using the <strong>timestamp</strong> instead of a frame counter makes animations run at the same speed on a 60 Hz and a 144 Hz display. Compared with the Web Audio API, the idea is similar: JavaScript is the <em>control</em> layer, and the real-time work happens on a separate processor — the audio thread there, the GPU here.</p>
 <p class="pill-row">
   <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform" target="_blank" rel="noopener">Uniforms – MDN &#8599;</a>
