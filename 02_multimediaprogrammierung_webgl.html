@@ -694,12 +694,12 @@ in vec2 a_position;
 uniform mat3 u_matrix;
 
 void main() {
-    vec3 pos = u_matrix * vec3(a_position, 1.0);
-    gl_Position = vec4(pos.xy, 0.0, 1.0);
+    vec2 pos = (u_matrix * vec3(a_position, 1.0)).xy;
+    gl_Position = vec4(pos, 0.0, 1.0);
 }
 </code></pre>
 <h3>Order matters</h3>
-<p>Matrices are multiplied from <strong>right to left</strong>. In <code>M = T · R · S</code> the vertex is scaled first, then rotated, then translated. Changing the order changes the result: <em>rotate, then translate</em> moves an object along a rotated direction, while <em>translate, then rotate</em> swings it around the origin.</p>
+<p>Matrices are multiplied from <strong>right to left</strong>. In <code>M = T · R · S</code> the vertex is scaled first, then rotated, then translated. Changing the order changes the result: <em>rotate, then translate</em> spins an object about its own origin and then moves it to the translated position, while <em>translate, then rotate</em> swings it around the origin.</p>
 <pre><code>M = Translation × Rotation × Scale
       (last)       (middle)   (first)
 </code></pre>
