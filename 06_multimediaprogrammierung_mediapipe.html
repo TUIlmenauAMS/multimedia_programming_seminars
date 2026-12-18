@@ -712,6 +712,16 @@ const canvasY = landmark.y * canvas.height;</code></pre>
   <a href="06_mm_ar_globe.html">Open Demo 1: AR Da Vinci Globe &#8599;</a>
 </div>
 
+<h3>Applying the hand and the mapping: Demo 3 — 3D Drum Kit</h3>
+<p>The drum kit uses the hand tracking of Section 3 and the screen mapping described earlier in this section, and adds one new problem. The kit is a three-dimensional model, while a fingertip or pinch point is a point on the screen. The question is which part of the kit lies under that point, and the answer changes as the kit is turned or moved. The page does not intersect rays with every triangle. Instead it draws the kit once more into a hidden picture in which each triangle has its own colour, and reads the colour at the pixel under the fingertip. That colour names the triangle that is visible there, whatever the view.</p>
+<p>Each triangle belongs to a part, and the student marks the parts once, in a calibration step. A paint bucket grows a region across connected surfaces, stopping at sharp edges, and a lasso keeps the visible surface inside a drawn loop. The marking is saved to a small JSON file and can be loaded again. The mouse plays the part under the pointer at a fixed loudness, and the fingers can play by touch or by pinch.</p>
+
+<div class="demo-box">
+  <strong>Demo 3 — 3D Drum Kit.</strong> A drum kit built from a GLB model in Three.js, played with the index finger, a pinch or the mouse. The student marks the kit's parts in a calibration step, which can be saved to a file and loaded again. Each part plays a General MIDI drum sample.
+  <br>
+  <a href="06_mm_drums.html">Open Demo 3: 3D Drum Kit &#8599;</a>
+</div>
+
 <h3>Applying the mapping: the web Theremin</h3>
 <p>The Theremin (Web) takes the two-hand mapping in a different direction. Here the two hands are not used for geometry. Each contributes one continuous value: the index fingertip's horizontal position, as a fraction of the stage, is the pitch input, and the height of the palm is the volume input. The palm centre is the average of landmarks 0, 5, 9, 13 and 17 (the wrist and the four knuckle bases), which is steadier than a fingertip and does not move when the fingers move. The horizontal position of the volume hand and the vertical position of the pitch hand are not used. These two numbers are everything the MediaPipe side passes to the audio side; the sound engine that turns them into music is described below.</p>
 <p>The two inputs are smoothed differently, which applies the rule set out above. The pitch is smoothed strongly, with a smoothing factor of 0.25, because a jittering note is far more noticeable than a slightly delayed one. The volume is smoothed more lightly, with a factor of 0.6, so that it responds quickly when the student raises or lowers the hand. The two values are updated from the same stream of detections, but they behave differently because the student notices pitch errors and volume errors differently.</p>
@@ -779,17 +789,6 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 \[ \text{yaw} = \operatorname{atan2}(m_8,\ m_{10}) \]
 <p>This is the standard Euler-angle decomposition for a rotation matrix under ZYX ordering, reading the relevant entries directly out of the matrix's third column.</p>
 
-<h3>Blendshapes and FACS</h3>
-<p>The 52 blendshape coefficients, each in \([0, 1]\), represent the activation level of a specific facial expression component: <code>jawOpen</code>, <code>mouthSmileLeft</code> / <code>mouthSmileRight</code>, <code>eyeBlinkLeft</code> / <code>eyeBlinkRight</code>, <code>browInnerUp</code>, <code>browDownLeft</code> / <code>browDownRight</code>, and more. These coefficients correspond closely to the <strong>Facial Action Coding System (FACS)</strong>, a framework developed by psychologist Paul Ekman in the 1970s that describes every possible human facial expression as a combination of discrete, independently-activatable muscle movements ("action units"). MediaPipe does not model facial muscles explicitly; it learns FACS-like activation values directly from training data.</p>
-
-<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
-<strong>The same mesh topology used in production facial capture.</strong> The 478-landmark face mesh is the same topology used in Google's ARCore Face AR API and in professional facial-capture pipelines. Understanding this mesh and its blendshape coefficients here transfers directly to any other facial-capture or facial-animation system a student encounters later.
-</div>
-
-<h3>Blendshapes as instrument controls</h3>
-<p>Blendshapes are often used only to label expressions. The Python Theremin uses two of them as performance controls, which shows how the same numbers can drive sound. The first is <code>cheekPuff</code>, which rises as the student puffs out the cheeks. It is read directly from the blendshape output, not from head pose. It is mapped linearly onto the whammy range: at a rest level of 0.05 the note sits on its original pitch, and at 0.35 it reaches the top of the range. Both levels are settings the student can adjust.</p>
-<p>The second is an eyebrow lift, computed as the mean of <code>browInnerUp</code>, <code>browOuterUpLeft</code> and <code>browOuterUpRight</code>. It drives a kill switch. With the default threshold of 0.50, the sound stops when the mean rises above 0.55, and it starts again only when the mean falls below 0.45. This gap is the same two-threshold idea as the pinch gesture in Section 3, applied to a different signal, so a brow that rests near the threshold does not switch the sound on and off.</p>
-
 <h3>What Demo 2 actually is</h3>
 <p>Demo 2 extends the Chapter 05 Ambisonics scene by replacing its mouse-drag listener control with MediaPipe head tracking: turning your physical head rotates the listener's orientation in the sound field. It is worth being precise about what that scene is, since it has no room to navigate: the camera is an external orbit camera looking at a 3D head model, the listener's orientation is driven purely by the detected yaw/pitch/roll, and the five audio sources are the same named sources carried over from Chapter 05 — Speech, Beep, Alarm, Rumble, and Shimmer — not new oscillators placed around a room. There is no WASD movement and no first-person camera; only the listener's facing direction changes, driven by the student's own head.</p>
 
@@ -805,15 +804,16 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
   <a href="https://developers.google.com/ar/develop/augmented-faces" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">ARCore Face API &#8599;</a>
 </p>
 
-<h3>Applying the hand and the mapping: Demo 3 — 3D Drum Kit</h3>
-<p>The drum kit uses the hand tracking of Section 3 and the screen mapping of Section 4, and adds one new problem. The kit is a three-dimensional model, while a fingertip or pinch point is a point on the screen. The question is which part of the kit lies under that point, and the answer changes as the kit is turned or moved. The page does not intersect rays with every triangle. Instead it draws the kit once more into a hidden picture in which each triangle has its own colour, and reads the colour at the pixel under the fingertip. That colour names the triangle that is visible there, whatever the view.</p>
-<p>Each triangle belongs to a part, and the student marks the parts once, in a calibration step. A paint bucket grows a region across connected surfaces, stopping at sharp edges, and a lasso keeps the visible surface inside a drawn loop. The marking is saved to a small JSON file and can be loaded again. The mouse plays the part under the pointer at a fixed loudness, and the fingers can play by touch or by pinch.</p>
+<h3>Blendshapes and FACS</h3>
+<p>The 52 blendshape coefficients, each in \([0, 1]\), represent the activation level of a specific facial expression component: <code>jawOpen</code>, <code>mouthSmileLeft</code> / <code>mouthSmileRight</code>, <code>eyeBlinkLeft</code> / <code>eyeBlinkRight</code>, <code>browInnerUp</code>, <code>browDownLeft</code> / <code>browDownRight</code>, and more. These coefficients correspond closely to the <strong>Facial Action Coding System (FACS)</strong>, a framework developed by psychologist Paul Ekman in the 1970s that describes every possible human facial expression as a combination of discrete, independently-activatable muscle movements ("action units"). MediaPipe does not model facial muscles explicitly; it learns FACS-like activation values directly from training data.</p>
 
-<div class="demo-box">
-  <strong>Demo 3 — 3D Drum Kit.</strong> A drum kit built from a GLB model in Three.js, played with the index finger, a pinch or the mouse. The student marks the kit's parts in a calibration step, which can be saved to a file and loaded again. Each part plays a General MIDI drum sample.
-  <br>
-  <a href="06_mm_drums.html">Open Demo 3: 3D Drum Kit &#8599;</a>
+<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
+<strong>The same mesh topology used in production facial capture.</strong> The 478-landmark face mesh is the same topology used in Google's ARCore Face AR API and in professional facial-capture pipelines. Understanding this mesh and its blendshape coefficients here transfers directly to any other facial-capture or facial-animation system a student encounters later.
 </div>
+
+<h3>Blendshapes as controls</h3>
+<p>A blendshape value is a number between 0 and 1 that rises and falls with one facial movement. Because it updates on every frame, it can drive an instrument in the same way as a hand position. Two properties make it usable as a control. First, the value is mapped onto a range of an instrument parameter, so a puff of the cheeks can move a pitch bend and a raised eyebrow can act as a switch. Second, a switch built on a continuous value needs two thresholds, one to turn on and one to turn off. The gap between them stops a value that rests near the threshold from switching the output on and off, which is the same idea as the pinch gesture in Section 3.</p>
+<p>Section 6 uses <code>cheekPuff</code> and the eyebrow lift as controls in the Python Theremin, and gives their exact ranges and thresholds there, next to the code that uses them.</p>
 
 </div>
 
@@ -867,10 +867,10 @@ tip = pts[TIP_IDX]</code></pre>
 <p>MediaPipe reports on each frame whether a hand was found. The Python version treats a role as missing only after five consecutive frames without a detection. After that, the smoothed position is forgotten and the sound fades out over about 20 ms. There is no millisecond hold and no prediction, unlike the web version. A dropped frame therefore never cuts a note, while a hand that has really left the frame stops the sound within a fraction of a second. When the hand returns, its smoothing starts again from the new measurement, so the note does not glide from where the hand used to be.</p>
 
 <h3>Hysteresis for notes, whammy and the kill switch</h3>
-<p>The stage is divided into one zone per note of the scale. A note changes only when the fingertip has moved past a zone boundary by 18 % of one zone width, so a fingertip that trembles on a boundary holds its note. The whammy pedal uses a similar rule on its position in scale steps: it changes only when the continuous value has moved 0.65 of a step from the current one, which is half a step plus a margin of 0.15. The eyebrow kill switch uses two thresholds, described in Section 5.</p>
+<p>The stage is divided into one zone per note of the scale. A note changes only when the fingertip has moved past a zone boundary by 18 % of one zone width, so a fingertip that trembles on a boundary holds its note. The whammy pedal uses a similar rule on its position in scale steps: it changes only when the continuous value has moved 0.65 of a step from the current one, which is half a step plus a margin of 0.15. The eyebrow kill switch uses two thresholds, described under Face control below.</p>
 
 <h3>Face control</h3>
-<p>When Face Control is on, the face model supplies blendshape values that the Theremin uses as instrument controls, described in Section 5. <code>cheekPuff</code> drives the whammy pedal, and the mean of three brow values acts as a kill switch. Face values are used only while they are fresh, meaning less than half a second old. Without the camera, the pedal slider sets the same whammy position, so every effect works without a face.</p>
+<p>When Face Control is on, the face model supplies blendshape values that the Theremin uses as controls. <code>cheekPuff</code> drives the whammy pedal. Its rest level is 0.05 and its full level is 0.35, both adjustable, and values between them are mapped linearly onto the whammy range. The eyebrow kill switch uses the mean of <code>browInnerUp</code>, <code>browOuterUpLeft</code> and <code>browOuterUpRight</code>, with a default threshold of 0.50: the sound stops when the mean rises above 0.55 and returns when it falls below 0.45. Face values are used only while they are fresh, meaning less than half a second old. Without the camera, the pedal slider sets the same whammy position, so every effect works without a face.</p>
 
 <h3>Sound from control values: the audio callback</h3>
 <p>The sound is produced by a <code>sounddevice</code> output stream. The audio driver calls a callback for every block of 512 frames, on its own thread, and the callback must fill the block before its deadline. The callback therefore does no drawing, no printing and no waiting. Any exception raised inside it is caught and reported to the window through a field that the UI timer reads.</p>
