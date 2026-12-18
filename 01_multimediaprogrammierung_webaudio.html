@@ -8,321 +8,134 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-  :root {
-    --bg:      #0d0f14;
-    --surface: #161a22;
-    --border:  #252b38;
-    --text:    #d8dce6;
-    --muted:   #5a6175;
-    --accent:  #4f9cf9;
-    --accent2: #a78bfa;
-    --green:   #34d399;
-    --mono: 'IBM Plex Mono', monospace;
-    --sans: 'IBM Plex Sans', sans-serif;
-  }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+}
 
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    font-size: 15px;
-    line-height: 1.7;
-    min-height: 100vh;
-  }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-  /* ── header ── */
-  header {
-    border-bottom: 2px solid var(--border);
-    padding: 24px 0 20px;
-  }
-  .header-inner {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 0 32px;
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
-  .header-logo img { width: 100px; border-radius: 10px; display: block; }
-  .header-info h1 { font-size: clamp(18px,3vw,26px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
-  .header-info h2 { font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
-  .header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
-  .header-meta a { color: var(--accent); text-decoration: none; }
-  .header-meta a:hover { text-decoration: underline; }
+/* ── header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 860px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(18px,3vw,26px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.author-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.author-name { font-size: 13px; font-weight: 500; color: #f0f2f7; }
+.author-role { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: 500; text-decoration: none; background: rgba(10,102,194,0.15); color: #5aacf5; border: 1px solid rgba(10,102,194,0.35); transition: background 0.15s, border-color 0.15s; }
+.linkedin-badge:hover { background: rgba(10,102,194,0.25); border-color: rgba(10,102,194,0.55); text-decoration: none; }
+.linkedin-badge svg { width: 11px; height: 11px; fill: currentColor; flex-shrink: 0; }
 
-  /* author credit line */
-  .author-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    flex-wrap: wrap;
-  }
-  .author-name {
-    font-size: 13px;
-    font-weight: 500;
-    color: #f0f2f7;
-  }
-  .author-role {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .linkedin-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 500;
-    text-decoration: none;
-    background: rgba(10, 102, 194, 0.15);
-    color: #5aacf5;
-    border: 1px solid rgba(10, 102, 194, 0.35);
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .linkedin-badge:hover {
-    background: rgba(10, 102, 194, 0.25);
-    border-color: rgba(10, 102, 194, 0.55);
-    text-decoration: none;
-  }
-  .linkedin-badge svg { width: 11px; height: 11px; fill: currentColor; flex-shrink: 0; }
+/* ── breadcrumb ── */
+.breadcrumb { max-width: 860px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-  /* ── breadcrumb ── */
-  .breadcrumb {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 14px 32px 0;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .breadcrumb a { color: var(--accent); text-decoration: none; }
-  .breadcrumb a:hover { text-decoration: underline; }
-  .breadcrumb span { margin: 0 6px; }
+/* ── main ── */
+main { max-width: 860px; margin: 0 auto; padding: 40px 32px 80px; }
+.nb-content { display: flex; flex-direction: column; gap: 0; }
+.nb-cell { padding: 0; }
 
-  /* ── main ── */
-  main {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 40px 32px 80px;
-  }
+/* ── prose ── */
+.nb-cell h1 { font-size: clamp(22px, 3.5vw, 32px); font-weight: 500; color: #f0f2f7; line-height: 1.25; margin: 40px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.nb-cell h2 { font-size: 20px; font-weight: 500; color: #e8eaf2; margin: 48px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); scroll-margin-top: 24px; }
+.nb-cell h3 { font-size: 15px; font-weight: 500; color: var(--accent2); margin: 28px 0 10px; font-family: var(--mono); letter-spacing: 0.02em; }
+.nb-cell p { margin-bottom: 14px; color: var(--text); }
+.nb-cell ul, .nb-cell ol { margin: 0 0 14px 22px; }
+.nb-cell li { margin-bottom: 6px; }
+.nb-cell strong { color: #eef0f6; font-weight: 500; }
+.nb-cell em { color: var(--text); }
+.nb-cell a { color: var(--accent); text-decoration: none; }
+.nb-cell a:hover { text-decoration: underline; }
+.nb-cell hr { border: none; border-top: 1px solid var(--border); margin: 8px 0 0; }
 
-  /* ── notebook content ── */
-  .nb-content { display: flex; flex-direction: column; gap: 0; }
-  .nb-cell { padding: 0; }
+/* tables */
+.nb-cell table { width: 100%; border-collapse: collapse; margin: 16px 0 20px; font-size: 13.5px; }
+.nb-cell th { text-align: left; padding: 8px 12px; font-family: var(--mono); font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+.nb-cell td { padding: 9px 12px; border-bottom: 1px solid rgba(37,43,56,0.6); vertical-align: top; color: var(--text); }
+.nb-cell tr:last-child td { border-bottom: none; }
+.nb-cell tr:hover td { background: rgba(255,255,255,0.02); }
 
-  /* ── prose ── */
-  .nb-cell h1 {
-    font-size: clamp(22px, 3.5vw, 32px);
-    font-weight: 500;
-    color: #f0f2f7;
-    line-height: 1.25;
-    margin: 40px 0 16px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-  }
-  .nb-cell h2 {
-    font-size: 20px;
-    font-weight: 500;
-    color: #e8eaf2;
-    margin: 48px 0 14px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .nb-cell h3 {
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--accent2);
-    margin: 28px 0 10px;
-    font-family: var(--mono);
-    letter-spacing: 0.02em;
-  }
-  .nb-cell p { margin-bottom: 14px; color: var(--text); }
-  .nb-cell ul, .nb-cell ol { margin: 0 0 14px 22px; }
-  .nb-cell li { margin-bottom: 6px; }
-  .nb-cell strong { color: #eef0f6; font-weight: 500; }
-  .nb-cell em { color: var(--text); }
-  .nb-cell a { color: var(--accent); text-decoration: none; }
-  .nb-cell a:hover { text-decoration: underline; }
-  .nb-cell hr { border: none; border-top: 1px solid var(--border); margin: 8px 0 0; }
+/* inline code */
+.nb-cell code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-  /* tables */
-  .nb-cell table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 16px 0 20px;
-    font-size: 13.5px;
-  }
-  .nb-cell th {
-    text-align: left;
-    padding: 8px 12px;
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    border-bottom: 1px solid var(--border);
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .nb-cell td {
-    padding: 9px 12px;
-    border-bottom: 1px solid rgba(37,43,56,0.6);
-    vertical-align: top;
-    color: var(--text);
-  }
-  .nb-cell tr:last-child td { border-bottom: none; }
-  .nb-cell tr:hover td { background: rgba(255,255,255,0.02); }
+/* code blocks */
+.nb-cell pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; margin: 14px 0 20px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.65; color: #c9d1e0; }
+.nb-cell pre code { background: none; color: inherit; font-size: inherit; padding: 0; border-radius: 0; }
 
-  /* inline code */
-  .nb-cell code {
-    background: rgba(79,156,249,0.08);
-    color: #93c5fd;
-    font-family: var(--mono);
-    font-size: 0.88em;
-    padding: 1px 6px;
-    border-radius: 4px;
-  }
+/* info box */
+.info-box { border-left: 4px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 16px 20px; margin: 20px 0; color: var(--text); }
+.info-box p:last-child { margin-bottom: 0; }
 
-  /* code blocks */
-  .nb-cell pre {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 18px 20px;
-    margin: 14px 0 20px;
-    overflow-x: auto;
-    font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.65;
-    color: #c9d1e0;
-  }
-  .nb-cell pre code {
-    background: none;
-    color: inherit;
-    font-size: inherit;
-    padding: 0;
-    border-radius: 0;
-  }
+/* diagram */
+.signal-chain { font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; margin: 14px 0 20px; overflow-x: auto; white-space: nowrap; }
+.signal-chain .node { color: #93c5fd; }
+.signal-chain .arrow { color: var(--muted); margin: 0 6px; }
 
-  /* pill links — override notebook light-theme pills */
-  .nb-cell a[style*="border:1px solid #1a73e8"],
-  .nb-cell a[style*="border: 1px solid #1a73e8"] {
-    display: inline-flex !important;
-    align-items: center;
-    padding: 5px 14px !important;
-    margin: 4px 6px 4px 0 !important;
-    border: 1px solid rgba(79,156,249,0.4) !important;
-    border-radius: 20px !important;
-    text-decoration: none !important;
-    font-weight: 500 !important;
-    font-size: 12px !important;
-    color: var(--accent) !important;
-    background: rgba(79,156,249,0.07) !important;
-    font-family: var(--mono);
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .nb-cell a[style*="border:1px solid #1a73e8"]:hover,
-  .nb-cell a[style*="border: 1px solid #1a73e8"]:hover {
-    background: rgba(79,156,249,0.14) !important;
-    border-color: rgba(79,156,249,0.7) !important;
-  }
+/* pill links */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 8px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); text-decoration: none; }
+.pill-row { margin: 12px 0 0 0; }
 
-  /* callout / info boxes */
-  .nb-cell div[style*="border-left:5px solid #1a73e8"],
-  .nb-cell div[style*="border-left: 5px solid #1a73e8"] {
-    border-left: 4px solid var(--accent) !important;
-    background: rgba(79,156,249,0.06) !important;
-    border-radius: 6px;
-    padding: 16px 20px !important;
-    margin: 20px 0 !important;
-    color: var(--text);
-  }
+/* demo callout */
+.demo-callout { background: var(--surface); border: 1px solid rgba(79,156,249,0.25); border-radius: 10px; padding: 20px 22px; margin: 26px 0 8px; }
+.demo-callout-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); }
+.demo-callout-head strong { color: #f0f2f7; font-weight: 500; }
+.demo-callout p { font-size: 14px; margin-bottom: 4px; }
 
-  /* images */
-  .nb-cell img {
-    max-width: 100%;
-    border-radius: 10px;
-    display: block;
-  }
-  .nb-cell p[align="center"] { text-align: center; }
-  .nb-cell p[align="center"] img { margin: 0 auto; }
-  .nb-cell p[align="center"] em { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); }
+/* tables in TOC */
+.toc-demo { font-family: var(--mono); font-size: 11px; color: var(--accent2); white-space: nowrap; }
 
-  /* footer cell */
-  .nb-footer-cell {
-    margin-top: 48px;
-    padding-top: 24px;
-    border-top: 2px solid var(--border);
-    text-align: center;
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 1.7;
-  }
-  .nb-footer-cell b { color: var(--text); }
-  .nb-footer-cell a { color: var(--accent); text-decoration: none; }
-  .nb-footer-cell a:hover { text-decoration: underline; }
+/* ── prev / next navigation ── */
+.chapter-nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); }
+.chapter-nav a { display: inline-flex; flex-direction: column; font-family: var(--mono); font-size: 12px; color: var(--accent); text-decoration: none; padding: 8px 14px; border: 1px solid rgba(79,156,249,0.3); border-radius: 6px; background: rgba(79,156,249,0.05); transition: background 0.15s, border-color 0.15s; }
+.chapter-nav a:hover { background: rgba(79,156,249,0.12); border-color: rgba(79,156,249,0.6); text-decoration: none; }
+.chapter-nav .nav-label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 1px; }
+.chapter-nav .nav-title { color: var(--accent); }
 
-  /* ── prev / next navigation ── */
-  .chapter-nav {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-top: 56px;
-    padding-top: 24px;
-    border-top: 1px solid var(--border);
-  }
-  .chapter-nav a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--accent);
-    text-decoration: none;
-    padding: 8px 14px;
-    border: 1px solid rgba(79,156,249,0.3);
-    border-radius: 6px;
-    background: rgba(79,156,249,0.05);
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .chapter-nav a:hover {
-    background: rgba(79,156,249,0.12);
-    border-color: rgba(79,156,249,0.6);
-  }
-  .chapter-nav .nav-label {
-    font-size: 11px;
-    color: var(--muted);
-    display: block;
-    margin-bottom: 1px;
-  }
-  .chapter-nav .nav-title { color: var(--accent); }
+/* ── footer cell ── */
+.nb-footer-cell { margin-top: 48px; padding-top: 24px; border-top: 2px solid var(--border); text-align: center; font-size: 13px; color: var(--muted); line-height: 1.7; }
+.nb-footer-cell b { color: var(--text); }
+.nb-footer-cell a { color: var(--accent); text-decoration: none; }
+.nb-footer-cell a:hover { text-decoration: underline; }
+.footer-author-line { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
-  /* ── page footer ── */
-  footer {
-    border-top: 2px solid var(--border);
-    padding: 18px 32px 24px;
-    max-width: 860px;
-    margin: 0 auto;
-    text-align: center;
-    font-size: 13px;
-    color: var(--text);
-    line-height: 1.7;
-  }
-  footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
-  footer a { color: var(--accent); text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
+/* ── page footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 860px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
 
-  @media (max-width: 600px) {
-    .header-inner, main, footer, .breadcrumb, .nb-badges { padding-left: 20px; padding-right: 20px; }
-    .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
-    .chapter-nav { flex-direction: column; align-items: stretch; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .chapter-nav { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -337,17 +150,14 @@
       <h2>Chapter 01: Web Audio API</h2>
       <p class="header-meta">
         <strong>Institut für Medientechnik –
-          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme"
-             target="_blank" rel="noopener">AMS Group</a>
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
           – Technische Universität Ilmenau</strong><br>
         <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
       </p>
       <div class="author-line">
         <span class="author-role">Wissenschaftlicher Mitarbeiter &amp; Author</span>
         <span class="author-name">Renato Fera P.</span>
-        <a class="linkedin-badge"
-           href="https://www.linkedin.com/in/renato-profeta/"
-           target="_blank" rel="noopener">
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
           </svg>
@@ -367,67 +177,61 @@
 <main>
 <div class="nb-content">
 
-<!-- Cell 1 — chapter intro -->
 <div class="nb-cell">
 <h1>Chapter 01: Web Audio API</h1>
-<p>The <strong>Web Audio API</strong> is a high-level JavaScript API built into every modern browser that gives you full control over audio processing and synthesis — without any plugins or external libraries. It was designed for games, interactive applications and creative tools, but it is also an excellent environment for learning the fundamentals of digital audio: oscillators, filters, gain, panning, analysis and effects.</p>
-<p>What makes it special is its <strong>audio graph model</strong>: instead of writing raw DSP code, you connect nodes together into a signal chain. Each node does one job — generate a tone, apply a filter, control the volume — and you connect them like modules in a synthesizer. The browser handles the real-time audio engine underneath.</p>
-<p>This chapter covers the core concepts of the Web Audio API from the ground up, with interactive demos that run directly in the browser.</p>
+<p>The <strong>Web Audio API</strong> is a high-level JavaScript API built into every modern browser that gives you full control over audio processing and synthesis, without any plugins or external libraries. It was designed for games, interactive applications and creative tools, but it is also an excellent environment for learning the fundamentals of digital audio: oscillators, filters, gain, panning, analysis and effects.</p>
+<p>What makes it special is its <strong>audio graph model</strong>: instead of writing raw DSP code, you connect nodes together into a signal chain. Each node does one job (generate a tone, apply a filter, control the volume), and you connect them like modules in a synthesizer. The browser handles the real-time audio engine underneath.</p>
+<p>This chapter covers the core concepts of the Web Audio API from the ground up. Three interactive demos let you hear and see each concept in action; each one is placed next to the section that explains it.</p>
 <h3>What this chapter covers</h3>
 <table>
-  <thead><tr><th>#</th><th>Topic</th><th>What you will learn</th></tr></thead>
+  <thead><tr><th>#</th><th>Topic</th><th>What you will learn</th><th>Demo</th></tr></thead>
   <tbody>
-    <tr><td>1</td><td>The Audio Graph</td><td>How the Web Audio API models signal flow</td></tr>
-    <tr><td>2</td><td>AudioContext</td><td>The entry point for all audio operations</td></tr>
-    <tr><td>3</td><td>OscillatorNode</td><td>Generating tones and waveforms</td></tr>
-    <tr><td>4</td><td>GainNode</td><td>Controlling volume and amplitude envelopes</td></tr>
-    <tr><td>5</td><td>BiquadFilterNode</td><td>Filtering: low-pass, high-pass, band-pass</td></tr>
-    <tr><td>6</td><td>StereoPannerNode</td><td>Positioning sound in the stereo field</td></tr>
-    <tr><td>7</td><td>AnalyserNode</td><td>Visualizing waveforms and frequency spectra</td></tr>
-    <tr><td>8</td><td>Loading and Playing Audio Files</td><td>Fetch, decode and play back audio from files</td></tr>
-    <tr><td>9</td><td>Interactive Demos</td><td>Oscillator, visualizer and synthesizer demos</td></tr>
-    <tr><td>10</td><td>Further Resources</td><td>MDN reference, specifications and tutorials</td></tr>
+    <tr><td>1</td><td>The Audio Graph</td><td>How the Web Audio API models signal flow</td><td></td></tr>
+    <tr><td>2</td><td>AudioContext</td><td>The entry point for all audio operations</td><td></td></tr>
+    <tr><td>3</td><td>OscillatorNode</td><td>Generating tones, waveforms and musical pitch</td><td class="toc-demo">Demo 1</td></tr>
+    <tr><td>4</td><td>GainNode and ADSR envelopes</td><td>Controlling volume and shaping a note over time</td><td></td></tr>
+    <tr><td>5</td><td>BiquadFilterNode</td><td>Filtering: low-pass, high-pass, band-pass</td><td class="toc-demo">Demo 3</td></tr>
+    <tr><td>6</td><td>StereoPannerNode</td><td>Positioning sound in the stereo field</td><td></td></tr>
+    <tr><td>7</td><td>AnalyserNode</td><td>Visualizing waveforms and frequency spectra</td><td class="toc-demo">Demo 2</td></tr>
+    <tr><td>8</td><td>Loading and Playing Audio Files</td><td>Fetch, decode and play back audio from files</td><td></td></tr>
+    <tr><td>9</td><td>Further Resources</td><td>MDN reference, specifications and tutorials</td><td></td></tr>
   </tbody>
 </table>
 </div>
 
-<!-- Cell 2 — The Audio Graph -->
 <div class="nb-cell">
 <hr>
-<h2>1. The Audio Graph</h2>
+<h2 id="audio-graph">1. The Audio Graph</h2>
 <p>The central idea of the Web Audio API is the <strong>audio graph</strong>: a directed network of processing nodes through which audio flows from sources to a destination. You build this graph by creating nodes and connecting their outputs to the inputs of other nodes. The browser then runs the entire graph in a real-time audio thread, sample by sample.</p>
 <p>Every audio graph has three kinds of nodes:</p>
 <table>
   <thead><tr><th>Node type</th><th>Role</th><th>Examples</th></tr></thead>
   <tbody>
-    <tr><td><strong>Source nodes</strong></td><td>Generate or supply audio signal</td><td><code>OscillatorNode</code>, <code>AudioBufferSourceNode</code>, <code>MediaElementAudioSourceNode</code></td></tr>
+    <tr><td><strong>Source nodes</strong></td><td>Generate or supply the audio signal</td><td><code>OscillatorNode</code>, <code>AudioBufferSourceNode</code>, <code>MediaElementAudioSourceNode</code>, <code>MediaStreamAudioSourceNode</code></td></tr>
     <tr><td><strong>Processing nodes</strong></td><td>Transform the signal</td><td><code>GainNode</code>, <code>BiquadFilterNode</code>, <code>ConvolverNode</code>, <code>StereoPannerNode</code>, <code>AnalyserNode</code></td></tr>
-    <tr><td><strong>Destination node</strong></td><td>The final output (speakers)</td><td><code>AudioContext.destination</code></td></tr>
+    <tr><td><strong>Destination node</strong></td><td>The final output (speakers or headphones)</td><td><code>AudioContext.destination</code></td></tr>
   </tbody>
 </table>
 <p>A simple signal chain looks like this:</p>
-<pre><code>OscillatorNode  →  GainNode  →  AudioContext.destination</code></pre>
+<div class="signal-chain"><span class="node">OscillatorNode</span><span class="arrow">→</span><span class="node">GainNode</span><span class="arrow">→</span><span class="node">AudioContext.destination</span></div>
 <p>Nodes connect with the <code>.connect()</code> method:</p>
 <pre><code>oscillator.connect(gainNode);
 gainNode.connect(audioCtx.destination);</code></pre>
-<p>The graph can branch and merge freely. You can connect one source to multiple processing chains, or feed multiple sources into the same destination. The <code>AnalyserNode</code> is a useful example of branching: it passes audio through unchanged but also exposes the signal for visualization, so you can tap into any point in the graph without affecting the sound.</p>
-<pre><code>OscillatorNode  →  GainNode  →  AnalyserNode  →  AudioContext.destination
-                                     ↓
-                              (canvas oscilloscope)</code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Basic_concepts_behind_Web_Audio_API" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Audio Graph – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioNode – MDN &#8599;</a>
+<p>The graph can branch and merge freely. You can connect one source to several processing chains, or feed several sources into the same destination. The <code>AnalyserNode</code> is a useful example of branching: it passes audio through unchanged but also exposes the signal for visualization, so you can tap into any point in the graph without affecting the sound.</p>
+<div class="signal-chain"><span class="node">OscillatorNode</span><span class="arrow">→</span><span class="node">GainNode</span><span class="arrow">→</span><span class="node">AnalyserNode</span><span class="arrow">→</span><span class="node">AudioContext.destination</span></div>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Basic_concepts_behind_Web_Audio_API" target="_blank" rel="noopener">Audio Graph – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioNode" target="_blank" rel="noopener">AudioNode – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 3 — AudioContext -->
 <div class="nb-cell">
 <hr>
-<h2>2. AudioContext</h2>
+<h2 id="audiocontext">2. AudioContext</h2>
 <p>The <code>AudioContext</code> is the root object of the Web Audio API. It represents the audio hardware of the device and controls the <strong>sample rate</strong>, the <strong>current time</strong> and the <strong>destination</strong> (your speakers or headphones). Every node you create belongs to exactly one context, and all nodes in a graph must share the same context.</p>
 <p>You create an <code>AudioContext</code> with a single line:</p>
 <pre><code>const audioCtx = new AudioContext();</code></pre>
-<p><strong>Important — the autoplay policy.</strong> Modern browsers block audio from starting without a user gesture (a click, tap or keypress). If you try to create or resume an <code>AudioContext</code> before the user has interacted with the page, the browser will either refuse or suspend it. Always start audio in response to a button click.</p>
+<p><strong>Important: the autoplay policy.</strong> Modern browsers block audio from starting without a user gesture (a click, tap or keypress). If you try to create or resume an <code>AudioContext</code> before the user has interacted with the page, the browser will either refuse or suspend it. Always start audio in response to a button click or a key press.</p>
 <pre><code>button.addEventListener('click', () => {
     const audioCtx = new AudioContext();  // safe: inside a user gesture
     // ... create nodes, connect, start
@@ -437,32 +241,33 @@ gainNode.connect(audioCtx.destination);</code></pre>
   <thead><tr><th>Property / Method</th><th>What it does</th></tr></thead>
   <tbody>
     <tr><td><code>audioCtx.sampleRate</code></td><td>The sample rate in Hz (typically 44100 or 48000)</td></tr>
-    <tr><td><code>audioCtx.currentTime</code></td><td>The running playback clock in seconds (read-only, high-precision)</td></tr>
-    <tr><td><code>audioCtx.destination</code></td><td>The final output node (connects to speakers)</td></tr>
+    <tr><td><code>audioCtx.currentTime</code></td><td>The running playback clock in seconds (read-only, high precision)</td></tr>
+    <tr><td><code>audioCtx.destination</code></td><td>The final output node (connects to the speakers)</td></tr>
     <tr><td><code>audioCtx.state</code></td><td><code>"suspended"</code>, <code>"running"</code> or <code>"closed"</code></td></tr>
     <tr><td><code>audioCtx.resume()</code></td><td>Resume a suspended context</td></tr>
     <tr><td><code>audioCtx.close()</code></td><td>Release all resources</td></tr>
   </tbody>
 </table>
-<p>The <code>currentTime</code> clock is very important for scheduling: you can tell a node to start or change a parameter at a precise future time, enabling glitch-free audio transitions and rhythm-accurate sequencing.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioContext – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/currentTime" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">currentTime – MDN &#8599;</a>
+<p>The <code>currentTime</code> clock is important for scheduling: you can tell a node to start or change a parameter at a precise future time, enabling glitch-free audio transitions and rhythm-accurate sequencing. Every scheduling call in this chapter uses <code>currentTime</code> as its reference.</p>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext" target="_blank" rel="noopener">AudioContext – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/currentTime" target="_blank" rel="noopener">currentTime – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 4 — OscillatorNode -->
 <div class="nb-cell">
 <hr>
-<h2>3. OscillatorNode</h2>
-<p>An <code>OscillatorNode</code> is a <strong>source node</strong> that generates a periodic waveform at a given frequency. It is the most fundamental building block for sound synthesis in the browser — no audio file needed.</p>
+<h2 id="oscillator">3. OscillatorNode</h2>
+<p>An <code>OscillatorNode</code> is a <strong>source node</strong> that generates a periodic waveform at a given frequency. It is the most fundamental building block for sound synthesis in the browser, and no audio file is needed.</p>
 <p>You create and start an oscillator like this:</p>
 <pre><code>const oscillator = audioCtx.createOscillator();
-oscillator.type = 'sine';         // waveform shape
-oscillator.frequency.value = 440; // frequency in Hz (A4)
+oscillator.type = 'sine';          // waveform shape
+oscillator.frequency.value = 440;  // frequency in Hz (A4)
 oscillator.connect(audioCtx.destination);
-oscillator.start();               // begin generating audio
-oscillator.stop(audioCtx.currentTime + 2); // stop after 2 seconds</code></pre>
+oscillator.start();                // begin generating audio
+oscillator.stop(audioCtx.currentTime + 2);  // stop after 2 seconds</code></pre>
+<p><strong>An oscillator can only be started once.</strong> After <code>stop()</code> it is finished. To play a tone again, create a new <code>OscillatorNode</code>. This is why the synthesizer in Demo 3 creates a fresh oscillator for every key press.</p>
+
 <h3>Waveform types</h3>
 <p>The <code>type</code> property selects the waveform. Each has a different harmonic content and timbre:</p>
 <table>
@@ -470,66 +275,91 @@ oscillator.stop(audioCtx.currentTime + 2); // stop after 2 seconds</code></pre>
   <tbody>
     <tr><td><code>sine</code></td><td>Fundamental only</td><td>Pure, smooth, flute-like</td></tr>
     <tr><td><code>square</code></td><td>Odd harmonics (strong)</td><td>Hollow, buzzy, clarinet-like</td></tr>
-    <tr><td><code>sawtooth</code></td><td>All harmonics</td><td>Bright, rich, string/brass-like</td></tr>
-    <tr><td><code>triangle</code></td><td>Odd harmonics (weak)</td><td>Soft, mellow, somewhere between sine and square</td></tr>
+    <tr><td><code>sawtooth</code></td><td>All harmonics</td><td>Bright, rich, string- or brass-like</td></tr>
+    <tr><td><code>triangle</code></td><td>Odd harmonics (weak)</td><td>Soft, mellow, between sine and square</td></tr>
     <tr><td><code>custom</code></td><td>User-defined via <code>PeriodicWave</code></td><td>Any waveform you can describe with Fourier coefficients</td></tr>
   </tbody>
 </table>
+
 <h3>AudioParam and smooth transitions</h3>
 <p>Properties like <code>frequency</code> and <code>detune</code> are <strong>AudioParam</strong> objects, not plain numbers. This lets you schedule precise changes in time, which is essential for smooth, glitch-free audio:</p>
-<pre><code>// Ramp the frequency smoothly from 440 Hz to 880 Hz over 1 second
+<pre><code>// Ramp the frequency linearly from 440 Hz to 880 Hz over 1 second
 oscillator.frequency.linearRampToValueAtTime(880, audioCtx.currentTime + 1);
 
-// Set a value immediately but with a short smoothing time constant
+// Move towards 660 Hz immediately, with a 10 ms time constant
 oscillator.frequency.setTargetAtTime(660, audioCtx.currentTime, 0.01);</code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">OscillatorNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioParam – MDN &#8599;</a>
+<p><code>setTargetAtTime</code> is the method used when a slider changes while a sound is playing. The value moves exponentially towards the target, so there is no sudden jump and no click. The third argument, the <em>time constant</em>, sets how quickly the change happens: after one time constant, about 63% of the change has been made.</p>
+
+<h3>Musical pitch and note frequencies</h3>
+<p>Musical notes correspond to fixed frequencies. In equal temperament, each semitone multiplies the frequency by the twelfth root of two, and the reference is A4 at 440 Hz. A note with MIDI number <em>n</em> has the frequency</p>
+<pre><code>f(n) = 440 × 2^((n − 69) / 12)</code></pre>
+<p>so C4 (MIDI 60) is 440 × 2<sup>−0.75</sup> ≈ 261.63 Hz, and each octave doubles the frequency. The keyboard in Demo 3 uses these values for the keys from C4 to E5.</p>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode" target="_blank" rel="noopener">OscillatorNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam" target="_blank" rel="noopener">AudioParam – MDN &#8599;</a>
 </p>
+
+<div class="demo-callout">
+  <div class="demo-callout-head"><span class="demo-badge">Demo 1</span><strong>Oscillator</strong></div>
+  <p>Explore the four standard waveforms and change frequency and gain while the sound plays. The oscilloscope shows the signal as it is generated, so you can compare its shape with the timbre you hear.</p>
+  <p class="pill-row"><a class="pill-link" href="01_webaudio_oscillator.html" target="_blank" rel="noopener">Open Oscillator Demo &#8599;</a></p>
+</div>
 </div>
 
-<!-- Cell 5 — GainNode -->
 <div class="nb-cell">
 <hr>
-<h2>4. GainNode</h2>
+<h2 id="gain">4. GainNode and ADSR Envelopes</h2>
 <p>A <code>GainNode</code> multiplies the amplitude of its input signal by a factor called <strong>gain</strong>. A gain of <code>1.0</code> means no change, <code>0.5</code> halves the amplitude (roughly −6 dB), and <code>0.0</code> produces silence. Values above <code>1.0</code> amplify the signal.</p>
 <pre><code>const gainNode = audioCtx.createGain();
 gainNode.gain.value = 0.5;  // 50% amplitude
 
 oscillator.connect(gainNode);
 gainNode.connect(audioCtx.destination);</code></pre>
+
 <h3>Amplitude envelopes (ADSR)</h3>
-<p><code>GainNode</code> is also how you shape the <strong>amplitude envelope</strong> of a sound — the way the volume rises and falls over time. In synthesis this is described with the <strong>ADSR</strong> model:</p>
+<p><code>GainNode</code> is also how you shape the <strong>amplitude envelope</strong> of a sound: the way its volume rises and falls over time. In synthesis this is described with the <strong>ADSR</strong> model:</p>
 <table>
   <thead><tr><th>Stage</th><th>Meaning</th><th>What it sounds like</th></tr></thead>
   <tbody>
-    <tr><td><strong>A</strong>ttack</td><td>Time to reach peak amplitude</td><td>How quickly the note "hits"</td></tr>
-    <tr><td><strong>D</strong>ecay</td><td>Time to fall from peak to sustain level</td><td>The initial drop after the hit</td></tr>
-    <tr><td><strong>S</strong>ustain</td><td>The level held while the key is pressed</td><td>The steady-state volume</td></tr>
+    <tr><td><strong>A</strong>ttack</td><td>Time for the sound to rise from silence to full volume after a key is pressed</td><td>How quickly a note starts</td></tr>
+    <tr><td><strong>D</strong>ecay</td><td>Time to fall from the peak down to the sustain level</td><td>The initial drop after the attack</td></tr>
+    <tr><td><strong>S</strong>ustain</td><td>The level held while the key remains pressed. This is a <em>level</em>, not a duration</td><td>How loud the note stays while held</td></tr>
     <tr><td><strong>R</strong>elease</td><td>Time to fade to silence after the key is released</td><td>How long the tail rings out</td></tr>
   </tbody>
 </table>
-<p>You implement an ADSR envelope using <code>AudioParam</code> scheduling on the gain:</p>
+<p>In the Web Audio API the envelope is applied by scheduling changes on the gain's <code>AudioParam</code>. The attack and decay are straight-line ramps, and the release is an exponential fade:</p>
 <pre><code>const now = audioCtx.currentTime;
-const gain = gainNode.gain;
+const env = gainNode.gain;
 
-gain.setValueAtTime(0, now);                        // start at silence
-gain.linearRampToValueAtTime(1.0, now + 0.01);      // Attack: 10 ms
-gain.linearRampToValueAtTime(0.7, now + 0.1);       // Decay: 90 ms → sustain level
-// ... key held ...
-gain.setValueAtTime(0.7, now + 0.5);                // begin Release
-gain.linearRampToValueAtTime(0.0, now + 0.7);       // Release: 200 ms to silence</code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">GainNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam#methods" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioParam scheduling – MDN &#8599;</a>
+// Key pressed
+env.setValueAtTime(0, now);                              // start from silence
+env.linearRampToValueAtTime(1.0, now + attack);          // Attack: rise to full volume
+env.linearRampToValueAtTime(sustain, now + attack + decay); // Decay: fall to the sustain level
+// ... the envelope stays at the sustain level while the key is held ...
+
+// Key released
+env.cancelScheduledValues(now);                          // drop any pending changes
+env.setValueAtTime(env.value, now);                      // start the release from the current level
+env.setTargetAtTime(0, now, release / 5);                // Release: exponential fade to silence
+oscillator.stop(now + release + 0.05);                   // stop once the fade has finished</code></pre>
+<p>Why two different methods? A linear ramp gives a predictable, even rise and fall for the attack and decay, where the listener hears the timing directly. The release uses <code>setTargetAtTime</code>, which fades quickly at first and then more slowly, the way a real sound dies away. Because the exponential never reaches zero exactly, the oscillator is stopped a little after the release time has passed. Setting the time constant to one fifth of the release time means that after the release time has elapsed, the level is at about 0.7% of its starting value, which is inaudible.</p>
+<div class="info-box">
+  <p><strong>Why <code>env.cancelScheduledValues(now)</code>?</strong> If a key is released during the attack or decay, the envelope is still moving. Cancelling the scheduled changes and starting the release from the current value means the note fades from wherever it is, with no jump.</p>
+</div>
+
+<h3>Polyphony: one voice per note</h3>
+<p>A synthesizer that plays chords needs several notes at once. Each note is a separate <strong>voice</strong>: its own oscillator, envelope and filter, all connected to the same output. When a key is pressed, the voice is created and stored under the note's name. When the key is released, the voice's release is scheduled, and its nodes are disconnected once the sound has finished. Pressing a key that is already sounding restarts that note. The synthesizer in Demo 3 works this way.</p>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank" rel="noopener">GainNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/linearRampToValueAtTime" target="_blank" rel="noopener">linearRampToValueAtTime – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime" target="_blank" rel="noopener">setTargetAtTime – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 6 — BiquadFilterNode -->
 <div class="nb-cell">
 <hr>
-<h2>5. BiquadFilterNode</h2>
-<p>A <code>BiquadFilterNode</code> applies a <strong>second-order IIR filter</strong> to the audio signal. Filters shape the frequency content of a sound by boosting or cutting certain frequency ranges. They are used in equalizers, synthesizer filter sweeps, speaker crossovers and countless other applications.</p>
+<h2 id="filter">5. BiquadFilterNode</h2>
+<p>A <code>BiquadFilterNode</code> applies a <strong>second-order IIR filter</strong> to the audio signal. Filters shape the frequency content of a sound by boosting or cutting certain frequency ranges. They are used in equalizers, synthesizer filter sweeps, speaker crossovers and many other applications.</p>
 <pre><code>const filter = audioCtx.createBiquadFilter();
 filter.type = 'lowpass';
 filter.frequency.value = 1000;  // cutoff frequency in Hz
@@ -541,102 +371,155 @@ filter.connect(audioCtx.destination);</code></pre>
 <table>
   <thead><tr><th>Type</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>lowpass</code></td><td>Passes frequencies below the cutoff, attenuates above</td></tr>
-    <tr><td><code>highpass</code></td><td>Passes frequencies above the cutoff, attenuates below</td></tr>
+    <tr><td><code>lowpass</code></td><td>Passes frequencies below the cutoff and attenuates those above</td></tr>
+    <tr><td><code>highpass</code></td><td>Passes frequencies above the cutoff and attenuates those below</td></tr>
     <tr><td><code>bandpass</code></td><td>Passes a band of frequencies around the cutoff</td></tr>
-    <tr><td><code>notch</code></td><td>Attenuates a narrow band (the opposite of bandpass)</td></tr>
-    <tr><td><code>peaking</code></td><td>Boosts or cuts around the center frequency (like an equalizer band)</td></tr>
+    <tr><td><code>notch</code></td><td>Attenuates a narrow band around the cutoff (the opposite of bandpass)</td></tr>
+    <tr><td><code>peaking</code></td><td>Boosts or cuts around the centre frequency (like one band of an equalizer)</td></tr>
     <tr><td><code>lowshelf</code></td><td>Boosts or cuts all frequencies below the shelf frequency</td></tr>
     <tr><td><code>highshelf</code></td><td>Boosts or cuts all frequencies above the shelf frequency</td></tr>
   </tbody>
 </table>
 <h3>The Q factor</h3>
-<p>The <code>Q</code> (quality factor) controls the <strong>resonance</strong> of the filter — how sharply it acts around the cutoff frequency. A high Q on a low-pass filter produces a characteristic resonant peak just before the cutoff, which is the classic "synth filter sweep" sound.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">BiquadFilterNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode/type" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Filter types – MDN &#8599;</a>
+<p>The <code>Q</code> (quality factor) controls the <strong>resonance</strong> of the filter: how sharply it acts around the cutoff frequency. With a low Q the filter response is gentle. With a high Q a low-pass filter produces a resonant peak just before the cutoff, which is the classic synth filter sweep sound. The default value is 1.</p>
+<h3>Filter sweeps in a synthesizer</h3>
+<p>Cutoff and Q are <strong>AudioParam</strong> values, so they can be changed while a note is playing, just like frequency and gain. The synthesizer in Demo 3 gives each note its own filter, so every voice responds to the cutoff and resonance sliders in the same way:</p>
+<pre><code>// Each note has its own filter
+const filter = audioCtx.createBiquadFilter();
+filter.type = 'lowpass';
+filter.frequency.value = cutoffHz;
+filter.Q.value = resonance;
+osc.connect(filter);
+filter.connect(env);
+
+// Moving the cutoff slider updates all playing notes smoothly
+voice.filter.frequency.setTargetAtTime(cutoffHz, audioCtx.currentTime, 0.02);</code></pre>
+<p>The synthesizer's cutoff slider works on a logarithmic scale from 40 Hz to 12 kHz. Each octave of cutoff therefore occupies the same width on the slider, which matches how we hear pitch.</p>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode" target="_blank" rel="noopener">BiquadFilterNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode/type" target="_blank" rel="noopener">Filter types – MDN &#8599;</a>
 </p>
+
+<div class="demo-callout">
+  <div class="demo-callout-head"><span class="demo-badge">Demo 3</span><strong>Synthesizer</strong></div>
+  <p>Play notes with the on-screen keyboard or with your computer keyboard. The synthesizer combines the oscillator from section 3, the filter from section 5 and the ADSR envelope from section 4. Change the waveform, the cutoff and resonance, and the envelope while you play, and hear how each one changes the sound.</p>
+  <p class="pill-row"><a class="pill-link" href="01_webaudio_synth.html" target="_blank" rel="noopener">Open Synthesizer Demo &#8599;</a></p>
+</div>
 </div>
 
-<!-- Cell 7 — StereoPannerNode -->
 <div class="nb-cell">
 <hr>
-<h2>6. StereoPannerNode</h2>
-<p>A <code>StereoPannerNode</code> positions a mono or stereo signal in the <strong>stereo field</strong> using a single <code>pan</code> parameter. A value of <code>-1</code> sends the signal fully to the left channel, <code>0</code> centers it, and <code>+1</code> sends it fully to the right.</p>
+<h2 id="panner">6. StereoPannerNode</h2>
+<p>A <code>StereoPannerNode</code> positions a mono or stereo signal in the <strong>stereo field</strong> using a single <code>pan</code> parameter. A value of <code>-1</code> sends the signal fully to the left channel, <code>0</code> centres it, and <code>+1</code> sends it fully to the right.</p>
 <pre><code>const panner = audioCtx.createStereoPanner();
-panner.pan.value = -0.5;  // slightly left of center
+panner.pan.value = -0.5;  // slightly left of centre
 
 oscillator.connect(gainNode);
 gainNode.connect(panner);
 panner.connect(audioCtx.destination);</code></pre>
 <p>Like all AudioParam values, <code>pan</code> can be automated over time. You can use <code>linearRampToValueAtTime</code> or <code>setTargetAtTime</code> to animate the pan position, creating a moving or sweeping stereo effect.</p>
-<p>For more advanced 3D spatial audio positioning — with distance, room modelling and head-related transfer functions (HRTF) — the Web Audio API also provides a <code>PannerNode</code>. The <code>StereoPannerNode</code> is the simpler and more common choice for stereo mixing.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/StereoPannerNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">StereoPannerNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/PannerNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">PannerNode (3D) – MDN &#8599;</a>
+<p>For more advanced 3D spatial audio positioning, with distance, room modelling and head-related transfer functions (HRTF), the Web Audio API also provides a <code>PannerNode</code>. The <code>StereoPannerNode</code> is the simpler and more common choice for stereo mixing.</p>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/StereoPannerNode" target="_blank" rel="noopener">StereoPannerNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/PannerNode" target="_blank" rel="noopener">PannerNode (3D) – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 8 — AnalyserNode -->
 <div class="nb-cell">
 <hr>
-<h2>7. AnalyserNode</h2>
-<p>The <code>AnalyserNode</code> is a <strong>pass-through processing node</strong> that exposes the audio signal for real-time analysis without modifying it. You insert it into the signal chain and then read data from it in a <code>requestAnimationFrame</code> loop to drive a visualization.</p>
+<h2 id="analysernode">7. AnalyserNode</h2>
+<p>The <code>AnalyserNode</code> is a <strong>pass-through processing node</strong> that exposes the audio signal for real-time analysis without modifying it. You insert it into the signal chain, then read data from it in a <code>requestAnimationFrame</code> loop to drive a visualization.</p>
 <pre><code>const analyser = audioCtx.createAnalyser();
 analyser.fftSize = 2048;  // size of the FFT; determines frequency resolution
 
 oscillator.connect(gainNode);
 gainNode.connect(analyser);
 analyser.connect(audioCtx.destination);</code></pre>
-<p>Two types of data are available:</p>
+
+<h3>Two views of the same signal</h3>
+<p>The analyser provides a <strong>time-domain</strong> view (amplitude over time, as an oscilloscope shows it) and a <strong>frequency-domain</strong> view (how much energy each frequency contains, computed with a Fast Fourier Transform, FFT):</p>
 <table>
   <thead><tr><th>Method</th><th>Data</th><th>Use case</th></tr></thead>
   <tbody>
-    <tr><td><code>getFloatTimeDomainData(array)</code></td><td>Waveform samples (−1 to +1)</td><td>Oscilloscope</td></tr>
-    <tr><td><code>getByteFrequencyData(array)</code></td><td>Frequency magnitudes (0–255)</td><td>Spectrum analyser / equalizer bar display</td></tr>
+    <tr><td><code>getFloatTimeDomainData(array)</code></td><td>Waveform samples between −1 and +1</td><td>Oscilloscope</td></tr>
+    <tr><td><code>getFloatFrequencyData(array)</code></td><td>Magnitude of each frequency bin in dBFS</td><td>Spectrum analyser</td></tr>
+    <tr><td><code>getByteFrequencyData(array)</code></td><td>Magnitude of each frequency bin scaled to 0 to 255</td><td>Simple equalizer bars</td></tr>
   </tbody>
 </table>
-<h3>Drawing a waveform on a canvas</h3>
-<pre><code>const bufferLength = analyser.frequencyBinCount; // fftSize / 2
-const dataArray = new Float32Array(bufferLength);
+<p>The arrays you pass in should be sized from the analyser itself: <code>analyser.fftSize</code> samples for the time-domain data and <code>analyser.frequencyBinCount</code> (which is <code>fftSize / 2</code>) values for the frequency data.</p>
 
-function draw() {
-    requestAnimationFrame(draw);
-    analyser.getFloatTimeDomainData(dataArray);
+<h3>FFT size: frequency resolution and time window</h3>
+<p>The FFT size <em>N</em> (a power of two from 32 to 32768) sets two things at once. The frequency resolution, or width of each bin, is the sample rate divided by <em>N</em>. The analysis window, the length of time the analyser looks at, is <em>N</em> divided by the sample rate:</p>
+<table>
+  <thead><tr><th>FFT size</th><th>Analysis window at 44.1 kHz</th><th>Resolution</th></tr></thead>
+  <tbody>
+    <tr><td>256</td><td>5.8 ms</td><td>172 Hz per bin</td></tr>
+    <tr><td>2048</td><td>46.4 ms</td><td>21.5 Hz per bin</td></tr>
+    <tr><td>32768</td><td>743 ms</td><td>1.35 Hz per bin</td></tr>
+  </tbody>
+</table>
+<p>A large FFT separates closely spaced frequencies, but it needs a longer slice of time, so fast changes are blurred. A small FFT responds quickly but cannot tell nearby frequencies apart. Demo 2 shows the resolution and window for the chosen FFT size in its readout strip.</p>
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.beginPath();
-    const sliceWidth = canvas.width / bufferLength;
-    let x = 0;
-    for (let i = 0; i < bufferLength; i++) {
-        const y = (dataArray[i] * 0.9 + 1) / 2 * canvas.height;
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        x += sliceWidth;
-    }
-    ctx.stroke();
-}
-draw();</code></pre>
-<p>The <code>fftSize</code> must be a power of two between 32 and 32768. A larger <code>fftSize</code> gives better <strong>frequency resolution</strong> in the spectrum display but uses more memory and CPU.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AnalyserNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/fftSize" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">fftSize – MDN &#8599;</a>
+<h3>Logarithmic frequency axis</h3>
+<p>Pitch is perceived roughly logarithmically: each octave doubles the frequency. A logarithmic frequency axis therefore gives each octave the same width, which matches what we hear. A linear axis, in contrast, packs all the low frequencies into the left-hand side of the display and spreads the high ones out. Demo 2 lets you switch between the two, and between decade and octave markers.</p>
+
+<h3>Decibels and dBFS</h3>
+<p>Spectrum magnitudes are usually shown in decibels. Here they are given relative to full scale, <strong>dBFS</strong>, where 0 dBFS is the largest level a digital system can represent and every quieter component is negative. Typical noise floors for 16-bit audio are around −90 to −96 dBFS. When you draw the spectrum, you choose a floor: values below it are clipped to the bottom of the plot. Demo 2 has a dBFS floor slider for this purpose.</p>
+
+<h3>Smoothing the spectrum</h3>
+<p>A single FFT frame is noisy. Even for a steady signal, each frame comes out slightly different, so the raw spectrum flickers. The analyser can average the spectrum over time with its <code>smoothingTimeConstant</code>, a value between 0 and 1 whose default is 0.8. For each bin, the new value is computed from the magnitude <em>X</em> of the newest frame and the previous smoothed value <em>S</em>:</p>
+<pre><code>S_new = τ · S_old + (1 − τ) · |X|</code></pre>
+<p>where <em>τ</em> is the smoothing constant. The averaging happens on linear magnitudes, and the result is converted to dB afterwards.</p>
+<p>At <em>τ</em> = 0 each frame is shown as it is: the fastest response, but a jittery trace. As <em>τ</em> approaches 1 the old value dominates: the curve is calm and easy to read, but peaks rise and fall slowly. The response time is governed by the time constant 1 / (−ln <em>τ</em>) frames. At 60 frames per second, <em>τ</em> = 0.8 gives a time constant of about 4.5 frames (roughly 75 ms), and <em>τ</em> = 0.95 gives about 20 frames (roughly 330 ms). Smoothing does not change the frequency resolution, which depends only on the FFT size, and it does not affect the oscilloscope. Use low values to watch transients, such as a changing frequency or a plucked string, and high values to read a steady tone or the noise floor.</p>
+
+<h3>The oscilloscope: time window and trigger</h3>
+<p>The oscilloscope reads its own analyser with the largest buffer (32768 samples, about 743 ms at 44.1 kHz), so the time window you choose is independent of the FFT size used for the spectrum. Short windows show individual periods of the wave, and long windows show envelopes and slow changes in loudness.</p>
+<p>Without a trigger, the start of the buffer shifts on every frame, and the waveform appears to scroll or jitter. A <strong>rising-edge trigger</strong> solves this by starting the display at the point where the signal crosses zero going upwards. A small margin around zero ignores noise, and free-run mode skips the trigger and shows the newest samples instead.</p>
+<pre><code>// Rising-edge trigger: find where the signal crosses zero going up
+for (let i = start; i < end; i++) {
+    if (data[i] < -hysteresis) armed = true;
+    else if (armed && data[i] >= 0) return i;
+}</code></pre>
+
+<h3>Microphone input</h3>
+<p>The analyser can also work with live input from a microphone. The browser asks for permission first, and the signal comes in through a <code>MediaStreamAudioSourceNode</code>:</p>
+<pre><code>const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+});
+const micSource = audioCtx.createMediaStreamSource(stream);
+micSource.connect(gainNode);</code></pre>
+<p>Echo cancellation, noise suppression and automatic gain control are switched off, because each of them alters the signal before it reaches the analyser. The microphone is analysed but not played back, which avoids feedback: in Demo 2 its path to the speakers is set to zero.</p>
+<div class="info-box">
+  <p><strong>Note:</strong> Microphone access depends on the browser and on the page's address. Browsers only grant it on secure pages, which includes pages served over HTTPS such as the GitHub Pages version of this material. If the microphone does not start when the file is opened directly from your disk, use the GitHub Pages version.</p>
+</div>
+
+<div class="demo-callout">
+  <div class="demo-callout-head"><span class="demo-badge">Demo 2</span><strong>Visualizer</strong></div>
+  <p>See the oscilloscope and spectrum analyser side by side for an oscillator or your microphone. Change the FFT size, smoothing, time window, trigger and frequency axis to see the trade-offs described above.</p>
+  <p class="pill-row"><a class="pill-link" href="01_webaudio_visualizer.html" target="_blank" rel="noopener">Open Visualizer Demo &#8599;</a></p>
+</div>
+
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode" target="_blank" rel="noopener">AnalyserNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatFrequencyData" target="_blank" rel="noopener">getFloatFrequencyData – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatTimeDomainData" target="_blank" rel="noopener">getFloatTimeDomainData – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" rel="noopener">getUserMedia – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 9 — Loading Audio Files -->
 <div class="nb-cell">
 <hr>
-<h2>8. Loading and Playing Audio Files</h2>
+<h2 id="loading-audio">8. Loading and Playing Audio Files</h2>
 <p>To play an audio file with the Web Audio API you need to load it, decode it into raw PCM samples, and then play it through an <code>AudioBufferSourceNode</code>. This gives you full control over playback speed, looping, scheduling and further processing through the audio graph.</p>
-<h3>Step 1 — Fetch and decode</h3>
+<h3>Step 1: Fetch and decode</h3>
 <pre><code>async function loadAudio(url) {
     const response = await fetch(url);
     const arrayBuffer = await response.arrayBuffer();
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
     return audioBuffer;  // decoded PCM samples in an AudioBuffer
 }</code></pre>
-<p><code>decodeAudioData</code> accepts compressed formats like MP3, OGG and WAV, and returns an <code>AudioBuffer</code> object holding the raw floating-point samples at the context's sample rate.</p>
-<h3>Step 2 — Play with AudioBufferSourceNode</h3>
+<p><code>decodeAudioData</code> accepts compressed formats such as MP3, OGG and WAV, and returns an <code>AudioBuffer</code> holding the raw floating-point samples at the context's sample rate.</p>
+<h3>Step 2: Play with AudioBufferSourceNode</h3>
 <pre><code>const buffer = await loadAudio('sound.mp3');
 
 const source = audioCtx.createBufferSource();
@@ -644,7 +527,7 @@ source.buffer = buffer;
 source.loop = false;
 source.connect(audioCtx.destination);
 source.start();  // play immediately</code></pre>
-<p>An <code>AudioBufferSourceNode</code> is <strong>single-use</strong>: once it has played, it is finished. To play the same sound again you create a new source node and assign the same buffer to it. The buffer itself is reusable and is decoded only once.</p>
+<p>An <code>AudioBufferSourceNode</code> is <strong>single-use</strong>: once it has played, it is finished. To play the same sound again, create a new source node and assign the same buffer to it. The buffer itself is reusable and is decoded only once.</p>
 <h3>AudioBuffer properties</h3>
 <table>
   <thead><tr><th>Property</th><th>What it gives you</th></tr></thead>
@@ -652,54 +535,19 @@ source.start();  // play immediately</code></pre>
     <tr><td><code>buffer.duration</code></td><td>Length in seconds</td></tr>
     <tr><td><code>buffer.sampleRate</code></td><td>Sample rate in Hz</td></tr>
     <tr><td><code>buffer.numberOfChannels</code></td><td>1 = mono, 2 = stereo</td></tr>
-    <tr><td><code>buffer.getChannelData(n)</code></td><td><code>Float32Array</code> of PCM samples for channel n</td></tr>
+    <tr><td><code>buffer.getChannelData(n)</code></td><td><code>Float32Array</code> of PCM samples for channel <em>n</em></td></tr>
   </tbody>
 </table>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioBufferSourceNode – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">decodeAudioData – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioBuffer" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">AudioBuffer – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode" target="_blank" rel="noopener">AudioBufferSourceNode – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData" target="_blank" rel="noopener">decodeAudioData – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioBuffer" target="_blank" rel="noopener">AudioBuffer – MDN &#8599;</a>
 </p>
 </div>
 
-<!-- Cell 10 — Interactive Demos -->
 <div class="nb-cell">
 <hr>
-<h2>9. Interactive Demos</h2>
-<p>The following demos let you hear and explore the concepts covered in this chapter. Because the Web Audio API requires a full browser environment with user-gesture controls and a canvas for visualization, the demos are provided as standalone HTML files.</p>
-<p><strong>How to open them:</strong></p>
-<ul>
-  <li><strong>Locally:</strong> The HTML files are in the same folder as this notebook. Open them directly in your browser.</li>
-  <li><strong>On GitHub:</strong> Use the links below, which render the files via <a href="https://htmlpreview.github.io" target="_blank" rel="noopener">htmlpreview.github.io</a>.</li>
-</ul>
-
-<h3>Demo 1 — Oscillator</h3>
-<p>Explore the four standard waveform types (sine, square, sawtooth, triangle) and adjust frequency and gain in real time. A live oscilloscope shows the waveform as audio is generated.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://htmlpreview.github.io/?url=https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/01_webaudio_oscillator.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Oscillator Demo &#8599;</a>
-</p>
-
-<hr style="border:none; border-top:1px solid var(--border); margin:24px 0;">
-
-<h3>Demo 2 — Visualizer</h3>
-<p>See the <code>AnalyserNode</code> in action. This demo shows both a real-time waveform (oscilloscope) and a frequency spectrum display (FFT), side by side, for an oscillator signal.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://htmlpreview.github.io/?url=https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/01_webaudio_visualizer.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Visualizer Demo &#8599;</a>
-</p>
-
-<hr style="border:none; border-top:1px solid var(--border); margin:24px 0;">
-
-<h3>Demo 3 — Synthesizer</h3>
-<p>A simple polyphonic synthesizer that combines an oscillator, a <code>BiquadFilterNode</code> and a <code>GainNode</code> with an ADSR envelope. Play notes with the on-screen keyboard and experiment with the filter cutoff, resonance and envelope controls.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://htmlpreview.github.io/?url=https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/01_webaudio_synth.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Synthesizer Demo &#8599;</a>
-</p>
-</div>
-
-<!-- Cell 11 — Further Resources -->
-<div class="nb-cell">
-<hr>
-<h2>10. Further Resources</h2>
+<h2 id="further-resources">9. Further Resources</h2>
 <p>The Web Audio API is a large specification with many more nodes and features beyond what this chapter covers. The resources below are good next steps.</p>
 <table>
   <thead><tr><th>Resource</th><th>What it covers</th></tr></thead>
@@ -711,21 +559,19 @@ source.start();  // play immediately</code></pre>
   </tbody>
 </table>
 <p>The video tutorial below, <em>Web Audio API Tutorial</em>, is the recommended companion video for this chapter. It walks through the core concepts hands-on, from creating an <code>AudioContext</code> to building a small synthesizer.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MDN Web Audio API &#8599;</a>
-  <a href="https://www.w3.org/TR/webaudio/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">W3C Specification &#8599;</a>
-  <a href="https://webaudioapi.com/book/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Web Audio API Book &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noopener">MDN Web Audio API &#8599;</a>
+  <a class="pill-link" href="https://www.w3.org/TR/webaudio/" target="_blank" rel="noopener">W3C Specification &#8599;</a>
+  <a class="pill-link" href="https://webaudioapi.com/book/" target="_blank" rel="noopener">Web Audio API Book &#8599;</a>
 </p>
 <p align="center" style="margin:20px 0;">
   <a href="https://www.youtube.com/watch?v=FCiQg7G-HF8" target="_blank" rel="noopener">
-    <img src="https://img.youtube.com/vi/FCiQg7G-HF8/maxresdefault.jpg" width="640" alt="Web Audio API Tutorial"
-         style="max-width:100%; border-radius:14px; box-shadow:0 4px 18px rgba(0,0,0,0.35);">
+    <img src="https://img.youtube.com/vi/FCiQg7G-HF8/maxresdefault.jpg" width="640" alt="Web Audio API Tutorial" style="max-width:100%; border-radius:14px; box-shadow:0 4px 18px rgba(0,0,0,0.35);">
   </a>
 </p>
 <p align="center" style="margin:0;"><em>Click the image to watch the tutorial on YouTube.</em></p>
 </div>
 
-<!-- prev / next navigation -->
 <nav class="chapter-nav">
   <a href="00_multimediaprogrammierung_intro.html">
     <span class="nav-label">← Previous</span>
@@ -737,7 +583,6 @@ source.start();  // play immediately</code></pre>
   </a>
 </nav>
 
-<!-- Footer cell -->
 <div class="nb-footer-cell">
   <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API<br>
   Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
@@ -745,11 +590,7 @@ source.start();  // play immediately</code></pre>
     <span>Chapter authored by</span>
     <strong>Renato Fera P.</strong>
     <span>&middot;</span>
-    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width:13px;height:13px;fill:var(--accent);vertical-align:middle;margin-right:3px;">
-        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-      </svg>LinkedIn
-    </a>
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
     <span>&middot;</span>
     <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars" target="_blank" rel="noopener">GitHub</a>
   </div>
