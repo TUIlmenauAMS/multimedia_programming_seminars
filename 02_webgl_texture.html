@@ -1,232 +1,348 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebGL 2 – Textures Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 5: Textures — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --accent:    #1a73e8;
-      --danger:    #e53935;
-      --border:    #e0e0e0;
-      --canvas-bg: #1e1e2e;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px; line-height: 1.6; color: #212121;
-      background: #fff; max-width: 900px; margin: 0 auto; padding: 0 24px 48px;
-    }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    [hidden] { display: none !important; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Header ── */
-    .nb-header { display: flex; align-items: center; gap: 24px; border-bottom: 2px solid #e0e0e0; padding: 16px 0; margin-bottom: 32px; }
-    .nb-header img { width: 120px; border-radius: 12px; flex-shrink: 0; }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Pills ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill { display: inline-block; padding: 6px 14px; border: 1px solid #1a73e8; border-radius: 20px; text-decoration: none; font-weight: 600; font-size: 0.92rem; color: #1a73e8; transition: background 0.15s, color 0.15s; }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Sections ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
-    ol, ul.list { margin: 0 0 12px 24px; }
-    li { margin-bottom: 6px; }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 10px; }
+.demo-intro p:last-child { margin-bottom: 0; }
+.demo-intro code, .panel-body code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-    /* ── Demo card ── */
-    .demo-card { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 12px; padding: 28px 32px; margin: 24px 0; }
-    .demo-card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 20px; color: #444; text-transform: uppercase; letter-spacing: 0.04em; }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.panel-body ol { margin: 0 0 0 22px; font-size: 14px; }
+.panel-body li { margin-bottom: 8px; }
+.panel-body li:last-child { margin-bottom: 0; }
+.panel-body strong { color: #eef0f6; font-weight: 500; }
 
-    /* ── Controls ── */
-    .control-row { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-    .control-row label { min-width: 130px; font-weight: 500; font-size: 0.95rem; }
-    .control-row input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
-    .control-row input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
-    .control-row select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 0.95rem; background: #fff; }
-    .value-badge { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.92rem; color: #555; }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    /* Keyboard focus */
-    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 2px;
-    }
+/* ── Toggles, select, colour picker ── */
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.row:first-child { margin-top: 0; }
+.row > label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; cursor: pointer; }
+.row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); cursor: pointer; }
+.row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+.row input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.row .hint { font-size: 13px; color: var(--muted); }
 
-    /* ── Canvas ── */
-    canvas { display: block; width: 100%; height: 120px; border-radius: 8px; background: var(--canvas-bg); margin-top: 20px; }
-    canvas.gl-canvas { height: auto; aspect-ratio: 16 / 10; margin-top: 0; touch-action: none; cursor: grab; }
-    canvas.gl-canvas:active { cursor: grabbing; }
-    .canvas-wrap { margin-bottom: 8px; }
-    .drag-hint { font-size: 0.85rem; color: #777; text-align: center; margin-bottom: 16px; }
+/* keyboard focus */
+input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
-    /* ── Stats ── */
-    .stats { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.82rem; color: #555; margin-top: 10px; line-height: 1.6; }
+/* ── Canvas ── */
+.gl-wrap { padding: 18px; }
+.canvas-wrap { position: relative; }
+canvas.gl-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 10px; background: #07080d; border: 1px solid var(--border);
+  touch-action: none; cursor: grab;
+}
+canvas.gl-canvas:active { cursor: grabbing; }
+.drag-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin-top: 12px; }
 
-    /* ── Error banner ── */
-    .error-banner { background: #fdecea; border-left: 5px solid var(--danger); border-radius: 6px; padding: 12px 18px; margin: 20px 0; color: #7f1d1d; }
-    .error-banner pre { white-space: pre-wrap; font-size: 0.85rem; margin-top: 8px; }
 
-    /* ── Shader source ── */
-    details.shader-source { margin: 16px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; background: #fafafa; }
-    details.shader-source summary { cursor: pointer; font-weight: 600; }
-    details.shader-source h4 { font-size: 0.92rem; margin: 14px 0 0; color: #444; }
-    details.shader-source pre { overflow-x: auto; font-size: 0.82rem; line-height: 1.5; margin-top: 6px; font-family: "SFMono-Regular", Consolas, monospace; }
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-right: 1px solid var(--border); min-width: 100px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
 
-    /* ── Footer ── */
-    .nb-footer { text-align: center; padding: 18px 0 8px; margin-top: 48px; border-top: 2px solid #e0e0e0; font-size: 0.92rem; color: #444; line-height: 1.7; }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Signal chain / formula box ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
 
-    /* ── Info box ── */
-    .info-box { border-left: 5px solid #1a73e8; background: rgba(26,115,232,0.07); border-radius: 6px; padding: 12px 18px; margin: 20px 0; font-size: 0.95rem; }
-    .info-box p:last-child { margin-bottom: 0; }
+/* ── Info callout ── */
+.callout { border-left: 3px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 14px 18px; margin-top: 14px; }
+.callout p { font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.callout p:last-child { margin-bottom: 0; }
 
-    code { background: #f1f3f4; border-radius: 4px; padding: 1px 6px; font-size: 0.9em; font-family: "SFMono-Regular", Consolas, monospace; }
+/* ── Shader source ── */
+details.shader-source { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 16px; }
+details.shader-source summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+details.shader-source h4 { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; font-weight: 500; }
+details.shader-source pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: #c9d1d9; }
 
-    @media (max-width: 600px) {
-      .nb-header { flex-direction: column; align-items: flex-start; }
-      .demo-card { padding: 20px 16px; }
-    }
-  </style>
+/* ── Error banner ── */
+.error-banner { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); border-left: 4px solid var(--red); border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; color: var(--text); }
+.error-banner strong { color: var(--red); font-weight: 500; }
+.error-banner pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--text); }
+
+/* ── Pill links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
+
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .slider-row label, .row > label { min-width: 90px; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Texture-demo additions ── */
+.hud-cell-val.small { font-size: 12px; }
+.pill-row { display: flex; flex-wrap: wrap; margin-top: 20px; }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
-      <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 02: WebGL 2 &mdash; Demo: Textures</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
-      </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
     </div>
-  </header>
-
-  <!-- ── Section 1: Concept ── -->
-  <h2 class="section">1. Textures: Images on Geometry</h2>
-  <p>
-    A <strong>texture</strong> is a 2D image stored in GPU memory. To apply it to geometry, every vertex gets a <strong>UV coordinate</strong> — a 2D point in the range 0&hellip;1 that says "this vertex corresponds to this spot on the texture". During rasterization the GPU <strong>interpolates</strong> the UV across the triangle, and the fragment shader samples the texture at that interpolated position with the built-in <code>texture()</code> function.
-  </p>
-  <p>
-    How the GPU reads a texel when the UV lands between pixels, or when the geometry is far away, is controlled by <strong>filtering parameters</strong>. <code>NEAREST</code> picks the closest texel (sharp, blocky). <code>LINEAR</code> blends the four nearest ones (smooth). For distant or small geometry, <strong>mipmaps</strong> — pre-computed half-resolution copies of the texture — prevent shimmering aliasing by letting the GPU sample from the appropriate level.
-  </p>
-
-  <div class="info-box">
-    <p><strong>WebGL 2 removes the power-of-two restriction.</strong> In WebGL 1, mipmaps and <code>REPEAT</code> wrapping only worked on textures whose width and height were powers of two (1, 2, 4, 8, 16, 32, &hellip;). WebGL 2 lifts this restriction entirely — any size works. The <em>checker</em> texture here is 16&times;16 (a power of two anyway), and the <em>detail</em> texture is 200&times;200 (not a power of two) to demonstrate that mipmaps and repeat wrapping both work fine on it.</p>
-    <p><strong>UV coordinates outside 0&hellip;1.</strong> When <code>uvScale</code> is greater than 1, the vertex shader multiplies the UVs by that factor, sending them outside the 0&hellip;1 range. The <strong>wrap mode</strong> decides what happens: <code>REPEAT</code> tiles the texture, <code>MIRRORED_REPEAT</code> flips it on every tile, and <code>CLAMP_TO_EDGE</code> stretches the edge pixels.</p>
+    <div class="header-info">
+      <h1>Multimediaprogrammierung</h1>
+      <h2>Chapter 02: WebGL 2</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
+      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
   </div>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="02_multimediaprogrammierung_webgl.html">Chapter 02: WebGL 2</a>
+  <span>›</span>
+  Demo 5: Textures
+</nav>
 
-  <!-- ── Section 2: Interactive Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>
-    Compare <code>NEAREST</code> and <code>LINEAR</code> on the low-resolution 16&times;16 checker texture; with the detail texture, high UV scale and large distance, compare <code>NEAREST</code> with <code>LINEAR_MIPMAP_LINEAR</code> to see mipmapping in action.
-  </p>
+<main>
+
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 5 · Chapter 02</span>
+    <h1>Textures</h1>
+    <p>A <strong>texture</strong> is an image stored in GPU memory. Every vertex gets a <strong>UV coordinate</strong>, a point in the range 0…1 that says which spot on the image belongs to that vertex. The GPU interpolates the UV across each triangle, and the fragment shader reads the image at that position with <code>texture()</code>.</p>
+    <p>Filtering decides how the GPU reads a texel when the UV falls between pixels. <code>NEAREST</code> picks the closest texel and looks sharp and blocky. <code>LINEAR</code> blends the four nearest texels and looks smooth. For distant geometry, <strong>mipmaps</strong> (pre-computed half-resolution copies) prevent shimmering. Compare <code>NEAREST</code> and <code>LINEAR</code> on the 16×16 checker texture, then use the detail texture with a high UV scale and a large distance to compare <code>NEAREST</code> with <code>LINEAR_MIPMAP_LINEAR</code>.</p>
+  </section>
 
   <div id="errorSlot"></div>
 
-  <div class="demo-card">
-    <h3>Textured Cube</h3>
-
-    <div class="canvas-wrap">
-      <canvas id="glcanvas" class="gl-canvas" role="img"
-        aria-label="A textured rotating cube rendered with WebGL 2."></canvas>
+  <!-- Canvas -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Textured cube</div>
+    <div class="gl-wrap">
+      <div class="canvas-wrap">
+        <canvas id="glcanvas" class="gl-canvas" role="img"
+          aria-label="A textured rotating cube rendered with WebGL 2."></canvas>
+      </div>
+      <p class="drag-hint">Drag to rotate the cube</p>
     </div>
-    <p class="drag-hint">Drag to rotate</p>
-
-    <div class="control-row">
-      <label for="textureSource">Texture</label>
-      <select id="textureSource">
-        <option value="checker">Checker (16&times;16 px)</option>
-        <option value="detail">Detail F (200&times;200 px)</option>
-      </select>
-    </div>
-
-    <div class="control-row">
-      <label for="minFilter">Min filter</label>
-      <select id="minFilter">
-        <option value="9728">NEAREST</option>
-        <option value="9729">LINEAR</option>
-        <option value="9984">NEAREST_MIPMAP_NEAREST</option>
-        <option value="9987" selected>LINEAR_MIPMAP_LINEAR</option>
-      </select>
-    </div>
-
-    <div class="control-row">
-      <label for="magFilter">Mag filter</label>
-      <select id="magFilter">
-        <option value="9728">NEAREST</option>
-        <option value="9729" selected>LINEAR</option>
-      </select>
-    </div>
-
-    <div class="control-row">
-      <label for="wrap">Wrap mode</label>
-      <select id="wrap">
-        <option value="10497" selected>REPEAT</option>
-        <option value="33648">MIRRORED_REPEAT</option>
-        <option value="33071">CLAMP_TO_EDGE</option>
-      </select>
-    </div>
-
-    <div class="control-row">
-      <label for="uvScale">UV scale</label>
-      <input type="range" id="uvScale" min="0.5" max="8" step="0.1" value="1" />
-      <span class="value-badge" id="uvScaleVal">1.0</span>
-    </div>
-
-    <div class="control-row">
-      <label for="distance">Distance</label>
-      <input type="range" id="distance" min="2" max="12" step="0.1" value="4" />
-      <span class="value-badge" id="distanceVal">4.0</span>
-    </div>
-
-    <div class="control-row">
-      <label for="autoRotate">Auto-rotate</label>
-      <input type="checkbox" id="autoRotate" checked />
-    </div>
-
-    <div class="stats" id="stats" aria-live="off"></div>
   </div>
 
-  <hr />
+  <!-- HUD -->
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Texture</span>
+      <span class="hud-cell-val" id="hudSource">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Min filter</span>
+      <span class="hud-cell-val small purple" id="hudMin">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Mag filter</span>
+      <span class="hud-cell-val small purple" id="hudMag">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Wrap</span>
+      <span class="hud-cell-val small green" id="hudWrap">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">UV scale</span>
+      <span class="hud-cell-val green" id="hudUv">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">FPS</span>
+      <span class="hud-cell-val orange" id="hudFps">–</span>
+    </div>
+  </div>
 
-  <!-- ── Section 3: How It Works ── -->
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    This demo is Demo 4 with colors replaced by UVs and a texture sampler. The new steps:
-  </p>
-  <ol>
-    <li><strong>UV attribute.</strong> Each of the 24 vertices gets a <code>vec2</code> UV: (0,0) at the bottom-left of its face, (1,1) at the top-right. The vertex shader multiplies by <code>u_uvScale</code> before passing the UV to the fragment shader.</li>
-    <li><strong>Procedural textures.</strong> Both textures are drawn on a hidden <code>&lt;canvas&gt;</code> element using the 2D API. No image file is needed — the cube can be opened from <code>file://</code>.</li>
-    <li><strong>Texture upload.</strong> <code>gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d)</code>. <code>UNPACK_FLIP_Y_WEBGL</code> is set to <code>true</code> before the upload: the 2D canvas has its origin at the top-left, but WebGL expects the origin at the bottom-left, so without flipping the texture would be upside-down.</li>
-    <li><strong>Mipmaps.</strong> <code>gl.generateMipmap(gl.TEXTURE_2D)</code> builds the mip chain automatically after upload. The chain halves the resolution at each level: 200&times;200, 100&times;100, 50&times;50, &hellip;, 1&times;1.</li>
-    <li><strong>Texture parameters.</strong> <code>gl.texParameteri</code> sets filtering and wrap mode on the currently bound texture. Changing a select calls it immediately.</li>
-    <li><strong>Texture units.</strong> <code>gl.activeTexture(gl.TEXTURE0)</code> selects unit 0; <code>gl.bindTexture</code> binds the texture to that unit. The sampler uniform is set to <code>0</code> (the unit index, not the texture object) with <code>gl.uniform1i</code>. Multiple textures are supported by using more units.</li>
-  </ol>
+  <!-- Sampling -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Sampling</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="textureSource">Texture</label>
+        <select id="textureSource">
+          <option value="checker">Checker (16×16 px)</option>
+          <option value="detail">Detail F (200×200 px)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="minFilter">Min filter</label>
+        <select id="minFilter">
+          <option value="9728">NEAREST</option>
+          <option value="9729">LINEAR</option>
+          <option value="9984">NEAREST_MIPMAP_NEAREST</option>
+          <option value="9987" selected>LINEAR_MIPMAP_LINEAR</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="magFilter">Mag filter</label>
+        <select id="magFilter">
+          <option value="9728">NEAREST</option>
+          <option value="9729" selected>LINEAR</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="wrap">Wrap mode</label>
+        <select id="wrap">
+          <option value="10497" selected>REPEAT</option>
+          <option value="33648">MIRRORED_REPEAT</option>
+          <option value="33071">CLAMP_TO_EDGE</option>
+        </select>
+      </div>
+    </div>
+  </div>
 
-  <div class="info-box">
-    <p><strong>Why not just send pixels?</strong> A texture is uploaded once (or rarely) to GPU memory. During rendering, the GPU samples it millions of times per second from its on-chip texture cache — far faster than reading main memory. The filtering and mipmap logic is also implemented in dedicated fixed-function hardware.</p>
+  <!-- Mapping and camera -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Mapping and camera</div>
+    <div class="panel-body">
+      <div class="slider-row">
+        <label for="uvScale">UV scale</label>
+        <input type="range" id="uvScale" min="0.5" max="8" step="0.1" value="1">
+        <span class="slider-val" id="uvScaleVal">1.0</span>
+      </div>
+      <div class="slider-row">
+        <label for="distance">Distance</label>
+        <input type="range" id="distance" min="2" max="12" step="0.1" value="4">
+        <span class="slider-val" id="distanceVal">4.0</span>
+      </div>
+      <div class="row">
+        <label for="autoRotate">Auto-rotate</label>
+        <input type="checkbox" id="autoRotate" checked>
+        <span class="hint">Turns the cube around its Y axis</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sampling formula -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Sampling in the shader</div>
+    <div class="panel-body">
+      <div class="chain"><span class="node">color</span><span class="arrow">=</span><span class="node">texture</span>(<span class="node">u_texture</span>, <span class="node">v_uv</span>)</div>
+      <p>The fragment shader reads the texel at <code>v_uv</code>. The min filter, mag filter and wrap mode are set on the texture object, not in the shader, and they decide how that lookup is computed.</p>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>How it works</div>
+    <div class="panel-body">
+      <ol>
+        <li><strong>UV attribute.</strong> Each of the 24 vertices gets a <code>vec2</code> UV: (0,0) at the bottom-left of its face, (1,1) at the top-right. The vertex shader multiplies it by <code>u_uvScale</code> before passing it to the fragment shader.</li>
+        <li><strong>Procedural textures.</strong> Both textures are drawn on a hidden <code>&lt;canvas&gt;</code> with the 2D API. No image file is needed, so the demo opens from <code>file://</code>.</li>
+        <li><strong>Texture upload.</strong> <code>gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d)</code>. <code>UNPACK_FLIP_Y_WEBGL</code> is set to <code>true</code>, because the 2D canvas has its origin at the top-left and WebGL expects the bottom-left. Without the flip the texture would be upside-down.</li>
+        <li><strong>Mipmaps.</strong> <code>gl.generateMipmap(gl.TEXTURE_2D)</code> builds the chain after upload. Each level halves the resolution: 200×200, 100×100, 50×50, …, 1×1.</li>
+        <li><strong>Texture parameters.</strong> <code>gl.texParameteri</code> sets filtering and wrap mode on the bound texture. Changing a select calls it immediately.</li>
+        <li><strong>Texture units.</strong> <code>gl.activeTexture(gl.TEXTURE0)</code> selects unit 0, and <code>gl.bindTexture</code> binds the texture to it. The sampler uniform is set to <code>0</code>, the unit index and not the texture object, with <code>gl.uniform1i</code>. More textures use more units.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>WebGL 2 removes the power-of-two restriction.</strong> In WebGL 1, mipmaps and <code>REPEAT</code> only worked on textures whose width and height were powers of two. WebGL 2 lifts that limit. The detail texture is 200×200, which is not a power of two, and mipmaps and repeat wrapping work on it.</p>
+        <p><strong>UV coordinates outside 0…1.</strong> When the UV scale is above 1, the UVs leave the 0…1 range. The wrap mode decides what happens: <code>REPEAT</code> tiles the texture, <code>MIRRORED_REPEAT</code> flips it on each tile, and <code>CLAMP_TO_EDGE</code> stretches the edge pixels.</p>
+        <p><strong>Why not just send pixels?</strong> The texture is uploaded once, and the GPU then samples it millions of times per second from its on-chip cache. Filtering and mipmap selection run in dedicated hardware.</p>
+      </div>
+    </div>
   </div>
 
   <details class="shader-source">
@@ -237,23 +353,23 @@
     <pre id="fsSource"></pre>
   </details>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Using_textures_in_WebGL" target="_blank">Using textures — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank">texImage2D — MDN &#8599;</a>
-    <a class="pill" href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-textures.html" target="_blank">Textures — webgl2fundamentals &#8599;</a>
+  <div class="pill-row">
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Using_textures_in_WebGL" target="_blank" rel="noopener">Using textures – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank" rel="noopener">texImage2D – MDN &#8599;</a>
+    <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-textures.html" target="_blank" rel="noopener">Textures – webgl2fundamentals &#8599;</a>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo: Textures<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+</main>
 
-  <!-- ── JavaScript ── -->
-  <script type="module">
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo 5: Textures<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
+
+<script type="module">
     /**
      * ═══════════════════════════════════════════════════════════════════
      * Chapter 02: WebGL 2 · Demo 5: Textures
@@ -261,7 +377,7 @@
      * Teaches:  UV coordinates, texture creation and upload, texture
      *           filtering (NEAREST / LINEAR), mipmaps, wrap modes, and
      *           the sampler uniform.
-     * Notebook: section 10 (Textures).
+     * Chapter 02, section 10 (Textures).
      *
      * Steps in this file:
      *   STEP 0  Collect DOM references once
@@ -291,7 +407,12 @@
       distance:      document.querySelector('#distance'),
       distanceVal:   document.querySelector('#distanceVal'),
       autoRotate:    document.querySelector('#autoRotate'),
-      stats:         document.querySelector('#stats'),
+      hudSource:     document.querySelector('#hudSource'),
+      hudMin:        document.querySelector('#hudMin'),
+      hudMag:        document.querySelector('#hudMag'),
+      hudWrap:       document.querySelector('#hudWrap'),
+      hudUv:         document.querySelector('#hudUv'),
+      hudFps:        document.querySelector('#hudFps'),
       errorSlot:     document.querySelector('#errorSlot'),
       vsSource:      document.querySelector('#vsSource'),
       fsSource:      document.querySelector('#fsSource'),
@@ -373,7 +494,7 @@
       pre.textContent = message;
       banner.append(title, pre);
       ui.errorSlot.replaceChildren(banner);
-      document.querySelectorAll('.demo-card input, .demo-card select')
+      document.querySelectorAll('main input, main select')
         .forEach(el => { el.disabled = true; });
     }
 
@@ -509,7 +630,9 @@ void main() {
           posData.push(...FACES[f][v]);
           uvData.push(...FACE_UVS[v]);
         }
-        // Index split: [0,1,3] + [0,3,2] — verified CCW from outside in Demo 4.
+        // Index split [0,1,3] + [0,3,2]. For the +Z face the edges (1,0,0) and (1,1,0)
+        // have cross product (0,0,1), which points out of the cube, so both triangles
+        // are counter-clockwise when viewed from outside.
         indexData.push(base,base+1,base+3, base,base+3,base+2);
       }
 
@@ -767,20 +890,14 @@ void main() {
         gl.bindVertexArray(vao);
         gl.drawElements(gl.TRIANGLES, INDEX_COUNT, gl.UNSIGNED_SHORT, 0);
 
-        // Stats: show the current texture parameter values as code.
-        frameCount++;
-        if (timestamp - lastFpsTime >= 500) {
-          fpsSmooth   = Math.round(frameCount / ((timestamp - lastFpsTime) / 1000));
-          frameCount  = 0;
-          lastFpsTime = timestamp;
-        }
-        const srcLabel = state.textureSource === 'checker' ? 'checker (16×16)' : 'detail F (200×200)';
-        ui.stats.textContent = [
-          `source: ${srcLabel} · uvScale: ${state.uvScale.toFixed(1)} · FPS: ${fpsSmooth}`,
-          `TEXTURE_MIN_FILTER = ${GL_CONST_NAME[state.minFilter]}`,
-          `TEXTURE_MAG_FILTER = ${GL_CONST_NAME[state.magFilter]}`,
-          `TEXTURE_WRAP       = ${GL_CONST_NAME[state.wrap]}`,
-        ].join('\n');
+        // HUD: the current texture state and the frame rate.
+        const srcLabel = state.textureSource === 'checker' ? 'Checker 16×16' : 'Detail F 200×200';
+        ui.hudSource.textContent = srcLabel;
+        ui.hudMin.textContent  = GL_CONST_NAME[state.minFilter];
+        ui.hudMag.textContent  = GL_CONST_NAME[state.magFilter];
+        ui.hudWrap.textContent = GL_CONST_NAME[state.wrap];
+        ui.hudUv.textContent   = state.uvScale.toFixed(1);
+        ui.hudFps.textContent  = fpsSmooth;
 
         ui.uvScaleVal.textContent  = state.uvScale.toFixed(1);
         ui.distanceVal.textContent = state.distance.toFixed(1);
@@ -812,5 +929,6 @@ void main() {
       showError(error.message);
     }
   </script>
+
 </body>
 </html>
