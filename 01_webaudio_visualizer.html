@@ -1,1083 +1,903 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Web Audio API – Visualizer Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 2: Visualizer — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img { width: 120px; border-radius: 12px; flex-shrink: 0; }
-    .nb-header h1  { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2  { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p   { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a   { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    /* ── Pills ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Section divider inside card ── */
-    .card-section {
-      border-top: 1px solid #e0e0e0;
-      margin: 20px 0 16px;
-      padding-top: 16px;
-    }
-    .card-section-label {
-      font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: #888;
-      text-transform: uppercase;
-      margin-bottom: 12px;
-    }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 8px; }
+.demo-intro p:last-child { margin-bottom: 0; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-    .control-row label { min-width: 130px; font-weight: 500; font-size: 0.95rem; }
-    .control-row input[type=range] { flex: 1; min-width: 160px; accent-color: #1a73e8; }
-    .control-row select {
-      padding: 6px 10px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    .value-badge {
-      min-width: 72px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 0.92rem;
-      color: #555;
-    }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.sub-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 20px 0 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.sub-label:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+.sub-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
 
-    /* ── Toggle button groups ── */
-    .btn-group {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .tgl {
-      padding: 5px 12px;
-      border: 1px solid #ccc;
-      border-radius: 6px;
-      background: #fff;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      color: #444;
-      transition: background 0.12s, color 0.12s, border-color 0.12s;
-    }
-    .tgl.active {
-      background: #1a73e8;
-      border-color: #1a73e8;
-      color: #fff;
-    }
-    .tgl:hover:not(.active) { border-color: #1a73e8; color: #1a73e8; }
+/* ── Buttons ── */
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 6px; border: none; font-family: var(--mono); font-size: 13px; font-weight: 500; cursor: pointer; transition: opacity 0.15s, filter 0.15s, background 0.15s; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #0d0f14; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.12); }
+.btn-hold { background: rgba(251,146,60,0.15); color: var(--orange); border: 1px solid rgba(251,146,60,0.3); }
+.btn-hold:hover:not(:disabled) { background: rgba(251,146,60,0.25); }
+.btn-hold.held { background: var(--orange); color: #0d0f14; }
+.btn-danger { background: rgba(248,113,113,0.15); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+.btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.25); }
 
-    /* ── Source toggle ── */
-    .source-toggle {
-      display: flex;
-      gap: 0;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      overflow: hidden;
-      width: fit-content;
-      margin-bottom: 16px;
-    }
-    .src-btn {
-      padding: 8px 22px;
-      border: none;
-      background: #fff;
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      color: #555;
-      transition: background 0.12s, color 0.12s;
-    }
-    .src-btn.active { background: #1a73e8; color: #fff; }
-    .src-btn:first-child { border-right: 1px solid #ccc; }
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
 
-    /* ── Main action buttons ── */
-    .btn-row { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
-    .btn {
-      padding: 10px 28px;
-      border: none;
-      border-radius: 24px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn-start  { background: #1a73e8; color: #fff; }
-    .btn-stop   { background: #e53935; color: #fff; }
-    .btn-hold   { background: #f57c00; color: #fff; }
-    .btn-hold.held { background: #e65100; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* ── Pill toggle groups ── */
+.pill-group { display: inline-flex; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 24px; padding: 3px; gap: 2px; max-width: 100%; }
+.pill-group button { border: none; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 5px 14px; border-radius: 20px; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.pill-group button.active { background: var(--accent2); color: #0d0f14; font-weight: 500; }
+.pill-group button:hover:not(.active) { color: var(--text); }
+.pill-group button:disabled { opacity: 0.4; cursor: not-allowed; }
+.pill-group.inactive { opacity: 0.4; pointer-events: none; }
 
-    /* ── Canvas plots ── */
-    .plot-wrap {
-      margin-top: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-    .plot-container {
-      position: relative;
-    }
-    .plot-title {
-      font-size: 0.82rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: #888;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-    /* Canvas wrapper with left margin for Y-axis labels */
-    .canvas-outer {
-      position: relative;
-      display: flex;
-    }
-    .y-axis-label {
-      writing-mode: vertical-rl;
-      text-orientation: mixed;
-      transform: rotate(180deg);
-      font-size: 0.72rem;
-      color: #888;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-      margin-right: 6px;
-      white-space: nowrap;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .canvas-inner {
-      flex: 1;
-      position: relative;
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      border-radius: 6px;
-      background: #1e1e2e;
-    }
-    #scopeCanvas { height: 200px; }
-    #specCanvas  { height: 220px; }
-    .x-axis-label {
-      text-align: center;
-      font-size: 0.72rem;
-      color: #888;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-      margin-top: 4px;
-    }
+/* ── Waveform selector ── */
+.field-label { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 10px; display: block; }
+.mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mode-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); user-select: none; }
+.mode-card:hover { border-color: var(--accent); color: var(--text); }
+.mode-card.active { border-color: var(--accent2); background: rgba(167,139,250,0.08); color: var(--accent2); }
+.mode-card .mode-icon { font-size: 18px; display: block; margin-bottom: 4px; }
+.mode-card .mode-name { display: block; }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
+/* ── Input source ── */
+.source-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.source-row .field-label { margin: 0; }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 110px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-row .slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 90px; text-align: right; }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Mic note and error ── */
+.mic-note { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.6; margin-top: 12px; }
+.mic-error { font-size: 13px; color: var(--red); margin-top: 10px; }
 
-    /* ── Mic note ── */
-    #micNote {
-      display: none;
-      font-size: 0.88rem;
-      color: #777;
-      margin-top: 8px;
-      font-style: italic;
-    }
-    #oscControls { display: block; }
-    #micControls { display: none; }
-  </style>
+/* ── Plots ── */
+.plot-block + .plot-block { margin-top: 20px; }
+.plot-title { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.plot-canvas { display: block; width: 100%; height: 220px; border-radius: 10px; background: #07080d; border: 1px solid var(--border); }
+.plot-caption { font-family: var(--mono); font-size: 10px; color: var(--muted); text-align: center; margin-top: 6px; letter-spacing: 0.06em; }
+
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 18px; border-right: 1px solid var(--border); min-width: 110px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
+
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .mode-grid { grid-template-columns: repeat(2, 1fr); }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+  .slider-row label { min-width: 90px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
+    </div>
+    <div class="header-info">
       <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 01: Web Audio API &mdash; Demo: Visualizer</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
+      <h2>Chapter 01: Web Audio API</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
       </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
     </div>
-  </header>
+  </div>
+</header>
 
-  <!-- ── Intro ── -->
-  <h2 class="section">1. Visualizing Audio with AnalyserNode</h2>
-  <p>
-    The <strong>AnalyserNode</strong> is a pass-through node that exposes real-time analysis of the audio signal without modifying it. It provides two complementary views:
-  </p>
-  <ul style="margin: 0 0 12px 24px;">
-    <li><strong>Time domain</strong> — amplitude as a function of time, displayed as an oscilloscope. Data is retrieved with <code>getFloatTimeDomainData()</code>, returning values in the range [−1, +1].</li>
-    <li><strong>Frequency domain</strong> — magnitude spectrum computed via a Fast Fourier Transform (FFT). Data is retrieved with <code>getFloatFrequencyData()</code>, returning values in <strong>dBFS</strong> (decibels relative to full scale, where 0 dBFS is the maximum digital level).</li>
-  </ul>
-  <p>The signal chain used in this demo is:</p>
-  <div class="info-box">
-    <code>Source</code> (OscillatorNode or MediaStreamSource) &rarr; <code>GainNode</code> &rarr; <code>AnalyserNode</code> &rarr; <code>AudioContext.destination</code>
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="01_multimediaprogrammierung_webaudio.html">Chapter 01: Web Audio API</a>
+  <span>›</span>
+  Demo 2: Visualizer
+</nav>
+
+<main>
+
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 2 · Chapter 01</span>
+    <h1>Visualizer</h1>
+    <p>The <strong>AnalyserNode</strong> reads the audio signal without changing it and provides two views. The <strong>oscilloscope</strong> shows amplitude over time. The <strong>spectrum analyser</strong> shows how the signal's energy is distributed over frequency.</p>
+    <p>Choose an input, adjust the analysis settings and press Start. Both displays update in real time.</p>
+  </section>
+
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Input</div>
+    <div class="panel-body">
+
+      <div class="source-row">
+        <span class="field-label">Source</span>
+        <div class="pill-group" id="sourceGroup">
+          <button class="active" data-source="osc">Oscillator</button>
+          <button data-source="mic">Microphone</button>
+        </div>
+      </div>
+
+      <div id="oscControls">
+        <div style="margin-top:18px;">
+          <span class="field-label">Waveform</span>
+          <div class="mode-grid">
+            <div class="mode-card active" data-wave="sine"><span class="mode-icon">∿</span><span class="mode-name">Sine</span></div>
+            <div class="mode-card" data-wave="square"><span class="mode-icon">⊓</span><span class="mode-name">Square</span></div>
+            <div class="mode-card" data-wave="sawtooth"><span class="mode-icon">⋀</span><span class="mode-name">Sawtooth</span></div>
+            <div class="mode-card" data-wave="triangle"><span class="mode-icon">△</span><span class="mode-name">Triangle</span></div>
+          </div>
+        </div>
+        <div class="slider-row">
+          <label for="freq">Frequency</label>
+          <input type="range" id="freq" min="20" max="20000" value="440" step="1">
+          <span class="slider-val" id="freqVal">440 Hz</span>
+        </div>
+      </div>
+
+      <div id="micControls" hidden>
+        <p class="mic-note">Microphone input requires browser permission. Click Start to request access. The mic is analysed but not played back (avoids feedback), and echo cancellation / auto-gain are turned off so the signal stays unprocessed.</p>
+        <p class="mic-error" id="micError" hidden></p>
+      </div>
+
+      <div class="slider-row">
+        <label for="gain">Gain</label>
+        <input type="range" id="gain" min="0" max="2" value="1" step="0.01">
+        <span class="slider-val" id="gainVal">1.00</span>
+      </div>
+
+    </div>
   </div>
 
-  <hr />
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Analysis Settings</div>
+    <div class="panel-body">
 
-  <!-- ── Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>Select an input source, configure the analysis parameters, and press Start. Both plots update simultaneously in real time.</p>
-
-  <div class="demo-card">
-    <h3>Visualizer Controls</h3>
-
-    <!-- Source selection -->
-    <div class="card-section-label" style="margin-bottom:10px;">Input Source</div>
-    <div class="source-toggle">
-      <button class="src-btn active" id="srcOsc">Oscillator</button>
-      <button class="src-btn"        id="srcMic">Microphone</button>
-    </div>
-
-    <!-- Oscillator controls -->
-    <div id="oscControls">
-      <div class="control-row">
-        <label for="waveform">Waveform</label>
-        <select id="waveform">
-          <option value="sine">Sine</option>
-          <option value="square">Square</option>
-          <option value="sawtooth">Sawtooth</option>
-          <option value="triangle">Triangle</option>
-        </select>
+      <div class="sub-label">FFT size</div>
+      <div class="pill-group" id="fftGroup">
+        <button data-fft="256">256</button>
+        <button data-fft="512">512</button>
+        <button data-fft="1024">1024</button>
+        <button class="active" data-fft="2048">2048</button>
+        <button data-fft="4096">4096</button>
+        <button data-fft="8192">8192</button>
+        <button data-fft="16384">16384</button>
+        <button data-fft="32768">32768</button>
       </div>
-      <div class="control-row">
-        <label for="freq">Frequency</label>
-        <input type="range" id="freq" min="20" max="20000" value="440" step="1" />
-        <span class="value-badge" id="freqVal">440 Hz</span>
+      <p class="sub-hint">Larger FFT sizes give finer frequency resolution and a longer analysis window.</p>
+
+      <div class="slider-row">
+        <label for="smooth">Smoothing</label>
+        <input type="range" id="smooth" min="0" max="0.95" value="0.3" step="0.05">
+        <span class="slider-val" id="smoothVal">0.30</span>
       </div>
-    </div>
+      <p class="sub-hint">Averages the spectrum over successive frames. 0 shows every frame as it is, with a jittery trace. Values close to 1 give a steadier curve that reacts more slowly. Smoothing does not affect the oscilloscope.</p>
 
-    <!-- Microphone controls -->
-    <div id="micControls">
-      <p id="micNote" style="display:block; font-size:0.88rem; color:#777; font-style:italic; margin-bottom:8px;">
-        Microphone input requires browser permission. Click Start to request access. The mic is analysed but not played back (avoids feedback), and echo cancellation / auto-gain are turned off so the signal stays unprocessed.
-      </p>
-    </div>
-
-    <!-- Gain -->
-    <div class="control-row">
-      <label for="gain">Gain</label>
-      <input type="range" id="gain" min="0" max="2" value="1" step="0.01" />
-      <span class="value-badge" id="gainVal">1.00</span>
-    </div>
-
-    <!-- FFT Size -->
-    <div class="card-section">
-      <div class="card-section-label">FFT Size &nbsp;<span style="font-weight:400;color:#aaa;font-size:0.78rem;">(frequency resolution = f<sub>s</sub> / fftSize per bin)</span></div>
-      <div class="btn-group" id="fftGroup">
-        <button class="tgl" data-fft="256">256</button>
-        <button class="tgl" data-fft="512">512</button>
-        <button class="tgl" data-fft="1024">1024</button>
-        <button class="tgl active" data-fft="2048">2048</button>
-        <button class="tgl" data-fft="4096">4096</button>
-        <button class="tgl" data-fft="8192">8192</button>
-        <button class="tgl" data-fft="16384">16384</button>
-        <button class="tgl" data-fft="32768">32768</button>
-      </div>
-      <div id="fftInfo" style="font-size:0.85rem;color:#666;margin:10px 0 0;"></div>
-      <div class="control-row" style="margin:10px 0 0;">
-        <label for="smooth">Spectrum smoothing</label>
-        <input type="range" id="smooth" min="0" max="0.95" value="0.3" step="0.05" />
-        <span class="value-badge" id="smoothVal">0.30</span>
-      </div>
-      <div style="font-size:0.82rem;color:#666;margin:6px 0 0;">Averages every frequency bin over successive frames. <strong>0</strong> = raw FFT, instant but flickery; <strong>closer to 1</strong> = steadier curve, slower to react. Affects the spectrum only. See <a href="#concept-smoothing" style="color:#1a73e8;">Key Concepts</a>.</div>
-    </div>
-
-    <!-- Oscilloscope settings -->
-    <div class="card-section">
-      <div class="card-section-label">Oscilloscope — Time Window</div>
-      <div class="control-row">
+      <div class="sub-label">Oscilloscope time window</div>
+      <div class="slider-row" style="margin-top:0;">
         <label for="timeWin">Window</label>
-        <input type="range" id="timeWin" min="0" max="1000" value="468" step="1" />
-        <span class="value-badge" id="timeWinVal">20 ms</span>
+        <input type="range" id="timeWin" min="0" max="1000" value="468" step="1">
+        <span class="slider-val" id="timeWinVal">20 ms</span>
       </div>
-      <div class="btn-group" id="windowGroup">
-        <button class="tgl" data-win="5">5 ms</button>
-        <button class="tgl" data-win="10">10 ms</button>
-        <button class="tgl active" data-win="20">20 ms</button>
-        <button class="tgl" data-win="50">50 ms</button>
-        <button class="tgl" data-win="100">100 ms</button>
-        <button class="tgl" data-win="200">200 ms</button>
-        <button class="tgl" data-win="500">500 ms</button>
+      <div class="pill-group" id="windowGroup" style="margin-top:12px;">
+        <button data-win="5">5 ms</button>
+        <button data-win="10">10 ms</button>
+        <button class="active" data-win="20">20 ms</button>
+        <button data-win="50">50 ms</button>
+        <button data-win="100">100 ms</button>
+        <button data-win="200">200 ms</button>
+        <button data-win="500">500 ms</button>
       </div>
-      <div style="font-size:0.78rem;color:#888;font-weight:600;margin:12px 0 6px;">Trigger</div>
-      <div class="btn-group" id="trigGroup">
-        <button class="tgl active" data-trig="on">Rising edge</button>
-        <button class="tgl" data-trig="off">Free-run (latest samples)</button>
-      </div>
-    </div>
 
-    <!-- Spectrum settings -->
-    <div class="card-section">
-      <div class="card-section-label">Spectrum — Frequency Axis</div>
-      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
+      <div class="sub-label">Oscilloscope trigger</div>
+      <div class="pill-group" id="trigGroup">
+        <button class="active" data-trig="on">Rising edge</button>
+        <button data-trig="off">Free-run</button>
+      </div>
+      <p class="sub-hint">The rising-edge trigger locks the waveform to the same point in each period, so it stays still on screen. Free-run shows the newest samples instead.</p>
+
+      <div class="sub-label">Spectrum frequency axis</div>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
         <div>
-          <div style="font-size:0.78rem;color:#888;font-weight:600;margin-bottom:6px;">Scale</div>
-          <div class="btn-group" id="scaleGroup">
-            <button class="tgl active" data-scale="log">Logarithmic</button>
-            <button class="tgl" data-scale="lin">Linear</button>
+          <span class="field-label">Scale</span>
+          <div class="pill-group" id="scaleGroup">
+            <button class="active" data-scale="log">Logarithmic</button>
+            <button data-scale="lin">Linear</button>
           </div>
         </div>
-        <div>
-          <div style="font-size:0.78rem;color:#888;font-weight:600;margin-bottom:6px;">Markers</div>
-          <div class="btn-group" id="markerGroup">
-            <button class="tgl active" data-marker="decade">Decade</button>
-            <button class="tgl" data-marker="octave">Octave</button>
+        <div id="markerWrap">
+          <span class="field-label">Markers</span>
+          <div class="pill-group" id="markerGroup">
+            <button class="active" data-marker="decade">Decade</button>
+            <button data-marker="octave">Octave</button>
           </div>
         </div>
       </div>
 
-      <div class="card-section-label" style="margin-top:12px;">dBFS Floor</div>
-      <div class="control-row" style="margin-bottom:0;">
-        <label for="dbFloor" style="min-width:80px;">Floor</label>
-        <input type="range" id="dbFloor" min="-120" max="-40" value="-96" step="1" />
-        <span class="value-badge" id="dbFloorVal">−96 dBFS</span>
-      </div>
-    </div>
-
-    <!-- Action buttons -->
-    <div class="btn-row">
-      <button class="btn btn-start" id="btnStart">▶ Start</button>
-      <button class="btn btn-stop"  id="btnStop"  disabled>■ Stop</button>
-      <button class="btn btn-hold"  id="btnHold"  disabled>⏸ Hold</button>
-    </div>
-
-    <!-- Plots -->
-    <div class="plot-wrap">
-
-      <!-- Oscilloscope -->
-      <div class="plot-container">
-        <div class="plot-title">Oscilloscope</div>
-        <div class="canvas-outer">
-          <div class="y-axis-label">Amplitude</div>
-          <div class="canvas-inner">
-            <canvas id="scopeCanvas" width="800" height="200"></canvas>
-          </div>
-        </div>
-        <div class="x-axis-label">Time (ms)</div>
-      </div>
-
-      <!-- Spectrum -->
-      <div class="plot-container">
-        <div class="plot-title">Spectrum Analyzer</div>
-        <div class="canvas-outer">
-          <div class="y-axis-label">Magnitude (dBFS)</div>
-          <div class="canvas-inner">
-            <canvas id="specCanvas" width="800" height="220"></canvas>
-          </div>
-        </div>
-        <div class="x-axis-label">Frequency (Hz)</div>
+      <div class="slider-row">
+        <label for="dbFloor">dBFS floor</label>
+        <input type="range" id="dbFloor" min="-120" max="-40" value="-96" step="1">
+        <span class="slider-val" id="dbFloorVal">−96 dBFS</span>
       </div>
 
     </div>
   </div>
 
-  <hr />
-
-  <h2 class="section">3. Key Concepts</h2>
-  <p>
-    <strong>FFT size and resolution trade-off:</strong> The frequency resolution is <em>f<sub>s</sub> / N</em> Hz per bin, where <em>f<sub>s</sub></em> = the sample rate (typically 44 100 or 48 000 Hz) and <em>N</em> is the FFT size. At N = 2048 this gives ≈ 21.5 Hz/bin; at N = 32768 it drops to ≈ 1.35 Hz/bin. A larger FFT also captures a longer time window — the two are inseparable (time–frequency uncertainty principle).
-  </p>
-  <p>
-    <strong>dBFS:</strong> <code>getFloatFrequencyData()</code> returns values in decibels relative to full scale. 0 dBFS represents the maximum representable digital level. Typical noise floors are around −90 to −96 dBFS for a 16-bit system.
-  </p>
-  <p>
-    <strong>Logarithmic frequency axis:</strong> Human pitch perception is approximately logarithmic — each octave doubles the frequency. A log-frequency axis maps each octave to equal horizontal space, which matches auditory experience. A linear axis compresses low frequencies and expands high ones.
-  </p>
-  <p>
-    <strong id="concept-smoothing">Spectrum smoothing:</strong> A single FFT frame is noisy: even for a steady signal, each frame comes out slightly different, so the raw spectrum flickers. The AnalyserNode can average the spectrum over time through its <code>smoothingTimeConstant</code> (0 to 1). For every bin it computes <em>S<sub>new</sub> = &tau; &middot; S<sub>old</sub> + (1 &minus; &tau;) &middot; |X|</em>, where |X| is the magnitude from the newest FFT frame and &tau; is the smoothing value (the averaging is done on linear magnitudes, then converted to dB). At &tau; = 0 you see every frame as it is: the fastest response, but a jittery trace. As &tau; approaches 1 the old value dominates: the curve is calm and easy to read, but peaks rise and fall slowly. The update runs once per drawn frame, so at 60 frames per second &tau; = 0.8 needs roughly 5 frames (&asymp; 80 ms) to follow a change and &tau; = 0.95 roughly 20 frames (&asymp; 330 ms). Smoothing does not change the frequency resolution (that is set by the FFT size) and does not affect the oscilloscope. Use low values to watch transients, such as a changing frequency or a plucked string, and high values to read a steady tone or the noise floor.
-  </p>
-  <p>
-    <strong>Oscilloscope time window:</strong> The scope reads its own analyser with the maximum buffer (32768 samples, about 743 ms at 44.1 kHz), so the window you choose is independent of the FFT size. Short windows show individual periods; long windows show envelopes and slow modulations.
-  </p>
-  <p>
-    <strong>Oscilloscope trigger:</strong> The display uses a rising-edge zero-crossing trigger to stabilize the waveform. Without it, the buffer start point shifts each frame and the waveform appears to scroll or jitter. A small hysteresis ignores noise near zero, and Free-run mode skips the trigger and simply shows the newest samples.
-  </p>
-
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode" target="_blank">AnalyserNode — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatFrequencyData" target="_blank">getFloatFrequencyData — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatTimeDomainData" target="_blank">getFloatTimeDomainData — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank">getUserMedia — MDN &#8599;</a>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnStart">▶ Start</button>
+    <button class="btn btn-hold" id="btnHold" disabled>⏸ Hold</button>
+    <button class="btn btn-danger" id="btnStop" disabled>■ Stop</button>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo: Visualizer<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+  <div class="plot-block" style="margin-top:28px;">
+    <div class="plot-title">Oscilloscope</div>
+    <canvas class="plot-canvas" id="scopeCanvas"></canvas>
+    <div class="plot-caption">Time (ms)</div>
+  </div>
 
-  <!-- ── JavaScript ── -->
-  <script>
-    /* ── Constants ── */
-    let SAMPLE_RATE = 44100;   // replaced by audioCtx.sampleRate on Start
-    let NYQUIST     = SAMPLE_RATE / 2;
+  <div class="plot-block" style="margin-top:24px;">
+    <div class="plot-title">Spectrum analyser</div>
+    <canvas class="plot-canvas" id="specCanvas" style="height:240px;"></canvas>
+    <div class="plot-caption">Frequency (Hz)</div>
+  </div>
 
-    /* ── State ── */
-    let audioCtx    = null;
-    let sourceNode  = null;   // OscillatorNode or MediaStreamAudioSourceNode
-    let micStream   = null;
-    let gainNode    = null;
-    let analyser    = null;
-    let rafId       = null;
-    let held        = false;
-    let inputMode   = 'osc';  // 'osc' | 'mic'
-    let fftSize     = 2048;
-    let timeWindowMs = 20;
-    let freqScale   = 'log';  // 'log' | 'lin'
-    let markerMode  = 'decade'; // 'decade' | 'octave'
-    let dbFloor     = -96;
-    let scopeAnalyser = null, outGain = null;   // dedicated scope analyser (always max FFT) + speaker gain
-    let smoothing = 0.3, triggerOn = true;
-    let timeBuf = null, freqBuf = null;          // reused every frame (no per-frame allocation)
-    let scopeW = 800, scopeH = 200, specW = 800, specH = 220;
-    const MAX_SCOPE_FFT = 32768;                 // ~743 ms @ 44.1 kHz
+  <div class="hud-strip" style="margin-top:24px;">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Source</span>
+      <span class="hud-cell-val" id="hudSource">Oscillator</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">FFT size</span>
+      <span class="hud-cell-val purple" id="hudFft">2048</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Analysis window</span>
+      <span class="hud-cell-val green" id="hudWindow">46.4 ms</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Resolution</span>
+      <span class="hud-cell-val orange" id="hudRes">21.53 Hz/bin</span>
+    </div>
+  </div>
 
-    /* ── DOM refs ── */
-    const btnStart    = document.getElementById('btnStart');
-    const btnStop     = document.getElementById('btnStop');
-    const btnHold     = document.getElementById('btnHold');
-    const freqSlider  = document.getElementById('freq');
-    const gainSlider  = document.getElementById('gain');
-    const freqValEl   = document.getElementById('freqVal');
-    const gainValEl   = document.getElementById('gainVal');
-    const dbFloorEl   = document.getElementById('dbFloor');
-    const dbFloorValEl= document.getElementById('dbFloorVal');
-    const waveSelect  = document.getElementById('waveform');
-    const srcOscBtn   = document.getElementById('srcOsc');
-    const srcMicBtn   = document.getElementById('srcMic');
-    const oscControls = document.getElementById('oscControls');
-    const micControls = document.getElementById('micControls');
-    const scopeCanvas = document.getElementById('scopeCanvas');
-    const specCanvas  = document.getElementById('specCanvas');
-    const sCtx        = scopeCanvas.getContext('2d');
-    const fCtx        = specCanvas.getContext('2d');
+  <div class="panel">
+    <div class="panel-header"><span class="dot green"></span>Reading the Displays</div>
+    <div class="panel-body">
+      <p><strong>Frequency resolution.</strong> Each bin of the spectrum is the sample rate divided by the FFT size. A larger FFT resolves closer frequencies but covers a longer slice of time, so the two trade off against each other.</p>
+      <p><strong>dBFS.</strong> Spectrum magnitudes are given in decibels relative to full scale, where 0 dBFS is the largest digital level. Quiet components sit lower on the axis, and the floor sets how far down the display reaches.</p>
+      <p><strong>Logarithmic axis.</strong> Pitch is perceived roughly logarithmically, so each octave occupies the same width on a logarithmic axis. A linear axis compresses the low frequencies.</p>
+    </div>
+  </div>
 
-    /* ── Plot margins ── */
-    const SCOPE_MARGIN = { top: 12, right: 16, bottom: 32, left: 52 };
-    const SPEC_MARGIN  = { top: 12, right: 16, bottom: 36, left: 52 };
+  <div>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode" target="_blank" rel="noopener">AnalyserNode – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatFrequencyData" target="_blank" rel="noopener">getFloatFrequencyData – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatTimeDomainData" target="_blank" rel="noopener">getFloatTimeDomainData – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" rel="noopener">getUserMedia – MDN &#8599;</a>
+  </div>
 
-    /* ── Source toggle ── */
-    srcOscBtn.addEventListener('click', () => {
-      if (inputMode === 'osc') return;
-      inputMode = 'osc';
-      srcOscBtn.classList.add('active');
-      srcMicBtn.classList.remove('active');
-      oscControls.style.display = 'block';
-      micControls.style.display = 'none';
-      if (audioCtx) rebuildSource();
-    });
-    srcMicBtn.addEventListener('click', () => {
-      if (inputMode === 'mic') return;
-      inputMode = 'mic';
-      srcMicBtn.classList.add('active');
-      srcOscBtn.classList.remove('active');
-      oscControls.style.display = 'none';
-      micControls.style.display = 'block';
-      if (audioCtx) rebuildSource();
-    });
+</main>
 
-    /* ── Slider listeners ── */
-    freqSlider.addEventListener('input', () => {
-      const f = Number(freqSlider.value);
-      freqValEl.textContent = f >= 1000 ? (f/1000).toFixed(2) + ' kHz' : f + ' Hz';
-      if (sourceNode && inputMode === 'osc') {
-        sourceNode.frequency.setTargetAtTime(f, audioCtx.currentTime, 0.01);
-      }
-    });
-    gainSlider.addEventListener('input', () => {
-      gainValEl.textContent = Number(gainSlider.value).toFixed(2);
-      if (gainNode) gainNode.gain.setTargetAtTime(Number(gainSlider.value), audioCtx.currentTime, 0.01);
-    });
-    waveSelect.addEventListener('change', () => {
-      if (sourceNode && inputMode === 'osc') sourceNode.type = waveSelect.value;
-    });
-    dbFloorEl.addEventListener('input', () => {
-      dbFloor = Number(dbFloorEl.value);
-      dbFloorValEl.textContent = dbFloor + ' dBFS';
-    });
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo 2: Visualizer<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
 
-    /* ── Toggle groups ── */
-    function bindToggleGroup(groupId, callback) {
-      document.getElementById(groupId).addEventListener('click', e => {
-        const btn = e.target.closest('.tgl');
-        if (!btn) return;
-        document.querySelectorAll('#' + groupId + ' .tgl').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        callback(btn);
+<script>
+const SCOPE_MARGIN = { top: 12, right: 16, bottom: 32, left: 52 };
+const SPEC_MARGIN  = { top: 12, right: 16, bottom: 36, left: 52 };
+const MAX_SCOPE_FFT = 32768;
+const DB_CEIL = 0;
+const TICK_FONT = '11px "IBM Plex Mono", monospace';
+const TICK_COLOR = '#5a6175';
+
+let SAMPLE_RATE = 44100;
+let NYQUIST = SAMPLE_RATE / 2;
+
+let audioCtx = null, sourceNode = null, micStream = null;
+let gainNode = null, analyser = null, scopeAnalyser = null, outGain = null;
+let rafId = null;
+let held = false;
+let inputMode = 'osc';
+let fftSize = 2048;
+let timeWindowMs = 20;
+let freqScale = 'log';
+let markerMode = 'decade';
+let dbFloor = -96;
+let smoothing = 0.3;
+let triggerOn = true;
+let waveType = 'sine';
+let timeBuf = null, freqBuf = null;
+let scopeW = 800, scopeH = 200, specW = 800, specH = 220;
+
+const btnStart    = document.getElementById('btnStart');
+const btnStop     = document.getElementById('btnStop');
+const btnHold     = document.getElementById('btnHold');
+const freqSlider  = document.getElementById('freq');
+const gainSlider  = document.getElementById('gain');
+const freqValEl   = document.getElementById('freqVal');
+const gainValEl   = document.getElementById('gainVal');
+const dbFloorEl   = document.getElementById('dbFloor');
+const dbFloorValEl = document.getElementById('dbFloorVal');
+const oscControls = document.getElementById('oscControls');
+const micControls = document.getElementById('micControls');
+const micError    = document.getElementById('micError');
+const scopeCanvas = document.getElementById('scopeCanvas');
+const specCanvas  = document.getElementById('specCanvas');
+const sCtx        = scopeCanvas.getContext('2d');
+const fCtx        = specCanvas.getContext('2d');
+
+const hudSource = document.getElementById('hudSource');
+const hudFft    = document.getElementById('hudFft');
+const hudWindow = document.getElementById('hudWindow');
+const hudRes    = document.getElementById('hudRes');
+
+const timeWinEl    = document.getElementById('timeWin');
+const timeWinValEl = document.getElementById('timeWinVal');
+
+function setGroupActive(groupId, btn) {
+  document.querySelectorAll('#' + groupId + ' button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function bindGroup(groupId, callback) {
+  document.getElementById(groupId).addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    setGroupActive(groupId, btn);
+    callback(btn);
+  });
+}
+
+/* ── Input source ── */
+function setInputMode(mode) {
+  inputMode = mode;
+  oscControls.style.display = mode === 'osc' ? 'block' : 'none';
+  micControls.hidden = mode !== 'mic';
+  micError.hidden = true;
+  hudSource.textContent = mode === 'osc' ? 'Oscillator' : 'Microphone';
+  if (audioCtx) rebuildSource();
+}
+
+bindGroup('sourceGroup', btn => setInputMode(btn.dataset.source));
+
+document.querySelectorAll('.mode-card').forEach(el => {
+  el.addEventListener('click', () => {
+    waveType = el.dataset.wave;
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c === el));
+    if (sourceNode && inputMode === 'osc') sourceNode.type = waveType;
+  });
+});
+
+/* ── Sliders ── */
+freqSlider.addEventListener('input', () => {
+  const f = Number(freqSlider.value);
+  freqValEl.textContent = f >= 1000 ? (f / 1000).toFixed(2) + ' kHz' : f + ' Hz';
+  if (sourceNode && inputMode === 'osc') sourceNode.frequency.setTargetAtTime(f, audioCtx.currentTime, 0.01);
+});
+
+gainSlider.addEventListener('input', () => {
+  gainValEl.textContent = Number(gainSlider.value).toFixed(2);
+  if (gainNode) gainNode.gain.setTargetAtTime(Number(gainSlider.value), audioCtx.currentTime, 0.01);
+});
+
+dbFloorEl.addEventListener('input', () => {
+  dbFloor = Number(dbFloorEl.value);
+  dbFloorValEl.textContent = dbFloor + ' dBFS';
+});
+
+document.getElementById('smooth').addEventListener('input', e => {
+  smoothing = Number(e.target.value);
+  document.getElementById('smoothVal').textContent = smoothing.toFixed(2);
+  if (analyser) analyser.smoothingTimeConstant = smoothing;
+});
+
+/* ── Analysis settings ── */
+function updateFftInfo() {
+  const windowMs = fftSize / SAMPLE_RATE * 1000;
+  const res = SAMPLE_RATE / fftSize;
+  hudFft.textContent = fftSize;
+  hudWindow.textContent = windowMs.toFixed(1) + ' ms';
+  hudRes.textContent = res.toFixed(2) + ' Hz/bin';
+}
+
+bindGroup('fftGroup', btn => {
+  fftSize = Number(btn.dataset.fft);
+  if (analyser) analyser.fftSize = fftSize;
+  updateFftInfo();
+});
+
+const showWindow = () => {
+  timeWinValEl.textContent = (timeWindowMs < 10 ? timeWindowMs.toFixed(1) : Math.round(timeWindowMs)) + ' ms';
+};
+
+timeWinEl.addEventListener('input', () => {
+  timeWindowMs = Math.pow(600, timeWinEl.value / 1000);
+  document.querySelectorAll('#windowGroup button').forEach(b => b.classList.remove('active'));
+  showWindow();
+});
+
+bindGroup('windowGroup', btn => {
+  timeWindowMs = Number(btn.dataset.win);
+  timeWinEl.value = Math.round(1000 * Math.log(timeWindowMs) / Math.log(600));
+  showWindow();
+});
+
+bindGroup('trigGroup', btn => { triggerOn = btn.dataset.trig === 'on'; });
+
+bindGroup('scaleGroup', btn => {
+  freqScale = btn.dataset.scale;
+  const mw = document.getElementById('markerWrap');
+  mw.classList.toggle('inactive', freqScale === 'lin');
+});
+
+bindGroup('markerGroup', btn => { markerMode = btn.dataset.marker; });
+
+/* ── Start / Stop / Hold ── */
+btnStart.addEventListener('click', async () => {
+  teardown();
+
+  audioCtx = new AudioContext({ latencyHint: 'interactive' });
+  SAMPLE_RATE = audioCtx.sampleRate;
+  NYQUIST = SAMPLE_RATE / 2;
+  updateFftInfo();
+
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = Number(gainSlider.value);
+
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = fftSize;
+  analyser.smoothingTimeConstant = smoothing;
+
+  scopeAnalyser = audioCtx.createAnalyser();
+  scopeAnalyser.fftSize = MAX_SCOPE_FFT;
+  scopeAnalyser.smoothingTimeConstant = 0;
+
+  outGain = audioCtx.createGain();
+  outGain.gain.value = inputMode === 'osc' ? 1 : 0;
+
+  gainNode.connect(analyser);
+  gainNode.connect(scopeAnalyser);
+  gainNode.connect(outGain);
+  outGain.connect(audioCtx.destination);
+
+  await buildSource();
+
+  btnStart.disabled = true;
+  btnStop.disabled = false;
+  btnHold.disabled = false;
+  setHeld(false);
+  startDrawLoop();
+});
+
+btnStop.addEventListener('click', () => {
+  teardown();
+  cancelAnimationFrame(rafId);
+  rafId = null;
+  clearPlots();
+  btnStart.disabled = false;
+  btnStop.disabled = true;
+  btnHold.disabled = true;
+  setHeld(false);
+});
+
+function setHeld(value) {
+  held = value;
+  btnHold.classList.toggle('held', held);
+  btnHold.textContent = held ? '▶ Resume' : '⏸ Hold';
+}
+
+btnHold.addEventListener('click', () => setHeld(!held));
+
+/* ── Sources ── */
+async function buildSource() {
+  micError.hidden = true;
+  if (inputMode === 'osc') {
+    const osc = audioCtx.createOscillator();
+    osc.type = waveType;
+    osc.frequency.value = Number(freqSlider.value);
+    osc.connect(gainNode);
+    osc.start();
+    sourceNode = osc;
+  } else {
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        video: false
       });
+      const micSrc = audioCtx.createMediaStreamSource(micStream);
+      micSrc.connect(gainNode);
+      sourceNode = micSrc;
+    } catch (err) {
+      micError.textContent = 'Microphone access denied or unavailable: ' + err.message;
+      micError.hidden = false;
     }
+  }
+}
 
-    bindToggleGroup('fftGroup', btn => {
-      fftSize = Number(btn.dataset.fft);
-      if (analyser) analyser.fftSize = fftSize;
-      updateFftInfo();
-    });
+async function rebuildSource() {
+  if (outGain) outGain.gain.setTargetAtTime(inputMode === 'osc' ? 1 : 0, audioCtx.currentTime, 0.01);
+  if (sourceNode) {
+    try { sourceNode.disconnect(); } catch (e) {}
+    if (inputMode !== 'mic' && sourceNode.stop) sourceNode.stop();
+  }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  sourceNode = null;
+  await buildSource();
+}
 
-    const timeWinEl    = document.getElementById('timeWin');
-    const timeWinValEl = document.getElementById('timeWinVal');
-    const showWin = () => {
-      timeWinValEl.textContent = (timeWindowMs < 10 ? timeWindowMs.toFixed(1) : Math.round(timeWindowMs)) + ' ms';
-    };
-    // log-scaled slider: 1 ms … 600 ms
-    timeWinEl.addEventListener('input', () => {
-      timeWindowMs = Math.pow(600, timeWinEl.value / 1000);
-      document.querySelectorAll('#windowGroup .tgl').forEach(b => b.classList.remove('active'));
-      showWin();
-    });
-    bindToggleGroup('windowGroup', btn => {
-      timeWindowMs = Number(btn.dataset.win);
-      timeWinEl.value = Math.round(1000 * Math.log(timeWindowMs) / Math.log(600));
-      showWin();
-    });
-    bindToggleGroup('trigGroup', btn => { triggerOn = btn.dataset.trig === 'on'; });
-    document.getElementById('smooth').addEventListener('input', e => {
-      smoothing = Number(e.target.value);
-      document.getElementById('smoothVal').textContent = smoothing.toFixed(2);
-      if (analyser) analyser.smoothingTimeConstant = smoothing;
-    });
-    function updateFftInfo() {
-      document.getElementById('fftInfo').textContent =
-        'Analysis window: ' + (fftSize / SAMPLE_RATE * 1000).toFixed(1) + ' ms  ·  Resolution: ' +
-        (SAMPLE_RATE / fftSize).toFixed(2) + ' Hz/bin';
+function teardown() {
+  if (sourceNode) {
+    try { sourceNode.disconnect(); } catch (e) {}
+    if (sourceNode.stop) try { sourceNode.stop(); } catch (e) {}
+    sourceNode = null;
+  }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  analyser = null; scopeAnalyser = null; outGain = null; gainNode = null;
+}
+
+/* ── Draw loop ── */
+function startDrawLoop() {
+  const loop = () => {
+    rafId = requestAnimationFrame(loop);
+    if (!analyser || !scopeAnalyser || held) return;
+
+    if (!timeBuf || timeBuf.length !== scopeAnalyser.fftSize) timeBuf = new Float32Array(scopeAnalyser.fftSize);
+    if (!freqBuf || freqBuf.length !== analyser.frequencyBinCount) freqBuf = new Float32Array(analyser.frequencyBinCount);
+    scopeAnalyser.getFloatTimeDomainData(timeBuf);
+    analyser.getFloatFrequencyData(freqBuf);
+
+    drawScope(timeBuf);
+    drawSpectrum(freqBuf);
+  };
+  loop();
+}
+
+/* ── Helpers ── */
+function freqToX(f, W, ml, mr) {
+  const plotW = W - ml - mr;
+  if (freqScale === 'log') {
+    const minLog = Math.log10(20);
+    const maxLog = Math.log10(NYQUIST);
+    return ml + (Math.log10(Math.max(f, 20)) - minLog) / (maxLog - minLog) * plotW;
+  }
+  return ml + (f / NYQUIST) * plotW;
+}
+
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+}
+
+function findTrigger(data, n) {
+  const end = data.length - n;
+  if (!triggerOn) return end;
+  const from = end - Math.min(end, Math.floor(SAMPLE_RATE * 0.06));
+  let peak = 0;
+  for (let i = from; i < data.length; i += 4) peak = Math.max(peak, Math.abs(data[i]));
+  if (peak < 0.003) return end;
+  const h = peak * 0.1;
+  let armed = false;
+  for (let i = from; i < end; i++) {
+    if (data[i] < -h) armed = true;
+    else if (armed && data[i] >= 0) return i;
+  }
+  return end;
+}
+
+/* ── Oscilloscope ── */
+function drawScope(data) {
+  const W = scopeW, H = scopeH;
+  const ml = SCOPE_MARGIN.left, mr = SCOPE_MARGIN.right;
+  const mt = SCOPE_MARGIN.top,  mb = SCOPE_MARGIN.bottom;
+  const plotW = W - ml - mr, plotH = H - mt - mb;
+
+  sCtx.fillStyle = '#07080d';
+  sCtx.fillRect(0, 0, W, H);
+
+  const samplesToShow = Math.min(
+    Math.max(2, Math.floor((timeWindowMs / 1000) * SAMPLE_RATE)),
+    data.length
+  );
+  const triggerIdx = findTrigger(data, samplesToShow);
+
+  sCtx.font = TICK_FONT;
+  sCtx.fillStyle = TICK_COLOR;
+
+  [-1, -0.5, 0, 0.5, 1].forEach(amp => {
+    const y = mt + plotH * (1 - (amp + 1) / 2);
+    sCtx.strokeStyle = amp === 0 ? 'rgba(154,154,176,0.35)' : 'rgba(154,154,176,0.12)';
+    sCtx.lineWidth = amp === 0 ? 1.5 : 1;
+    sCtx.beginPath(); sCtx.moveTo(ml, y); sCtx.lineTo(W - mr, y); sCtx.stroke();
+    sCtx.textAlign = 'right';
+    sCtx.fillText(amp.toFixed(1), ml - 6, y + 4);
+  });
+
+  const tickMs = niceStep(timeWindowMs / 8);
+  for (let t = 0; t <= timeWindowMs + 1e-9; t += tickMs) {
+    const x = ml + (t / timeWindowMs) * plotW;
+    sCtx.strokeStyle = 'rgba(154,154,176,0.10)';
+    sCtx.lineWidth = 1;
+    sCtx.beginPath(); sCtx.moveTo(x, mt); sCtx.lineTo(x, H - mb); sCtx.stroke();
+    sCtx.textAlign = 'center';
+    sCtx.fillText(+t.toFixed(3) + '', x, H - mb + 14);
+  }
+
+  sCtx.strokeStyle = 'rgba(154,154,176,0.3)';
+  sCtx.lineWidth = 1;
+  sCtx.strokeRect(ml, mt, plotW, plotH);
+
+  sCtx.lineWidth = 2;
+  sCtx.strokeStyle = '#4f9cf9';
+  sCtx.beginPath();
+  const yOf = v => mt + plotH * (1 - (Math.max(-1, Math.min(1, v)) + 1) / 2);
+  if (samplesToShow > plotW * 2) {
+    const per = samplesToShow / plotW;
+    for (let px = 0; px < plotW; px++) {
+      const a = triggerIdx + Math.floor(px * per), b = triggerIdx + Math.floor((px + 1) * per);
+      let lo = Infinity, hi = -Infinity;
+      for (let k = a; k < b; k++) { const v = data[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (lo === Infinity) continue;
+      sCtx.moveTo(ml + px + 0.5, yOf(hi));
+      sCtx.lineTo(ml + px + 0.5, yOf(lo));
     }
-
-    bindToggleGroup('scaleGroup', btn => {
-      freqScale = btn.dataset.scale;
-      const mg = document.getElementById('markerGroup');   // decade/octave only apply to the log axis
-      mg.style.opacity = freqScale === 'lin' ? 0.4 : 1;
-      mg.style.pointerEvents = freqScale === 'lin' ? 'none' : '';
-    });
-
-    bindToggleGroup('markerGroup', btn => {
-      markerMode = btn.dataset.marker;
-    });
-
-    /* ── Start ── */
-    btnStart.addEventListener('click', async () => {
-      if (audioCtx) { audioCtx.close(); audioCtx = null; }
-
-      audioCtx = new AudioContext({ latencyHint: 'interactive' });
-      SAMPLE_RATE = audioCtx.sampleRate; NYQUIST = SAMPLE_RATE / 2;
-      updateFftInfo();
-      gainNode = audioCtx.createGain();
-      gainNode.gain.value = Number(gainSlider.value);
-
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = fftSize;
-      analyser.smoothingTimeConstant = smoothing;
-      scopeAnalyser = audioCtx.createAnalyser();          // time-domain only, decoupled from spectrum FFT size
-      scopeAnalyser.fftSize = MAX_SCOPE_FFT;
-      scopeAnalyser.smoothingTimeConstant = 0;
-      outGain = audioCtx.createGain();                    // speaker path: audible for oscillator, muted for mic
-      outGain.gain.value = inputMode === 'osc' ? 1 : 0;
-
-      gainNode.connect(analyser);
-      gainNode.connect(scopeAnalyser);
-      gainNode.connect(outGain);
-      outGain.connect(audioCtx.destination);
-      // analysers are passive taps; only outGain reaches the speakers
-
-      await buildSource();
-
-      btnStart.disabled = true;
-      btnStop.disabled  = false;
-      btnHold.disabled  = false;
-      held = false;
-      btnHold.classList.remove('held');
-      btnHold.textContent = '⏸ Hold';
-
-      startDrawLoop();
-    });
-
-    /* ── Stop ── */
-    btnStop.addEventListener('click', () => {
-      teardown();
-      cancelAnimationFrame(rafId);
-      rafId = null;
-      clearPlots();
-      btnStart.disabled = false;
-      btnStop.disabled  = true;
-      btnHold.disabled  = true;
-      held = false;
-      btnHold.classList.remove('held');
-      btnHold.textContent = '⏸ Hold';
-    });
-
-    /* ── Hold ── */
-    btnHold.addEventListener('click', () => {
-      held = !held;
-      btnHold.classList.toggle('held', held);
-      btnHold.textContent = held ? '▶ Resume' : '⏸ Hold';
-    });
-
-    /* ── Build / rebuild source ── */
-    async function buildSource() {
-      if (inputMode === 'osc') {
-        const osc = audioCtx.createOscillator();
-        osc.type = waveSelect.value;
-        osc.frequency.value = Number(freqSlider.value);
-        osc.connect(gainNode);
-        osc.start();
-        sourceNode = osc;
-      } else {
-        try {
-          micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
-          const micSrc = audioCtx.createMediaStreamSource(micStream);
-          micSrc.connect(gainNode);
-          sourceNode = micSrc;
-        } catch (err) {
-          alert('Microphone access denied or unavailable: ' + err.message);
-        }
-      }
+  } else {
+    for (let i = 0; i < samplesToShow; i++) {
+      const x = ml + (i / (samplesToShow - 1)) * plotW;
+      const y = yOf(data[triggerIdx + i] || 0);
+      i === 0 ? sCtx.moveTo(x, y) : sCtx.lineTo(x, y);
     }
+  }
+  sCtx.stroke();
+}
 
-    async function rebuildSource() {
-      if (outGain) outGain.gain.setTargetAtTime(inputMode === 'osc' ? 1 : 0, audioCtx.currentTime, 0.01);
-      // Disconnect old source
-      if (sourceNode) {
-        try { sourceNode.disconnect(); } catch(e) {}
-        if (inputMode !== 'mic' && sourceNode.stop) sourceNode.stop();
-      }
-      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-      sourceNode = null;
-      await buildSource();
+/* ── Spectrum ── */
+function drawSpectrum(data) {
+  const W = specW, H = specH;
+  const ml = SPEC_MARGIN.left, mr = SPEC_MARGIN.right;
+  const mt = SPEC_MARGIN.top,  mb = SPEC_MARGIN.bottom;
+  const plotW = W - ml - mr, plotH = H - mt - mb;
+
+  fCtx.fillStyle = '#07080d';
+  fCtx.fillRect(0, 0, W, H);
+
+  const binCount = data.length;
+  const binHz = NYQUIST / binCount;
+  const dbRange = DB_CEIL - dbFloor;
+
+  fCtx.font = TICK_FONT;
+  fCtx.fillStyle = TICK_COLOR;
+
+  const dbStep = dbRange <= 60 ? 10 : 20;
+  fCtx.textAlign = 'right';
+  for (let db = dbFloor; db <= DB_CEIL; db += dbStep) {
+    const y = mt + plotH * (1 - (db - dbFloor) / dbRange);
+    fCtx.strokeStyle = db === 0 ? 'rgba(154,154,176,0.35)' : 'rgba(154,154,176,0.12)';
+    fCtx.lineWidth = db === 0 ? 1.5 : 1;
+    fCtx.beginPath(); fCtx.moveTo(ml, y); fCtx.lineTo(W - mr, y); fCtx.stroke();
+    fCtx.fillText(db.toString(), ml - 6, y + 4);
+  }
+
+  const decadeMarkers = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+  const octaveMarkers = [27.5, 55, 110, 220, 440, 880, 1760, 3520, 7040, 14080];
+  let majorMarkers = markerMode === 'decade' ? decadeMarkers : octaveMarkers;
+  if (freqScale === 'lin') {
+    const step = niceStep(NYQUIST / 10);
+    majorMarkers = [];
+    for (let f = 0; f <= NYQUIST; f += step) majorMarkers.push(f);
+  }
+
+  fCtx.textAlign = 'center';
+  majorMarkers.forEach(f => {
+    if (f > NYQUIST) return;
+    const x = freqToX(f, W, ml, mr);
+    fCtx.strokeStyle = 'rgba(154,154,176,0.22)';
+    fCtx.lineWidth = 1;
+    fCtx.beginPath(); fCtx.moveTo(x, mt); fCtx.lineTo(x, H - mb); fCtx.stroke();
+    const label = f >= 1000 ? (f / 1000) + 'k' : f.toString();
+    fCtx.fillStyle = TICK_COLOR;
+    fCtx.fillText(label, x, H - mb + 14);
+  });
+
+  if (freqScale === 'lin') {
+    const mstep = niceStep(NYQUIST / 10) / 4;
+    fCtx.strokeStyle = 'rgba(154,154,176,0.07)';
+    fCtx.lineWidth = 1;
+    for (let f = mstep; f < NYQUIST; f += mstep) {
+      const x = freqToX(f, W, ml, mr);
+      fCtx.beginPath(); fCtx.moveTo(x, mt); fCtx.lineTo(x, H - mb); fCtx.stroke();
     }
+  }
 
-    function teardown() {
-      if (sourceNode) {
-        try { sourceNode.disconnect(); } catch(e) {}
-        if (sourceNode.stop) try { sourceNode.stop(); } catch(e) {}
-        sourceNode = null;
-      }
-      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-      if (audioCtx)  { audioCtx.close(); audioCtx = null; }
-      analyser = null; scopeAnalyser = null; outGain = null;
-      gainNode = null;
-    }
-
-    /* ═══════════════════════════════════════════════════════════
-       DRAW LOOP
-    ═══════════════════════════════════════════════════════════ */
-    const timeDomainBuf = () => new Float32Array(analyser.fftSize);
-    const freqDomainBuf = () => new Float32Array(analyser.frequencyBinCount);
-
-    function startDrawLoop() {
-      const loopFn = () => {
-        rafId = requestAnimationFrame(loopFn);
-        if (!analyser || !scopeAnalyser || held) return;
-
-        if (!timeBuf || timeBuf.length !== scopeAnalyser.fftSize) timeBuf = new Float32Array(scopeAnalyser.fftSize);
-        if (!freqBuf || freqBuf.length !== analyser.frequencyBinCount) freqBuf = new Float32Array(analyser.frequencyBinCount);
-        const timeData = timeBuf, freqData = freqBuf;
-        scopeAnalyser.getFloatTimeDomainData(timeData);
-        analyser.getFloatFrequencyData(freqData);
-
-        drawScope(timeData);
-        drawSpectrum(freqData);
-      };
-      loopFn();
-    }
-
-    /* ── Helpers ── */
-    function lerp(a, b, t) { return a + (b - a) * t; }
-
-    function freqToX(f, W, ml, mr) {
-      const plotW = W - ml - mr;
-      if (freqScale === 'log') {
-        const minLog = Math.log10(20);
-        const maxLog = Math.log10(NYQUIST);
-        return ml + (Math.log10(Math.max(f, 20)) - minLog) / (maxLog - minLog) * plotW;
-      } else {
-        return ml + (f / NYQUIST) * plotW;
-      }
-    }
-
-    /* ── Scope helpers ── */
-    function niceStep(raw) {
-      const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
-      return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
-    }
-    // Rising-edge trigger with hysteresis; falls back to the newest samples (free-run).
-    function findTrigger(data, n) {
-      const end = data.length - n;                       // newest possible start
-      if (!triggerOn) return end;
-      const from = end - Math.min(end, Math.floor(SAMPLE_RATE * 0.06));
-      let peak = 0;
-      for (let i = from; i < data.length; i += 4) peak = Math.max(peak, Math.abs(data[i]));
-      if (peak < 0.003) return end;                      // silence: nothing to lock to
-      const h = peak * 0.1;
-      let armed = false;
-      for (let i = from; i < end; i++) {
-        if (data[i] < -h) armed = true;
-        else if (armed && data[i] >= 0) return i;
-      }
-      return end;
-    }
-
-    /* ── Oscilloscope ── */
-    function drawScope(data) {
-      const W = scopeW;
-      const H = scopeH;
-      const ml = SCOPE_MARGIN.left, mr = SCOPE_MARGIN.right;
-      const mt = SCOPE_MARGIN.top,  mb = SCOPE_MARGIN.bottom;
-      const plotW = W - ml - mr;
-      const plotH = H - mt - mb;
-
-      sCtx.fillStyle = '#1e1e2e';
-      sCtx.fillRect(0, 0, W, H);
-
-      /* ── Determine how many samples to display ── */
-      const samplesToShow = Math.min(
-        Math.max(2, Math.floor((timeWindowMs / 1000) * SAMPLE_RATE)),
-        data.length
-      );
-
-      /* ── Rising-edge zero-crossing trigger ── */
-      const triggerIdx = findTrigger(data, samplesToShow);
-
-      /* ── Amplitude ticks: -1, -0.5, 0, +0.5, +1 ── */
-      const ampTicks = [-1, -0.5, 0, 0.5, 1];
-
-      sCtx.font      = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      sCtx.textAlign = 'right';
-      sCtx.fillStyle = '#9a9ab0';
-
-      ampTicks.forEach(amp => {
-        const y = mt + plotH * (1 - (amp + 1) / 2);
-
-        // Grid line
-        sCtx.strokeStyle = amp === 0 ? 'rgba(154,154,176,0.35)' : 'rgba(154,154,176,0.12)';
-        sCtx.lineWidth = amp === 0 ? 1.5 : 1;
-        sCtx.beginPath();
-        sCtx.moveTo(ml, y);
-        sCtx.lineTo(W - mr, y);
-        sCtx.stroke();
-
-        // Y tick label
-        sCtx.fillStyle = '#9a9ab0';
-        sCtx.fillText(amp.toFixed(1), ml - 6, y + 4);
-      });
-
-      /* ── X axis (time) ── */
-      // choose tick spacing
-      const tickMs = niceStep(timeWindowMs / 8);
-
-      sCtx.textAlign = 'center';
-      for (let t = 0; t <= timeWindowMs + 1e-9; t += tickMs) {
-        const x = ml + (t / timeWindowMs) * plotW;
-        // minor grid
-        sCtx.strokeStyle = 'rgba(154,154,176,0.10)';
-        sCtx.lineWidth = 1;
-        sCtx.beginPath(); sCtx.moveTo(x, mt); sCtx.lineTo(x, H - mb); sCtx.stroke();
-        // label
-        sCtx.fillStyle = '#9a9ab0';
-        sCtx.fillText(+t.toFixed(3) + '', x, H - mb + 14);
-      }
-
-      /* ── Axis border ── */
-      sCtx.strokeStyle = 'rgba(154,154,176,0.3)';
-      sCtx.lineWidth = 1;
-      sCtx.strokeRect(ml, mt, plotW, plotH);
-
-      /* ── Waveform ── */
-      sCtx.lineWidth = 2;
-      sCtx.strokeStyle = '#4a9eff';
-      sCtx.beginPath();
-      const yOf = v => mt + plotH * (1 - (Math.max(-1, Math.min(1, v)) + 1) / 2);
-      if (samplesToShow > plotW * 2) {
-        // long windows: min/max envelope per pixel column (keeps peaks, stays fast)
-        const per = samplesToShow / plotW;
-        for (let px = 0; px < plotW; px++) {
-          const a = triggerIdx + Math.floor(px * per), b = triggerIdx + Math.floor((px + 1) * per);
-          let lo = Infinity, hi = -Infinity;
-          for (let k = a; k < b; k++) { const v = data[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
-          if (lo === Infinity) continue;
-          sCtx.moveTo(ml + px + 0.5, yOf(hi)); sCtx.lineTo(ml + px + 0.5, yOf(lo));
-        }
-      } else {
-        for (let i = 0; i < samplesToShow; i++) {
-          const x = ml + (i / (samplesToShow - 1)) * plotW;
-          const y = yOf(data[triggerIdx + i] || 0);
-          i === 0 ? sCtx.moveTo(x, y) : sCtx.lineTo(x, y);
-        }
-      }
-      sCtx.stroke();
-
-      /* ── Clip to plot area ── */
-      // (draw labels outside via separate pass above)
-    }
-
-    /* ── Spectrum ── */
-    function drawSpectrum(data) {
-      const W = specW;
-      const H = specH;
-      const ml = SPEC_MARGIN.left, mr = SPEC_MARGIN.right;
-      const mt = SPEC_MARGIN.top,  mb = SPEC_MARGIN.bottom;
-      const plotW = W - ml - mr;
-      const plotH = H - mt - mb;
-
-      fCtx.fillStyle = '#1e1e2e';
-      fCtx.fillRect(0, 0, W, H);
-
-      const binCount  = data.length;   // fftSize / 2
-      const binHz     = NYQUIST / binCount;
-      const dbCeil    = 0;
-      const dbRange   = dbCeil - dbFloor;
-
-      /* ── dB axis ticks ── */
-      const dbStep = dbRange <= 60 ? 10 : 20;
-      fCtx.font      = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      fCtx.textAlign = 'right';
-
-      for (let db = dbFloor; db <= dbCeil; db += dbStep) {
-        const y = mt + plotH * (1 - (db - dbFloor) / dbRange);
-        fCtx.strokeStyle = db === 0 ? 'rgba(154,154,176,0.35)' : 'rgba(154,154,176,0.12)';
-        fCtx.lineWidth   = db === 0 ? 1.5 : 1;
-        fCtx.beginPath(); fCtx.moveTo(ml, y); fCtx.lineTo(W - mr, y); fCtx.stroke();
-        fCtx.fillStyle = '#9a9ab0';
-        fCtx.fillText(db.toString(), ml - 6, y + 4);
-      }
-
-      /* ── Frequency axis ticks ── */
-      const decadeMarkers = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
-      // A series octaves starting from A0 = 27.5 Hz
-      const octaveMarkers = [27.5, 55, 110, 220, 440, 880, 1760, 3520, 7040, 14080];
-      let majorMarkers = markerMode === 'decade' ? decadeMarkers : octaveMarkers;
-      if (freqScale === 'lin') {                       // evenly spaced markers: 0, 2k, 4k, … up to Nyquist
-        const step = niceStep(NYQUIST / 10);
-        majorMarkers = [];
-        for (let f = 0; f <= NYQUIST; f += step) majorMarkers.push(f);
-      }
-
-      fCtx.textAlign = 'center';
-      majorMarkers.forEach(f => {
-        if (f > NYQUIST) return;
+  if (freqScale === 'log') {
+    fCtx.strokeStyle = 'rgba(154,154,176,0.07)';
+    fCtx.lineWidth = 1;
+    for (let decade = 10; decade <= 20000; decade *= 10) {
+      for (let m = 2; m <= 9; m++) {
+        const f = decade * m;
+        if (f < 20 || f > NYQUIST) continue;
         const x = freqToX(f, W, ml, mr);
-        fCtx.strokeStyle = 'rgba(154,154,176,0.22)';
-        fCtx.lineWidth   = 1;
         fCtx.beginPath(); fCtx.moveTo(x, mt); fCtx.lineTo(x, H - mb); fCtx.stroke();
-        const label = f >= 1000 ? (f / 1000) + 'k' : f.toString();
-        fCtx.fillStyle = '#9a9ab0';
-        fCtx.fillText(label, x, H - mb + 14);
-      });
-
-      /* ── Minor ticks (linear): four per major step ── */
-      if (freqScale === 'lin') {
-        const mstep = niceStep(NYQUIST / 10) / 4;
-        fCtx.strokeStyle = 'rgba(154,154,176,0.07)';
-        fCtx.lineWidth = 1;
-        for (let f = mstep; f < NYQUIST; f += mstep) {
-          const x = freqToX(f, W, ml, mr);
-          fCtx.beginPath(); fCtx.moveTo(x, mt); fCtx.lineTo(x, H - mb); fCtx.stroke();
-        }
       }
-
-      /* ── Minor ticks (log only) ── */
-      if (freqScale === 'log') {
-        const minors = [];
-        for (let decade = 10; decade <= 20000; decade *= 10) {
-          for (let m = 2; m <= 9; m++) minors.push(decade * m);
-        }
-        fCtx.strokeStyle = 'rgba(154,154,176,0.07)';
-        fCtx.lineWidth = 1;
-        minors.forEach(f => {
-          if (f < 20 || f > NYQUIST) return;
-          const x = freqToX(f, W, ml, mr);
-          fCtx.beginPath(); fCtx.moveTo(x, mt); fCtx.lineTo(x, H - mb); fCtx.stroke();
-        });
-      }
-
-      /* ── Axis border ── */
-      fCtx.strokeStyle = 'rgba(154,154,176,0.3)';
-      fCtx.lineWidth = 1;
-      fCtx.strokeRect(ml, mt, plotW, plotH);
-
-      /* ── Spectrum fill + line ── */
-      fCtx.save();
-      // Clip to plot area
-      fCtx.beginPath();
-      fCtx.rect(ml, mt, plotW, plotH);
-      fCtx.clip();
-
-      // Build path
-      fCtx.beginPath();
-      let firstPt = true;
-      for (let i = 1; i < binCount; i++) {
-        const f = i * binHz;
-        if (f > NYQUIST) break;
-        const x = freqToX(f, W, ml, mr);
-        const db = Math.max(data[i], dbFloor);
-        const y  = mt + plotH * (1 - (db - dbFloor) / dbRange);
-        if (firstPt) { fCtx.moveTo(x, y); firstPt = false; }
-        else          fCtx.lineTo(x, y);
-      }
-
-      // Close path to bottom for fill
-      const lastF = (binCount - 1) * binHz;
-      const lastX = freqToX(Math.min(lastF, NYQUIST), W, ml, mr);
-      const firstX = freqToX(binHz, W, ml, mr);
-      fCtx.lineTo(lastX, H - mb);
-      fCtx.lineTo(firstX, H - mb);
-      fCtx.closePath();
-
-      // Fill gradient
-      const grad = fCtx.createLinearGradient(0, mt, 0, H - mb);
-      grad.addColorStop(0,   'rgba(0,200,100,0.45)');
-      grad.addColorStop(0.6, 'rgba(0,200,100,0.15)');
-      grad.addColorStop(1,   'rgba(0,200,100,0.03)');
-      fCtx.fillStyle = grad;
-      fCtx.fill();
-
-      // Stroke line on top
-      // Re-draw just the top line
-      fCtx.beginPath();
-      firstPt = true;
-      for (let i = 1; i < binCount; i++) {
-        const f = i * binHz;
-        if (f > NYQUIST) break;
-        const x = freqToX(f, W, ml, mr);
-        const db = Math.max(data[i], dbFloor);
-        const y  = mt + plotH * (1 - (db - dbFloor) / dbRange);
-        if (firstPt) { fCtx.moveTo(x, y); firstPt = false; }
-        else          fCtx.lineTo(x, y);
-      }
-      fCtx.strokeStyle = '#00c864';
-      fCtx.lineWidth = 1.5;
-      fCtx.stroke();
-
-      fCtx.restore();
     }
+  }
 
-    /* ── Clear plots on init / stop ── */
-    function clearPlots() {
-      [
-        [sCtx, scopeCanvas],
-        [fCtx, specCanvas]
-      ].forEach(([ctx, cv]) => {
-        ctx.fillStyle = '#1e1e2e';
-        ctx.fillRect(0, 0, cv.width, cv.height);
-      });
-    }
+  fCtx.strokeStyle = 'rgba(154,154,176,0.3)';
+  fCtx.lineWidth = 1;
+  fCtx.strokeRect(ml, mt, plotW, plotH);
 
-    function resizeCanvases() {
-      const dpr = window.devicePixelRatio || 1;
-      [[scopeCanvas, sCtx], [specCanvas, fCtx]].forEach(([cv, ctx]) => {
-        cv.width  = Math.round(cv.clientWidth  * dpr);
-        cv.height = Math.round(cv.clientHeight * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      });
-      scopeW = scopeCanvas.clientWidth; scopeH = scopeCanvas.clientHeight;
-      specW  = specCanvas.clientWidth;  specH  = specCanvas.clientHeight;
-      clearPlots();
-    }
-    new ResizeObserver(resizeCanvases).observe(scopeCanvas);
-    resizeCanvases();
-    updateFftInfo();
-  </script>
+  fCtx.save();
+  fCtx.beginPath();
+  fCtx.rect(ml, mt, plotW, plotH);
+  fCtx.clip();
+
+  const yOfDb = db => mt + plotH * (1 - (Math.max(db, dbFloor) - dbFloor) / dbRange);
+
+  fCtx.beginPath();
+  let first = true;
+  for (let i = 1; i < binCount; i++) {
+    const f = i * binHz;
+    if (f > NYQUIST) break;
+    const x = freqToX(f, W, ml, mr);
+    const y = yOfDb(data[i]);
+    if (first) { fCtx.moveTo(x, y); first = false; } else fCtx.lineTo(x, y);
+  }
+  const lastX = freqToX(Math.min((binCount - 1) * binHz, NYQUIST), W, ml, mr);
+  const firstX = freqToX(binHz, W, ml, mr);
+  fCtx.lineTo(lastX, H - mb);
+  fCtx.lineTo(firstX, H - mb);
+  fCtx.closePath();
+
+  const grad = fCtx.createLinearGradient(0, mt, 0, H - mb);
+  grad.addColorStop(0,   'rgba(52,211,153,0.45)');
+  grad.addColorStop(0.6, 'rgba(52,211,153,0.15)');
+  grad.addColorStop(1,   'rgba(52,211,153,0.03)');
+  fCtx.fillStyle = grad;
+  fCtx.fill();
+
+  fCtx.beginPath();
+  first = true;
+  for (let i = 1; i < binCount; i++) {
+    const f = i * binHz;
+    if (f > NYQUIST) break;
+    const x = freqToX(f, W, ml, mr);
+    const y = yOfDb(data[i]);
+    if (first) { fCtx.moveTo(x, y); first = false; } else fCtx.lineTo(x, y);
+  }
+  fCtx.strokeStyle = '#34d399';
+  fCtx.lineWidth = 1.5;
+  fCtx.stroke();
+
+  fCtx.restore();
+}
+
+/* ── Canvas setup ── */
+function clearPlots() {
+  sCtx.fillStyle = '#07080d';
+  sCtx.fillRect(0, 0, scopeCanvas.width, scopeCanvas.height);
+  fCtx.fillStyle = '#07080d';
+  fCtx.fillRect(0, 0, specCanvas.width, specCanvas.height);
+}
+
+function resizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  [[scopeCanvas, sCtx], [specCanvas, fCtx]].forEach(([cv, ctx]) => {
+    cv.width  = Math.round(cv.clientWidth * dpr);
+    cv.height = Math.round(cv.clientHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  });
+  scopeW = scopeCanvas.clientWidth; scopeH = scopeCanvas.clientHeight;
+  specW  = specCanvas.clientWidth;  specH  = specCanvas.clientHeight;
+  clearPlots();
+}
+
+new ResizeObserver(resizeCanvases).observe(scopeCanvas);
+new ResizeObserver(resizeCanvases).observe(specCanvas);
+resizeCanvases();
+showWindow();
+updateFftInfo();
+document.getElementById('markerWrap').classList.toggle('inactive', freqScale === 'lin');
+</script>
 </body>
 </html>
