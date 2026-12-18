@@ -1,323 +1,303 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebGL 2 – Triangle Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 1: Triangle — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    /* Design tokens: the values are the same as in the Chapter 01 template. */
-    :root {
-      --accent: #1a73e8;
-      --danger: #e53935;
-      --border: #e0e0e0;
-      --canvas-bg: #1e1e2e;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    /* The hidden attribute must win over any display rule below. */
-    [hidden] { display: none !important; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img {
-      width: 120px;
-      border-radius: 12px;
-      flex-shrink: 0;
-    }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Pill buttons ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Section headings ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
-    ol, ul.list { margin: 0 0 12px 24px; }
-    li { margin-bottom: 6px; }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 10px; }
+.demo-intro p:last-child { margin-bottom: 0; }
+.demo-intro code, .panel-body code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.panel-body ol { margin: 0 0 0 22px; font-size: 14px; }
+.panel-body li { margin-bottom: 8px; }
+.panel-body li:last-child { margin-bottom: 0; }
+.panel-body strong { color: #eef0f6; font-weight: 500; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-    .control-row label {
-      min-width: 120px;
-      font-weight: 500;
-      font-size: 0.95rem;
-    }
-    .control-row input[type=checkbox] {
-      accent-color: var(--accent);
-      width: 18px;
-      height: 18px;
-    }
-    .hint { font-size: 0.9rem; color: #555; }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    /* Visible keyboard focus for every control */
-    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+/* ── Toggles, select, colour picker ── */
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.row:first-child { margin-top: 0; }
+.row > label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; cursor: pointer; }
+.row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); cursor: pointer; }
+.row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+.row input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.row .hint { font-size: 13px; color: var(--muted); }
 
-    /* ── Canvas ──
-       The template uses a fixed 120px height. A WebGL canvas gets an aspect
-       ratio instead, and the page controls the size through CSS only. */
-    canvas {
-      display: block;
-      width: 100%;
-      height: 120px;
-      border-radius: 8px;
-      background: var(--canvas-bg);
-      margin-top: 20px;
-    }
-    canvas.gl-canvas { height: auto; aspect-ratio: 16 / 10; margin-top: 0; touch-action: none; }
-    canvas.gl-canvas.square { aspect-ratio: 1 / 1; max-width: 520px; margin-left: auto; margin-right: auto; }
+/* keyboard focus */
+input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
-    .canvas-wrap { margin-bottom: 20px; }
+/* ── Canvas ── */
+.gl-wrap { padding: 18px; }
+.canvas-wrap { position: relative; }
+canvas.gl-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 10px; background: #07080d; border: 1px solid var(--border);
+  touch-action: none; cursor: grab;
+}
+canvas.gl-canvas:active { cursor: grabbing; }
+.drag-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin-top: 12px; }
 
-    /* Legend below the canvas: one entry per vertex */
-    .legend {
-      list-style: none;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px 20px;
-      margin: 12px 0 0;
-      font-size: 0.88rem;
-      color: #444;
-    }
-    .legend li { margin: 0; display: flex; align-items: center; gap: 8px; }
-    .swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-    .swatch.red   { background: #ff0000; }
-    .swatch.green { background: #00ff00; }
-    .swatch.blue  { background: #0000ff; }
 
-    /* Read-out under the controls */
-    .stats {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 0.82rem;
-      color: #555;
-      white-space: pre-line;
-      margin-top: 10px;
-    }
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-right: 1px solid var(--border); min-width: 100px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
 
-    .error-banner {
-      background: #fdecea;
-      border-left: 5px solid var(--danger);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      color: #7f1d1d;
-    }
-    .error-banner pre { white-space: pre-wrap; font-size: 0.85rem; margin-top: 8px; }
+/* ── Signal chain / formula box ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
 
-    /* ── Live shader source ── */
-    details.shader-source {
-      margin: 16px 0;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 14px;
-      background: #fafafa;
-    }
-    details.shader-source summary { cursor: pointer; font-weight: 600; }
-    details.shader-source h4 { font-size: 0.92rem; margin: 14px 0 0; color: #444; }
-    details.shader-source pre {
-      overflow-x: auto;
-      font-size: 0.82rem;
-      line-height: 1.5;
-      margin-top: 6px;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Info callout ── */
+.callout { border-left: 3px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 14px 18px; margin-top: 14px; }
+.callout p { font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.callout p:last-child { margin-bottom: 0; }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Shader source ── */
+details.shader-source { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 16px; }
+details.shader-source summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+details.shader-source h4 { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; font-weight: 500; }
+details.shader-source pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: #c9d1d9; }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
-    .info-box p:last-child { margin-bottom: 0; }
+/* ── Error banner ── */
+.error-banner { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); border-left: 4px solid var(--red); border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; color: var(--text); }
+.error-banner strong { color: var(--red); font-weight: 500; }
+.error-banner pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--text); }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Pill links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
 
-    @media (max-width: 600px) {
-      .nb-header { flex-direction: column; align-items: flex-start; }
-      .demo-card { padding: 20px 16px; }
-    }
-  </style>
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .slider-row label, .row > label { min-width: 90px; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Triangle-demo additions ── */
+[hidden] { display: none !important; }
+canvas.gl-canvas.square { aspect-ratio: 1 / 1; max-width: 520px; margin: 0 auto; }
+ul.vertex-legend { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; margin-top: 14px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.vertex-legend li { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px; color: var(--text); }
+.legend-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+.legend-swatch.red { background: #ff0000; }
+.legend-swatch.green { background: #00ff00; }
+.legend-swatch.blue { background: #0000ff; }
+.pill-row { display: flex; flex-wrap: wrap; margin-top: 20px; }
+.version-value { font-family: var(--jb); font-size: 12px; color: var(--accent); }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
-      <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 02: WebGL 2 &mdash; Demo: Triangle</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
-      </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
     </div>
-  </header>
-
-  <!-- ── Concept ── -->
-  <h2 class="section">1. Your First WebGL 2 Program</h2>
-  <p>
-    This demo draws a single triangle. Even this smallest possible scene needs the whole WebGL structure: a <strong>context</strong>, two <strong>shaders</strong>, a <strong>buffer</strong> with vertex data, a <strong>Vertex Array Object</strong> and a <strong>draw call</strong>. Everything later in this chapter builds on it.
-  </p>
-  <p>
-    Each of the three vertices carries a position and a color. The vertex shader passes the color on as a <strong>varying</strong>. During rasterization the GPU <strong>interpolates</strong> it across the triangle, and the fragment shader runs once for every pixel inside it.
-  </p>
-  <div class="info-box">
-    <code>Vertex data</code> &rarr; <code>Vertex shader</code> &rarr; <code>Rasterization</code> &rarr; <code>Fragment shader</code> &rarr; <code>Canvas</code>
+    <div class="header-info">
+      <h1>Multimediaprogrammierung</h1>
+      <h2>Chapter 02: WebGL 2</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
+      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
   </div>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="02_multimediaprogrammierung_webgl.html">Chapter 02: WebGL 2</a>
+  <span>›</span>
+  Demo 1: Triangle
+</nav>
 
-  <!-- ── Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>Switch on the wireframe to see the three vertices connected by lines, and resize the browser window to watch the drawing buffer follow the display size.</p>
+<main>
 
-  <!-- Filled by JavaScript if WebGL 2 or a shader is not available -->
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 1 of 7 · Chapter 02</span>
+    <h1>Triangle</h1>
+    <p>This demo draws a single triangle. Even this smallest scene needs the whole WebGL structure: a <strong>context</strong>, two <strong>shaders</strong>, a <strong>buffer</strong> with vertex data, a <strong>Vertex Array Object</strong> and a <strong>draw call</strong>. Everything later in this chapter builds on it. It is the first of seven demos.</p>
+    <p>Each of the three vertices carries a position and a color. The vertex shader passes the color on as a <strong>varying</strong>. During rasterization the GPU <strong>interpolates</strong> it across the triangle, and the fragment shader runs once for every pixel inside it.</p>
+  </section>
+
   <div id="errorSlot"></div>
 
-  <div class="demo-card">
-    <h3>Triangle</h3>
-
-    <div class="canvas-wrap">
-      <canvas
-        id="glcanvas"
-        class="gl-canvas square"
-        role="img"
-        aria-label="A triangle with a red top corner, a green bottom left corner and a blue bottom right corner. The colors blend smoothly."
-      ></canvas>
-      <ul class="legend" id="legend">
-        <li><span class="swatch red"></span>Top (0.0, 0.6): red</li>
-        <li><span class="swatch green"></span>Bottom left (&minus;0.6, &minus;0.6): green</li>
-        <li><span class="swatch blue"></span>Bottom right (0.6, &minus;0.6): blue</li>
+  <!-- Canvas -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Triangle</div>
+    <div class="gl-wrap">
+      <div class="canvas-wrap">
+        <canvas id="glcanvas" class="gl-canvas square" role="img"
+          aria-label="A triangle with a red top corner, a green bottom left corner and a blue bottom right corner. The colors blend smoothly."></canvas>
+      </div>
+      <ul class="vertex-legend" id="legend">
+        <li><span class="legend-swatch red"></span>Top (0.0, 0.6): red</li>
+        <li><span class="legend-swatch green"></span>Bottom left (&minus;0.6, &minus;0.6): green</li>
+        <li><span class="legend-swatch blue"></span>Bottom right (0.6, &minus;0.6): blue</li>
       </ul>
     </div>
-
-    <div class="control-row">
-      <label for="wireframe">Wireframe</label>
-      <input type="checkbox" id="wireframe" />
-      <span class="hint">Draws the outline with <code>gl.LINE_LOOP</code></span>
-    </div>
-
-    <div class="control-row">
-      <label for="showCorners">Show corners</label>
-      <input type="checkbox" id="showCorners" checked />
-      <span class="hint">Shows the legend with the vertex data</span>
-    </div>
-
-    <div class="stats" id="stats" aria-live="off"></div>
   </div>
 
-  <hr />
+  <!-- HUD -->
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Drawing buffer</span>
+      <span class="hud-cell-val" id="hudBuffer">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">CSS size</span>
+      <span class="hud-cell-val purple" id="hudCss">–</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">devicePixelRatio</span>
+      <span class="hud-cell-val green" id="hudDpr">–</span>
+    </div>
+  </div>
 
-  <!-- ── Explanation ── -->
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    The source of this page is organized in numbered steps. Open it in your editor next to the running demo:
-  </p>
-  <ol>
-    <li><strong>Get the context.</strong> <code>canvas.getContext('webgl2')</code> returns <code>null</code> if WebGL 2 is not available, so the result is always checked.</li>
-    <li><strong>Write the shaders.</strong> A vertex shader and a fragment shader in GLSL ES 3.00, stored as JavaScript strings.</li>
-    <li><strong>Compile and link.</strong> The driver compiles the strings at runtime. Compile and link errors are printed and shown in the page.</li>
-    <li><strong>Upload the vertex data.</strong> One interleaved <code>Float32Array</code> (<code>x, y, r, g, b</code> per vertex) is copied into a GPU buffer.</li>
-    <li><strong>Describe the layout and record a VAO.</strong> Stride and offset tell WebGL how to read the buffer; the Vertex Array Object remembers the setup.</li>
-    <li><strong>Draw.</strong> Set the viewport, clear, select the program and the VAO, and call <code>drawArrays</code>.</li>
-  </ol>
+  <!-- Display -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Display</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="wireframe">Wireframe</label>
+        <input type="checkbox" id="wireframe">
+        <span class="hint">Draws the outline with <code>gl.LINE_LOOP</code></span>
+      </div>
+      <div class="row">
+        <label for="showCorners">Show corners</label>
+        <input type="checkbox" id="showCorners" checked>
+        <span class="hint">Shows the legend with the vertex data. The legend is ordinary HTML, not WebGL.</span>
+      </div>
+    </div>
+  </div>
 
-  <div class="info-box">
-    <p><strong>Why is there no animation loop?</strong> The scene never changes by itself, so it is drawn once and again only when something changes: a resize or a toggle. Steps 1 to 5 run once at start-up. Only step 6 is repeated.</p>
-    <p><strong>Why is the canvas square?</strong> Clip space always runs from &minus;1 to +1 on both axes, whatever the shape of the canvas. On a wide canvas the triangle would be stretched. The next demo fixes this with an aspect-ratio uniform.</p>
+  <!-- Pipeline -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Pipeline</div>
+    <div class="panel-body">
+      <div class="chain"><span class="node">Vertex data</span><span class="arrow">→</span><span class="node">Vertex shader</span><span class="arrow">→</span><span class="node">Rasterization</span><span class="arrow">→</span><span class="node">Fragment shader</span><span class="arrow">→</span><span class="node">Canvas</span></div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>How it works</div>
+    <div class="panel-body">
+      <ol>
+        <li><strong>Get the context.</strong> <code>canvas.getContext('webgl2')</code> returns <code>null</code> if WebGL 2 is not available, so the result is always checked. This browser's context reports: <code class="version-value" id="glVersion">–</code></li>
+        <li><strong>Write the shaders.</strong> A vertex shader and a fragment shader in GLSL ES 3.00, stored as JavaScript strings.</li>
+        <li><strong>Compile and link.</strong> The driver compiles the strings at runtime. Compile and link errors are printed and shown in the page.</li>
+        <li><strong>Upload the vertex data.</strong> One interleaved <code>Float32Array</code> (<code>x, y, r, g, b</code> per vertex) is copied into a GPU buffer.</li>
+        <li><strong>Describe the layout and record a VAO.</strong> Stride and offset tell WebGL how to read the buffer; the Vertex Array Object remembers the setup.</li>
+        <li><strong>Draw.</strong> Set the viewport, clear, select the program and the VAO, and call <code>drawArrays</code>.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>Why is there no animation loop?</strong> The scene never changes by itself, so it is drawn once, and again only when something changes: a resize or a toggle. Steps 1 to 5 run once at start-up. Only step 6 is repeated.</p>
+        <p><strong>Why is the canvas square?</strong> Clip space always runs from &minus;1 to +1 on both axes, whatever the shape of the canvas. On a wide canvas the triangle would be stretched. The next demo, Uniforms, fixes this with a <code>u_aspect</code> uniform that divides x by the canvas aspect ratio.</p>
+      </div>
+    </div>
   </div>
 
   <details class="shader-source">
@@ -328,23 +308,23 @@
     <pre id="fsSource"></pre>
   </details>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank">WebGL API — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawArrays" target="_blank">drawArrays — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/createVertexArray" target="_blank">createVertexArray — MDN &#8599;</a>
+  <div class="pill-row">
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank" rel="noopener">WebGL API – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawArrays" target="_blank" rel="noopener">drawArrays – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/createVertexArray" target="_blank" rel="noopener">createVertexArray – MDN &#8599;</a>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo: Triangle<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+</main>
 
-  <!-- ── JavaScript ── -->
-  <script type="module">
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo 1: Triangle<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
+
+<script type="module">
     /**
      * ═══════════════════════════════════════════════════════════════════
      * Chapter 02: WebGL 2 · Demo: Triangle
@@ -352,7 +332,7 @@
      * Teaches:  the complete minimal WebGL 2 program: context, shaders,
      *           buffer, attributes, Vertex Array Object, draw call, and
      *           varyings (interpolated per-vertex colors).
-     * Notebook: sections 3, 4, 5 and 6.
+     * Chapter 02, sections 3 to 6.
      *
      * The six WebGL steps (the same list as in section 3 of the page):
      *   STEP 1  Get the WebGL 2 context
@@ -375,7 +355,10 @@
       wireframe:   document.querySelector('#wireframe'),
       showCorners: document.querySelector('#showCorners'),
       legend:      document.querySelector('#legend'),
-      stats:       document.querySelector('#stats'),
+      hudBuffer:   document.querySelector('#hudBuffer'),
+      hudCss:      document.querySelector('#hudCss'),
+      hudDpr:      document.querySelector('#hudDpr'),
+      glVersion:   document.querySelector('#glVersion'),
       errorSlot:   document.querySelector('#errorSlot'),
       vsSource:    document.querySelector('#vsSource'),
       fsSource:    document.querySelector('#fsSource'),
@@ -387,7 +370,7 @@
     // ══════════════════════════════════════════════════════════════════
     // PREPARATION B — Helper functions
     // ══════════════════════════════════════════════════════════════════
-    // The first three helpers are repeated unchanged in every demo of this chapter.
+    // The four helpers below are repeated unchanged in every demo of this chapter.
 
     /**
      * Compile one shader stage. Throws an error with the driver's log if the
@@ -501,6 +484,9 @@
           'that hardware acceleration is enabled.'
         );
       }
+
+      // Show the version string of this browser's context in step 1's text.
+      ui.glVersion.textContent = gl.getParameter(gl.VERSION);
 
       // ════════════════════════════════════════════════════════════════
       // STEP 2 — Write the shaders (GLSL ES 3.00)
@@ -628,15 +614,12 @@ void main() {
       // ════════════════════════════════════════════════════════════════
       // Steps 1 to 5 ran once. Only the code in render() is repeated.
 
-      /** Show the numbers behind the two canvas sizes. */
-      function updateStats() {
+      /** Update the HUD cells with the numbers behind the two canvas sizes. */
+      function updateHud() {
         const dpr = Number((window.devicePixelRatio || 1).toFixed(2));
-        ui.stats.textContent = [
-          `WebGL: ${gl.getParameter(gl.VERSION)}`,
-          `Drawing buffer: ${ui.canvas.width}\u00D7${ui.canvas.height} px`,
-          `CSS size: ${ui.canvas.clientWidth}\u00D7${ui.canvas.clientHeight} px`,
-          `devicePixelRatio: ${dpr}`,
-        ].join('\n');
+        ui.hudBuffer.textContent = `${ui.canvas.width}×${ui.canvas.height} px`;
+        ui.hudCss.textContent    = `${ui.canvas.clientWidth}×${ui.canvas.clientHeight} px`;
+        ui.hudDpr.textContent    = String(dpr);
       }
 
       /** Draw one frame. */
@@ -663,13 +646,13 @@ void main() {
         // 6. Optional: draw the same three vertices again as a closed line
         //    loop in white. WebGL has no "wireframe mode", so we simply draw
         //    the same data with a different primitive type.
-        //    (Line width is always 1 pixel in WebGL.)
+        //    (WebGL does not guarantee lines wider than 1 pixel.)
         if (ui.wireframe.checked) {
           gl.uniform1i(uOutline, 1); // 1 = true: output white
           gl.drawArrays(gl.LINE_LOOP, 0, VERTEX_COUNT);
         }
 
-        updateStats();
+        updateHud();
       }
 
       // ════════════════════════════════════════════════════════════════
@@ -687,10 +670,9 @@ void main() {
       // A resize changes the canvas size. Resizing the drawing buffer clears
       // it, so we must draw again. ResizeObserver also fires when the page is
       // zoomed, which changes the CSS size and the devicePixelRatio.
+      // It also fires once when observation starts, so it draws the first frame.
       new ResizeObserver(render).observe(ui.canvas);
 
-      // Draw the first frame.
-      render();
     }
 
     try {
@@ -700,5 +682,6 @@ void main() {
       showError(error.message);
     }
   </script>
+
 </body>
 </html>
