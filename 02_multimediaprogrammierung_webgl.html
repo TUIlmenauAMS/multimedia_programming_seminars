@@ -377,7 +377,7 @@
 <tr>
 <td>9</td>
 <td>Going 3D</td>
-<td>Projection, depth test and index buffers</td>
+<td>Projection, depth test, face culling and index buffers</td>
 </tr>
 <tr>
 <td>10</td>
@@ -942,6 +942,49 @@ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
 gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
 </code></pre>
 <p>The index buffer binding is stored in the <strong>VAO</strong>, so bind the VAO first and then create the index buffer. In practice, if each face needs its own color, normal or texture coordinate, a cube uses <strong>24 vertices</strong> (4 per face) so that a corner can have different data on each face it belongs to.</p>
+<h3>Winding order and the index split</h3>
+<p>Each face of the cube is drawn as two triangles, and the order in which a triangle lists its three vertices defines its <strong>winding</strong>. Seen from outside the cube, both triangles of every face must run counter-clockwise, otherwise culling removes the visible side. For a face with corners v0 (bottom left), v1 (bottom right), v2 (top left) and v3 (top right), the split <code>[0,1,3]</code> and <code>[0,3,2]</code> keeps both triangles counter-clockwise. The other diagonal, <code>[0,1,2]</code> and <code>[0,2,3]</code>, would make the second triangle clockwise, so it would face inward and disappear as soon as culling is on.</p>
+<h3>Rotating in 3D</h3>
+<p>In 3D, a rotation is a 4×4 matrix. The demo tilts the cube around the X axis and spins it around the Y axis, then combines both into one model matrix. Here are the two rotations in column-major order:</p>
+<pre><code class="language-javascript">function rotationX(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([
+        1,  0, 0, 0,     // column 0
+        0,  c, s, 0,     // column 1
+        0, -s, c, 0,     // column 2
+        0,  0, 0, 1,     // column 3
+    ]);
+}
+
+function rotationY(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([
+        c, 0, -s, 0,     // column 0
+        0, 1,  0, 0,     // column 1
+        s, 0,  c, 0,     // column 2
+        0, 0,  0, 1,     // column 3
+    ]);
+}
+</code></pre>
+<p>The model matrix is <code>rotationY × rotationX</code>. Matrices are applied right to left, so each vertex is first tilted around X and then spun around the world Y axis. The order matters: swapping the two gives a different orientation. The drag adds to both angles, and auto-rotate adds to the Y angle.</p>
+<h3>Pointer drag</h3>
+<p>The drag uses the pointer events <code>pointerdown</code>, <code>pointermove</code> and <code>pointerup</code>, which work the same for mouse and touch. <code>setPointerCapture</code> keeps sending the events to the canvas even when the pointer leaves it, so the drag does not stop at the edge. Horizontal movement changes the Y angle, vertical movement changes the X angle, and the X angle is clamped to ±90° so the cube cannot flip over.</p>
+<pre><code class="language-javascript">canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    lastX = e.clientX;  lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    rotY += (e.clientX - lastX) * 0.5;   // degrees per CSS pixel
+    rotX += (e.clientY - lastY) * 0.5;
+    rotX = Math.max(-90, Math.min(90, rotX));
+    lastX = e.clientX;  lastY = e.clientY;
+});
+
+canvas.addEventListener('pointerup', () => { dragging = false; });
+</code></pre>
 <p style="margin:12px 0 0 0;">
   <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_model_view_projection" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Model View Projection – MDN &#8599;</a>
   <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-perspective.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Perspective &#8599;</a>
@@ -950,7 +993,7 @@ gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
 
 <div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
   <p style="margin:0 0 6px 0;"><b>Interactive Demo 4 &mdash; Rotating Cube</b></p>
-  <p style="margin:0 0 6px 0;">Your first 3D scene: an indexed cube with model, view and perspective matrices. Drag to rotate it.</p>
+  <p style="margin:0 0 6px 0;">Your first 3D scene: an indexed cube transformed by model, view and perspective matrices. Drag to rotate it, and switch the depth test and face culling on or off to see what they do.</p>
   <p style="margin:0 0 6px 0;"><i>What to look for:</i> Switch off the <i>depth test</i> and <i>face culling</i> and watch faces get painted in the wrong order. Change the field of view and the camera distance to see how perspective works.</p>
   <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_cube.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Cube Demo &#8599;</a>
 </div>
@@ -1166,7 +1209,7 @@ void main() {
 <tr>
 <td>4</td>
 <td>Rotating Cube</td>
-<td>MVP, perspective, depth test, index buffer</td>
+<td>MVP, perspective, depth test, face culling, index buffer</td>
 <td>9</td>
 <td><a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_cube.html">Open &#8599;</a></td>
 </tr>
