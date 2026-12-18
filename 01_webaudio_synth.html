@@ -1,517 +1,569 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Web Audio API – Synth Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 3: Synthesizer — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img { width: 120px; border-radius: 12px; flex-shrink: 0; }
-    .nb-header h1  { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2  { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p   { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a   { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    /* ── Pills ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-    .control-row label { min-width: 120px; font-weight: 500; font-size: 0.95rem; }
-    .control-row input[type=range] { flex: 1; min-width: 160px; accent-color: #1a73e8; }
-    .control-row select {
-      padding: 6px 10px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    .value-badge {
-      min-width: 64px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 0.92rem;
-      color: #555;
-    }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 8px; }
+.demo-intro p:last-child { margin-bottom: 0; }
 
-    /* ── ADSR section label ── */
-    .control-group-label {
-      font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: #888;
-      text-transform: uppercase;
-      margin: 20px 0 10px;
-      padding-bottom: 6px;
-      border-bottom: 1px solid #e0e0e0;
-    }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.sub-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 20px 0 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.sub-label:first-child { margin-top: 0; padding-top: 0; border-top: none; }
 
-    /* ── Keyboard ── */
-    .keyboard-wrap {
-      margin-top: 24px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-    .keyboard {
-      display: flex;
-      position: relative;
-      height: 140px;
-      width: max-content;
-      user-select: none;
-    }
-    .key {
-      position: relative;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding-bottom: 8px;
-      border-radius: 0 0 6px 6px;
-      cursor: pointer;
-      font-size: 0.72rem;
-      font-weight: 600;
-      transition: background 0.06s;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .key.white {
-      width: 44px;
-      height: 140px;
-      background: #fff;
-      border: 1px solid #bbb;
-      border-top: none;
-      color: #aaa;
-      z-index: 1;
-      margin-right: 2px;
-    }
-    .key.black {
-      width: 28px;
-      height: 88px;
-      background: #222;
-      color: #555;
-      z-index: 2;
-      margin-left: -15px;
-      margin-right: -15px;
-      border-radius: 0 0 4px 4px;
-    }
-    .key.white:hover, .key.white.active { background: #ddeeff; }
-    .key.black:hover, .key.black.active { background: #1a73e8; }
+/* ── Waveform selector ── */
+.field-label { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 10px; display: block; }
+.mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mode-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); user-select: none; }
+.mode-card:hover { border-color: var(--accent); color: var(--text); }
+.mode-card.active { border-color: var(--accent2); background: rgba(167,139,250,0.08); color: var(--accent2); }
+.mode-card .mode-icon { font-size: 18px; display: block; margin-bottom: 4px; }
+.mode-card .mode-name { display: block; }
 
-    /* ── Canvas ── */
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100px;
-      border-radius: 8px;
-      background: #1e1e2e;
-      margin-top: 20px;
-    }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 110px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-row .slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Grid for ADSR ── */
+.adsr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
+/* ── Keyboard ── */
+.keyboard-wrap { margin-top: 4px; overflow-x: auto; padding: 14px 0 6px; }
+.keyboard { display: flex; position: relative; height: 160px; width: max-content; user-select: none; -webkit-user-select: none; touch-action: none; }
+.key { position: relative; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; border-radius: 0 0 6px 6px; cursor: pointer; font-family: var(--mono); font-size: 11px; font-weight: 500; transition: background 0.06s; -webkit-tap-highlight-color: transparent; }
+.key.white { width: 46px; height: 160px; background: #d8dce6; border: 1px solid var(--border); color: var(--muted); z-index: 1; margin-right: 2px; }
+.key.black { width: 28px; height: 98px; background: #07080d; border: 1px solid #252b38; color: var(--muted); z-index: 2; margin-left: -15px; margin-right: -15px; border-radius: 0 0 4px 4px; }
+.key.white:hover, .key.white.active { background: #a9c9f7; }
+.key.black:hover, .key.black.active { background: var(--accent2); color: #0d0f14; }
+.key.white.active { color: #0d0f14; }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
-  </style>
+/* ── Plots ── */
+.plot-canvas { display: block; width: 100%; height: 180px; border-radius: 10px; background: #07080d; border: 1px solid var(--border); }
+.plot-title { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 18px; border-right: 1px solid var(--border); min-width: 110px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
+
+/* ── Signal chain ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
+
+/* ── Links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
+
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .mode-grid { grid-template-columns: repeat(2, 1fr); }
+  .adsr-grid { grid-template-columns: 1fr; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+  .slider-row label { min-width: 90px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
+    </div>
+    <div class="header-info">
       <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 01: Web Audio API &mdash; Demo: Synth</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
+      <h2>Chapter 01: Web Audio API</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
       </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
     </div>
-  </header>
-
-  <!-- ── Intro ── -->
-  <h2 class="section">1. From Oscillator to Instrument: the ADSR Envelope</h2>
-  <p>
-    A raw oscillator produces a steady tone that starts and stops abruptly. Real instruments do not work that way — a piano note rises quickly, sustains while the key is held, and decays when it is released. This shape is modelled by an <strong>ADSR envelope</strong>, which controls the amplitude of the sound over four phases:
-  </p>
-  <ul style="margin: 0 0 12px 24px; line-height: 2;">
-    <li><strong>Attack</strong> — time for the sound to rise from silence to full volume after a key is pressed.</li>
-    <li><strong>Decay</strong> — time to fall from full volume down to the sustain level.</li>
-    <li><strong>Sustain</strong> — the level held while the key remains pressed (a level, not a duration).</li>
-    <li><strong>Release</strong> — time to fade to silence after the key is released.</li>
-  </ul>
-  <p>
-    In the Web Audio API, the envelope is applied by scheduling <code>AudioParam</code> ramp methods on a <code>GainNode</code>. The signal chain for this synth is:
-  </p>
-  <div class="info-box">
-    <code>OscillatorNode</code> &rarr; <code>GainNode (ADSR)</code> &rarr; <code>AnalyserNode</code> &rarr; <code>AudioContext.destination</code>
   </div>
-  <p>
-    Each key press creates a fresh <code>OscillatorNode</code> and applies the envelope on the gain. On release, the release ramp is scheduled and the oscillator is stopped after it completes.
-  </p>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="01_multimediaprogrammierung_webaudio.html">Chapter 01: Web Audio API</a>
+  <span>›</span>
+  Demo 3: Synthesizer
+</nav>
 
-  <!-- ── Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>Click or tap the keys to play notes. Adjust the waveform and ADSR parameters to shape the sound. You can also use your computer keyboard (keys shown on the white keys).</p>
+<main>
 
-  <div class="demo-card">
-    <h3>Synth Controls</h3>
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 3 · Chapter 01</span>
+    <h1>Synthesizer</h1>
+    <p>A simple polyphonic synthesizer built from three parts: an <strong>OscillatorNode</strong> for the tone, a <strong>BiquadFilterNode</strong> that removes high frequencies, and a <strong>GainNode</strong> shaped by an <strong>ADSR envelope</strong> that controls how each note starts, sustains and fades.</p>
+    <p>Play notes with the on-screen keyboard or with your computer keyboard (the letter keys shown on the white keys). Change the waveform, filter and envelope while you play.</p>
+  </section>
 
-    <div class="control-row">
-      <label for="waveform">Waveform</label>
-      <select id="waveform">
-        <option value="sine">Sine</option>
-        <option value="triangle" selected>Triangle</option>
-        <option value="square">Square</option>
-        <option value="sawtooth">Sawtooth</option>
-      </select>
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Oscillator</div>
+    <div class="panel-body">
+      <span class="field-label">Waveform</span>
+      <div class="mode-grid">
+        <div class="mode-card" data-wave="sine"><span class="mode-icon">∿</span><span class="mode-name">Sine</span></div>
+        <div class="mode-card active" data-wave="triangle"><span class="mode-icon">△</span><span class="mode-name">Triangle</span></div>
+        <div class="mode-card" data-wave="square"><span class="mode-icon">⊓</span><span class="mode-name">Square</span></div>
+        <div class="mode-card" data-wave="sawtooth"><span class="mode-icon">⋀</span><span class="mode-name">Sawtooth</span></div>
+      </div>
     </div>
-
-    <div class="control-group-label">ADSR Envelope</div>
-
-    <div class="control-row">
-      <label for="attack">Attack</label>
-      <input type="range" id="attack" min="0.001" max="2" value="0.01" step="0.001" />
-      <span class="value-badge" id="attackVal">0.01 s</span>
-    </div>
-
-    <div class="control-row">
-      <label for="decay">Decay</label>
-      <input type="range" id="decay" min="0.001" max="2" value="0.1" step="0.001" />
-      <span class="value-badge" id="decayVal">0.10 s</span>
-    </div>
-
-    <div class="control-row">
-      <label for="sustain">Sustain</label>
-      <input type="range" id="sustain" min="0" max="1" value="0.7" step="0.01" />
-      <span class="value-badge" id="sustainVal">0.70</span>
-    </div>
-
-    <div class="control-row">
-      <label for="release">Release</label>
-      <input type="range" id="release" min="0.001" max="3" value="0.3" step="0.001" />
-      <span class="value-badge" id="releaseVal">0.30 s</span>
-    </div>
-
-    <div class="control-row">
-      <label for="masterGain">Volume</label>
-      <input type="range" id="masterGain" min="0" max="1" value="0.6" step="0.01" />
-      <span class="value-badge" id="masterGainVal">0.60</span>
-    </div>
-
-    <!-- Keyboard -->
-    <div class="keyboard-wrap">
-      <div class="keyboard" id="keyboard"></div>
-    </div>
-
-    <canvas id="scope" width="800" height="100"></canvas>
   </div>
 
-  <hr />
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Low-pass Filter</div>
+    <div class="panel-body">
+      <div class="slider-row">
+        <label for="cutoff">Cutoff</label>
+        <input type="range" id="cutoff" min="0" max="1000" value="686" step="1">
+        <span class="slider-val" id="cutoffVal">2.00 kHz</span>
+      </div>
+      <div class="slider-row">
+        <label for="res">Resonance (Q)</label>
+        <input type="range" id="res" min="0.1" max="20" value="1" step="0.1">
+        <span class="slider-val" id="resVal">1.0</span>
+      </div>
+    </div>
+  </div>
 
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    Because an <code>OscillatorNode</code> can only be started once, a new one is created for every note. The gain envelope is applied using <code>linearRampToValueAtTime</code> for attack and decay, and <code>setTargetAtTime</code> for the release tail — this gives a smooth, natural-sounding shape without clicks.
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>ADSR Envelope</div>
+    <div class="panel-body">
+      <div class="adsr-grid">
+        <div class="slider-row">
+          <label for="attack">Attack</label>
+          <input type="range" id="attack" min="0.001" max="2" value="0.01" step="0.001">
+          <span class="slider-val" id="attackVal">0.010 s</span>
+        </div>
+        <div class="slider-row">
+          <label for="decay">Decay</label>
+          <input type="range" id="decay" min="0.001" max="2" value="0.1" step="0.001">
+          <span class="slider-val" id="decayVal">0.100 s</span>
+        </div>
+        <div class="slider-row">
+          <label for="sustain">Sustain</label>
+          <input type="range" id="sustain" min="0" max="1" value="0.7" step="0.01">
+          <span class="slider-val" id="sustainVal">0.70</span>
+        </div>
+        <div class="slider-row">
+          <label for="release">Release</label>
+          <input type="range" id="release" min="0.001" max="3" value="0.3" step="0.001">
+          <span class="slider-val" id="releaseVal">0.300 s</span>
+        </div>
+      </div>
+      <div class="slider-row" style="margin-top:18px;">
+        <label for="masterGain">Volume</label>
+        <input type="range" id="masterGain" min="0" max="1" value="0.6" step="0.01">
+        <span class="slider-val" id="masterGainVal">0.60</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span class="dot green"></span>Keyboard</div>
+    <div class="panel-body">
+      <div class="keyboard-wrap">
+        <div class="keyboard" id="keyboard"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="plot-title">Oscilloscope</div>
+  <canvas class="plot-canvas" id="scope"></canvas>
+
+  <div class="hud-strip" style="margin-top:24px;">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Waveform</span>
+      <span class="hud-cell-val" id="hudWave">Triangle</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Cutoff</span>
+      <span class="hud-cell-val purple" id="hudCutoff">2.00 kHz</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Resonance</span>
+      <span class="hud-cell-val green" id="hudRes">1.0</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Active notes</span>
+      <span class="hud-cell-val orange" id="hudVoices">0</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Signal Chain</div>
+    <div class="panel-body">
+      <div class="chain">
+        <span class="node">OscillatorNode</span><span class="arrow">→</span><span class="node">BiquadFilterNode</span><span class="arrow">→</span><span class="node">GainNode (ADSR)</span><span class="arrow">→</span><span class="node">GainNode (Volume)</span><span class="arrow">→</span><span class="node">AnalyserNode</span><span class="arrow">→</span><span class="node">AudioContext.destination</span>
+      </div>
+      <p style="margin-top:14px;">Each key press creates a new OscillatorNode, a BiquadFilterNode and an envelope GainNode. Attack and decay are shaped with linear ramps. When the key is released, the envelope fades out with an exponential approach to silence, which avoids clicks, and the oscillator is stopped once the fade has finished.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Tip</div>
+    <div class="panel-body">
+      <p>A long attack and long release with the Sine waveform give a soft pad. A short attack and decay with the Square waveform, and a lower cutoff, give a plucked, percussive tone. Raise the resonance near the cutoff to hear the filter peak.</p>
+    </div>
+  </div>
+
+  <div>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode" target="_blank" rel="noopener">BiquadFilterNode – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/linearRampToValueAtTime" target="_blank" rel="noopener">linearRampToValueAtTime – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime" target="_blank" rel="noopener">setTargetAtTime – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank" rel="noopener">GainNode – MDN &#8599;</a>
+  </div>
+
+</main>
+
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo 3: Synthesizer<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
   </p>
-  <div class="info-box">
-    <strong>Tip:</strong> Try a long attack and long release with the <em>Sine</em> waveform for a pad sound. Short attack and short decay with <em>Square</em> gives a plucky, percussive tone.
-  </div>
+</footer>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/linearRampToValueAtTime" target="_blank">linearRampToValueAtTime — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime" target="_blank">setTargetAtTime — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/GainNode" target="_blank">GainNode — MDN &#8599;</a>
-  </div>
+<script>
+let audioCtx = null;
+let masterGainNode = null;
+let analyser = null;
+let rafId = null;
+let waveType = 'triangle';
+let cutoffHz = 2000;
+let resonance = 1;
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 01: Web Audio API &middot; Demo: Synth<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+const cutoffSlider = document.getElementById('cutoff');
+const resSlider    = document.getElementById('res');
+const cutoffVal    = document.getElementById('cutoffVal');
+const resVal       = document.getElementById('resVal');
+const hudWave      = document.getElementById('hudWave');
+const hudCutoff    = document.getElementById('hudCutoff');
+const hudRes       = document.getElementById('hudRes');
+const hudVoices    = document.getElementById('hudVoices');
+const canvas       = document.getElementById('scope');
+const ctx2d        = canvas.getContext('2d');
 
-  <!-- ── JavaScript ── -->
-  <script>
-    // ── Audio context (created on first interaction) ──────────────────────
-    let audioCtx = null;
-    let masterGainNode = null;
-    let analyser = null;
-    let rafId = null;
+const WAVE_NAMES = { sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Sawtooth' };
 
-    function ensureContext() {
-      if (audioCtx) return;
-      audioCtx = new AudioContext();
-      masterGainNode = audioCtx.createGain();
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 2048;
-      masterGainNode.gain.value = Number(document.getElementById('masterGain').value);
-      masterGainNode.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      drawScope();
-    }
+const sliderToHz = v => 40 * Math.pow(12000 / 40, v / 1000);
+const hzToSlider = hz => Math.round(1000 * Math.log(hz / 40) / Math.log(12000 / 40));
+const formatHz = hz => hz >= 1000 ? (hz / 1000).toFixed(2) + ' kHz' : Math.round(hz) + ' Hz';
 
-    // ── Parameter helpers ─────────────────────────────────────────────────
-    const getAttack  = () => Number(document.getElementById('attack').value);
-    const getDecay   = () => Number(document.getElementById('decay').value);
-    const getSustain = () => Number(document.getElementById('sustain').value);
-    const getRelease = () => Number(document.getElementById('release').value);
-    const getWave    = () => document.getElementById('waveform').value;
+const getAttack  = () => Number(document.getElementById('attack').value);
+const getDecay   = () => Number(document.getElementById('decay').value);
+const getSustain = () => Number(document.getElementById('sustain').value);
+const getRelease = () => Number(document.getElementById('release').value);
 
-    // ── Active voices: note → { osc, env } ───────────────────────────────
-    const voices = {};
+function ensureContext() {
+  if (audioCtx) return;
+  audioCtx = new AudioContext();
+  masterGainNode = audioCtx.createGain();
+  masterGainNode.gain.value = Number(document.getElementById('masterGain').value);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  masterGainNode.connect(analyser);
+  analyser.connect(audioCtx.destination);
+  drawScope();
+}
 
-    function noteOn(freq, noteId) {
-      ensureContext();
-      if (voices[noteId]) noteOff(noteId); // retrigger
+const voices = {};
 
-      const osc = audioCtx.createOscillator();
-      const env = audioCtx.createGain();
+function noteOn(freq, noteId) {
+  ensureContext();
+  if (voices[noteId]) noteOff(noteId);
 
-      osc.type = getWave();
-      osc.frequency.value = freq;
-      env.gain.setValueAtTime(0, audioCtx.currentTime);
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const filter = audioCtx.createBiquadFilter();
+  const env = audioCtx.createGain();
 
-      osc.connect(env);
-      env.connect(masterGainNode);
-      osc.start();
+  osc.type = waveType;
+  osc.frequency.value = freq;
+  filter.type = 'lowpass';
+  filter.frequency.value = cutoffHz;
+  filter.Q.value = resonance;
+  env.gain.setValueAtTime(0, now);
 
-      // Attack → Decay → Sustain
-      const now = audioCtx.currentTime;
-      const a = getAttack(), d = getDecay(), s = getSustain();
-      env.gain.linearRampToValueAtTime(1, now + a);
-      env.gain.linearRampToValueAtTime(s, now + a + d);
+  osc.connect(filter);
+  filter.connect(env);
+  env.connect(masterGainNode);
 
-      voices[noteId] = { osc, env };
-    }
+  const a = getAttack(), d = getDecay(), s = getSustain();
+  env.gain.linearRampToValueAtTime(1, now + a);
+  env.gain.linearRampToValueAtTime(s, now + a + d);
 
-    function noteOff(noteId) {
-      if (!voices[noteId]) return;
-      const { osc, env } = voices[noteId];
-      const now = audioCtx.currentTime;
-      const r = getRelease();
+  osc.start(now);
+  osc.onended = () => { osc.disconnect(); filter.disconnect(); env.disconnect(); };
+  voices[noteId] = { osc, filter, env };
+  updateVoices();
+}
 
-      env.gain.cancelScheduledValues(now);
-      env.gain.setValueAtTime(env.gain.value, now);
-      env.gain.linearRampToValueAtTime(0, now + r);
+function noteOff(noteId) {
+  const v = voices[noteId];
+  if (!v) return;
+  const now = audioCtx.currentTime;
+  const r = getRelease();
 
-      osc.stop(now + r + 0.05);
-      delete voices[noteId];
-    }
+  v.env.gain.cancelScheduledValues(now);
+  v.env.gain.setValueAtTime(v.env.gain.value, now);
+  v.env.gain.setTargetAtTime(0, now, r / 5);
+  v.osc.stop(now + r + 0.05);
 
-    // ── Slider display updates ────────────────────────────────────────────
-    function bindSlider(id, displayId, fmt) {
-      const el = document.getElementById(id);
-      const dsp = document.getElementById(displayId);
-      el.addEventListener('input', () => { dsp.textContent = fmt(Number(el.value)); });
-    }
-    bindSlider('attack',     'attackVal',     v => v.toFixed(3) + ' s');
-    bindSlider('decay',      'decayVal',      v => v.toFixed(3) + ' s');
-    bindSlider('sustain',    'sustainVal',    v => v.toFixed(2));
-    bindSlider('release',    'releaseVal',    v => v.toFixed(3) + ' s');
-    bindSlider('masterGain', 'masterGainVal', v => {
-      if (masterGainNode) masterGainNode.gain.setTargetAtTime(v, audioCtx.currentTime, 0.01);
-      return v.toFixed(2);
-    });
+  delete voices[noteId];
+  updateVoices();
+}
 
-    // ── Keyboard layout ───────────────────────────────────────────────────
-    // Two octaves starting at C4 (MIDI 60)
-    const notes = [
-      { note: 'C4',  freq: 261.63, type: 'white', kb: 'a' },
-      { note: 'C#4', freq: 277.18, type: 'black',  kb: 'w' },
-      { note: 'D4',  freq: 293.66, type: 'white', kb: 's' },
-      { note: 'D#4', freq: 311.13, type: 'black',  kb: 'e' },
-      { note: 'E4',  freq: 329.63, type: 'white', kb: 'd' },
-      { note: 'F4',  freq: 349.23, type: 'white', kb: 'f' },
-      { note: 'F#4', freq: 369.99, type: 'black',  kb: 't' },
-      { note: 'G4',  freq: 392.00, type: 'white', kb: 'g' },
-      { note: 'G#4', freq: 415.30, type: 'black',  kb: 'y' },
-      { note: 'A4',  freq: 440.00, type: 'white', kb: 'h' },
-      { note: 'A#4', freq: 466.16, type: 'black',  kb: 'u' },
-      { note: 'B4',  freq: 493.88, type: 'white', kb: 'j' },
-      { note: 'C5',  freq: 523.25, type: 'white', kb: 'k' },
-      { note: 'C#5', freq: 554.37, type: 'black',  kb: 'o' },
-      { note: 'D5',  freq: 587.33, type: 'white', kb: 'l' },
-      { note: 'D#5', freq: 622.25, type: 'black',  kb: 'p' },
-      { note: 'E5',  freq: 659.25, type: 'white', kb: ';' },
-    ];
+function updateVoices() {
+  hudVoices.textContent = Object.keys(voices).length;
+}
 
-    const kbMap = {};
-    const keyboard = document.getElementById('keyboard');
+function bindSlider(id, displayId, fmt, onInput) {
+  const el = document.getElementById(id);
+  const dsp = document.getElementById(displayId);
+  el.addEventListener('input', () => {
+    dsp.textContent = fmt(Number(el.value));
+    if (onInput) onInput(Number(el.value));
+  });
+}
 
-    notes.forEach(n => {
-      const el = document.createElement('div');
-      el.className = 'key ' + n.type;
-      if (n.type === 'white') el.textContent = n.kb.toUpperCase();
-      el.dataset.note = n.note;
+bindSlider('attack',  'attackVal',  v => v.toFixed(3) + ' s');
+bindSlider('decay',   'decayVal',   v => v.toFixed(3) + ' s');
+bindSlider('sustain', 'sustainVal', v => v.toFixed(2));
+bindSlider('release', 'releaseVal', v => v.toFixed(3) + ' s');
+bindSlider('masterGain', 'masterGainVal', v => v.toFixed(2), v => {
+  if (masterGainNode) masterGainNode.gain.setTargetAtTime(v, audioCtx.currentTime, 0.01);
+});
 
-      // Pointer events (mouse + touch)
-      el.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        el.setPointerCapture(e.pointerId);
-        el.classList.add('active');
-        noteOn(n.freq, n.note);
-      });
-      el.addEventListener('pointerup',    () => { el.classList.remove('active'); noteOff(n.note); });
-      el.addEventListener('pointerleave', () => { el.classList.remove('active'); noteOff(n.note); });
+function updateFilter() {
+  cutoffHz = sliderToHz(Number(cutoffSlider.value));
+  cutoffVal.textContent = formatHz(cutoffHz);
+  hudCutoff.textContent = formatHz(cutoffHz);
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  Object.values(voices).forEach(v => v.filter.frequency.setTargetAtTime(cutoffHz, now, 0.02));
+}
 
-      keyboard.appendChild(el);
-      kbMap[n.kb] = { el, freq: n.freq, note: n.note };
-    });
+function updateResonance() {
+  resonance = Number(resSlider.value);
+  resVal.textContent = resonance.toFixed(1);
+  hudRes.textContent = resonance.toFixed(1);
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  Object.values(voices).forEach(v => v.filter.Q.setTargetAtTime(resonance, now, 0.02));
+}
 
-    // ── Computer keyboard ─────────────────────────────────────────────────
-    const pressed = new Set();
-    document.addEventListener('keydown', e => {
-      if (e.repeat) return;
-      const k = kbMap[e.key.toLowerCase()];
-      if (!k) return;
-      pressed.add(e.key.toLowerCase());
-      k.el.classList.add('active');
-      noteOn(k.freq, k.note);
-    });
-    document.addEventListener('keyup', e => {
-      const k = kbMap[e.key.toLowerCase()];
-      if (!k) return;
-      pressed.delete(e.key.toLowerCase());
-      k.el.classList.remove('active');
-      noteOff(k.note);
-    });
+cutoffSlider.value = hzToSlider(cutoffHz);
+cutoffSlider.addEventListener('input', updateFilter);
+resSlider.addEventListener('input', updateResonance);
+updateFilter();
+updateResonance();
 
-    // ── Oscilloscope ──────────────────────────────────────────────────────
-    const canvas = document.getElementById('scope');
-    const ctx2d  = canvas.getContext('2d');
+document.querySelectorAll('.mode-card').forEach(el => {
+  el.addEventListener('click', () => {
+    waveType = el.dataset.wave;
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c === el));
+    hudWave.textContent = WAVE_NAMES[waveType];
+    Object.values(voices).forEach(v => { v.osc.type = waveType; });
+  });
+});
 
-    function drawScope() {
-      rafId = requestAnimationFrame(drawScope);
-      const bufLen = analyser.frequencyBinCount;
-      const data   = new Float32Array(bufLen);
-      analyser.getFloatTimeDomainData(data);
-      const W = canvas.width, H = canvas.height;
+const notes = [
+  { note: 'C4',  freq: 261.63, type: 'white', kb: 'a' },
+  { note: 'C#4', freq: 277.18, type: 'black', kb: 'w' },
+  { note: 'D4',  freq: 293.66, type: 'white', kb: 's' },
+  { note: 'D#4', freq: 311.13, type: 'black', kb: 'e' },
+  { note: 'E4',  freq: 329.63, type: 'white', kb: 'd' },
+  { note: 'F4',  freq: 349.23, type: 'white', kb: 'f' },
+  { note: 'F#4', freq: 369.99, type: 'black', kb: 't' },
+  { note: 'G4',  freq: 392.00, type: 'white', kb: 'g' },
+  { note: 'G#4', freq: 415.30, type: 'black', kb: 'y' },
+  { note: 'A4',  freq: 440.00, type: 'white', kb: 'h' },
+  { note: 'A#4', freq: 466.16, type: 'black', kb: 'u' },
+  { note: 'B4',  freq: 493.88, type: 'white', kb: 'j' },
+  { note: 'C5',  freq: 523.25, type: 'white', kb: 'k' },
+  { note: 'C#5', freq: 554.37, type: 'black', kb: 'o' },
+  { note: 'D5',  freq: 587.33, type: 'white', kb: 'l' },
+  { note: 'D#5', freq: 622.25, type: 'black', kb: 'p' },
+  { note: 'E5',  freq: 659.25, type: 'white', kb: ';' },
+];
 
-      ctx2d.fillStyle = '#1e1e2e';
-      ctx2d.fillRect(0, 0, W, H);
+const kbMap = {};
+const keyboard = document.getElementById('keyboard');
 
-      // subtle grid
-      ctx2d.strokeStyle = 'rgba(255,255,255,0.05)';
-      ctx2d.lineWidth = 1;
-      for (let i = 1; i < 4; i++) {
-        ctx2d.beginPath(); ctx2d.moveTo(0, H * i / 4); ctx2d.lineTo(W, H * i / 4); ctx2d.stroke();
-      }
-      ctx2d.strokeStyle = 'rgba(26,115,232,0.25)';
-      ctx2d.beginPath(); ctx2d.moveTo(0, H / 2); ctx2d.lineTo(W, H / 2); ctx2d.stroke();
+notes.forEach(n => {
+  const el = document.createElement('div');
+  el.className = 'key ' + n.type;
+  if (n.type === 'white') el.textContent = n.kb.toUpperCase();
+  el.dataset.note = n.note;
 
-      ctx2d.lineWidth = 2;
-      ctx2d.strokeStyle = '#1a73e8';
-      ctx2d.beginPath();
-      const sliceW = W / bufLen;
-      let x = 0;
-      for (let i = 0; i < bufLen; i++) {
-        const y = ((data[i] * 0.9 + 1) / 2) * H;
-        i === 0 ? ctx2d.moveTo(x, y) : ctx2d.lineTo(x, y);
-        x += sliceW;
-      }
-      ctx2d.stroke();
-    }
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('active');
+    noteOn(n.freq, n.note);
+  });
+  const release = () => { el.classList.remove('active'); noteOff(n.note); };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
 
-    // Draw dark background immediately
-    ctx2d.fillStyle = '#1e1e2e';
-    ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-  </script>
+  keyboard.appendChild(el);
+  kbMap[n.kb] = { el, freq: n.freq, note: n.note };
+});
+
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = kbMap[e.key.toLowerCase()];
+  if (!k) return;
+  k.el.classList.add('active');
+  noteOn(k.freq, k.note);
+});
+
+document.addEventListener('keyup', e => {
+  const k = kbMap[e.key.toLowerCase()];
+  if (!k) return;
+  k.el.classList.remove('active');
+  noteOff(k.note);
+});
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
+  ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paintBackground();
+}
+
+function paintBackground() {
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  ctx2d.fillStyle = '#07080d';
+  ctx2d.fillRect(0, 0, W, H);
+  ctx2d.lineWidth = 1;
+  ctx2d.strokeStyle = 'rgba(154,154,176,0.10)';
+  for (let i = 1; i < 4; i++) {
+    ctx2d.beginPath(); ctx2d.moveTo(0, H * i / 4); ctx2d.lineTo(W, H * i / 4); ctx2d.stroke();
+  }
+  ctx2d.strokeStyle = 'rgba(154,154,176,0.30)';
+  ctx2d.beginPath(); ctx2d.moveTo(0, H / 2); ctx2d.lineTo(W, H / 2); ctx2d.stroke();
+}
+
+function drawScope() {
+  rafId = requestAnimationFrame(drawScope);
+  const data = new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatTimeDomainData(data);
+
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  paintBackground();
+
+  ctx2d.lineWidth = 2;
+  ctx2d.strokeStyle = '#4f9cf9';
+  ctx2d.beginPath();
+  const step = W / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const y = H * (1 - ((data[i] * 0.9) + 1) / 2);
+    i === 0 ? ctx2d.moveTo(0, y) : ctx2d.lineTo(i * step, y);
+  }
+  ctx2d.stroke();
+}
+
+new ResizeObserver(resizeCanvas).observe(canvas);
+resizeCanvas();
+</script>
 </body>
 </html>
