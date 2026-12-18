@@ -1,409 +1,377 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebGL 2 – 2D Transformations Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 3: 2D Transformations — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    /* Design tokens — same values as the Chapter 01 / Demo 01 template. */
-    :root {
-      --accent:    #1a73e8;
-      --danger:    #e53935;
-      --border:    #e0e0e0;
-      --canvas-bg: #1e1e2e;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    [hidden] { display: none !important; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img { width: 120px; border-radius: 12px; flex-shrink: 0; }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Pills ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Sections ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
-    ol, ul.list { margin: 0 0 12px 24px; }
-    li { margin-bottom: 6px; }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 10px; }
+.demo-intro p:last-child { margin-bottom: 0; }
+.demo-intro code, .panel-body code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.panel-body ol { margin: 0 0 0 22px; font-size: 14px; }
+.panel-body li { margin-bottom: 8px; }
+.panel-body li:last-child { margin-bottom: 0; }
+.panel-body strong { color: #eef0f6; font-weight: 500; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-    .control-row label { min-width: 120px; font-weight: 500; font-size: 0.95rem; }
-    .control-row input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
-    .control-row input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
-    .control-row select {
-      padding: 6px 10px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    .value-badge {
-      min-width: 64px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 0.92rem;
-      color: #555;
-    }
-    .hint { font-size: 0.9rem; color: #555; }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    /* ── Buttons ── */
-    .btn-row { display: flex; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
-    .btn {
-      padding: 10px 28px;
-      border: none;
-      border-radius: 24px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
-      background: #1a73e8;
-      color: #fff;
-    }
-    .btn:active { transform: scale(0.97); }
+/* ── Toggles, select, colour picker ── */
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.row:first-child { margin-top: 0; }
+.row > label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; cursor: pointer; }
+.row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); cursor: pointer; }
+.row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+.row input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.row .hint { font-size: 13px; color: var(--muted); }
 
-    /* Keyboard focus */
-    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+/* keyboard focus */
+input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
-    /* ── Canvas ── */
-    canvas {
-      display: block;
-      width: 100%;
-      height: 120px;
-      border-radius: 8px;
-      background: var(--canvas-bg);
-      margin-top: 20px;
-    }
-    canvas.gl-canvas { height: auto; aspect-ratio: 16 / 10; margin-top: 0; touch-action: none; }
-    canvas.gl-canvas.square {
-      aspect-ratio: 1 / 1;
-      max-width: 520px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-    .canvas-wrap { margin-bottom: 20px; }
+/* ── Canvas ── */
+.gl-wrap { padding: 18px; }
+.canvas-wrap { position: relative; }
+canvas.gl-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 10px; background: #07080d; border: 1px solid var(--border);
+  touch-action: none; cursor: grab;
+}
+canvas.gl-canvas:active { cursor: grabbing; }
+.drag-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin-top: 12px; }
 
-    /* ── Matrix display ── */
-    .matrix-wrap {
-      margin: 16px 0 8px;
-      display: flex;
-      align-items: flex-start;
-      gap: 24px;
-      flex-wrap: wrap;
-    }
-    .matrix-label {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 0.92rem;
-      color: #444;
-      margin-bottom: 6px;
-    }
-    /* The 3×3 matrix rendered as a table in mathematical (row-major display) notation. */
-    table.matrix {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 0.85rem;
-      border-collapse: collapse;
-      border-left: 2px solid #555;
-      border-right: 2px solid #555;
-    }
-    table.matrix td { padding: 2px 10px; text-align: right; border: none; }
-    .order-hint {
-      font-size: 0.88rem;
-      color: #666;
-      font-style: italic;
-      margin-top: 4px;
-    }
 
-    /* ── Stats ── */
-    .stats {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 0.82rem;
-      color: #555;
-      margin-top: 10px;
-    }
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-right: 1px solid var(--border); min-width: 100px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
 
-    /* ── Error banner ── */
-    .error-banner {
-      background: #fdecea;
-      border-left: 5px solid var(--danger);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      color: #7f1d1d;
-    }
-    .error-banner pre { white-space: pre-wrap; font-size: 0.85rem; margin-top: 8px; }
+/* ── Signal chain / formula box ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
 
-    /* ── Shader source collapsible ── */
-    details.shader-source {
-      margin: 16px 0;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 14px;
-      background: #fafafa;
-    }
-    details.shader-source summary { cursor: pointer; font-weight: 600; }
-    details.shader-source h4 { font-size: 0.92rem; margin: 14px 0 0; color: #444; }
-    details.shader-source pre {
-      overflow-x: auto;
-      font-size: 0.82rem;
-      line-height: 1.5;
-      margin-top: 6px;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Info callout ── */
+.callout { border-left: 3px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 14px 18px; margin-top: 14px; }
+.callout p { font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.callout p:last-child { margin-bottom: 0; }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Shader source ── */
+details.shader-source { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 16px; }
+details.shader-source summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+details.shader-source h4 { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; font-weight: 500; }
+details.shader-source pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: #c9d1d9; }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
-    .info-box p:last-child { margin-bottom: 0; }
+/* ── Error banner ── */
+.error-banner { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); border-left: 4px solid var(--red); border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; color: var(--text); }
+.error-banner strong { color: var(--red); font-weight: 500; }
+.error-banner pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--text); }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Pill links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
 
-    @media (max-width: 600px) {
-      .nb-header { flex-direction: column; align-items: flex-start; }
-      .demo-card { padding: 20px 16px; }
-    }
-  </style>
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .slider-row label, .row > label { min-width: 90px; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Transformation-demo additions ── */
+canvas.gl-canvas.square { aspect-ratio: 1 / 1; max-width: 520px; margin: 0 auto; }
+.pill-row { display: flex; flex-wrap: wrap; margin-top: 20px; }
+.btn-row { margin-top: 16px; }
+.btn { padding: 8px 24px; border: none; border-radius: 20px; background: var(--accent); color: #fff; font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.15s; }
+.btn:hover { opacity: 0.9; }
+.order-hint { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 12px; }
+table.matrix { font-family: var(--jb); font-size: 14px; border-collapse: collapse; margin: 16px auto 0; border-left: 2px solid var(--accent2); border-right: 2px solid var(--accent2); }
+table.matrix td { padding: 4px 16px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.matrix-note { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; margin-top: 10px; }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
-      <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 02: WebGL 2 &mdash; Demo: 2D Transformations</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
-      </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
     </div>
-  </header>
-
-  <!-- ── Section 1: Concept ── -->
-  <h2 class="section">1. Matrices as Composable Transformations</h2>
-  <p>
-    A <strong>transformation matrix</strong> encodes translation, rotation or scale as a single mathematical object. To move a 2D point with a matrix, we extend it to <strong>homogeneous coordinates</strong> — a 3-component vector <code>(x, y, 1)</code> — and multiply: <code>p&prime; = M &middot; p</code>. The matrix lives in the vertex shader, so the GPU applies it to every vertex in parallel without touching the CPU after the upload.
-  </p>
-  <p>
-    The real power is <strong>composition</strong>: multiplying two matrices together gives a single matrix that does both transforms in one step. But matrix multiplication is not commutative — <strong>order matters</strong>. Translating first and then rotating gives a completely different result from rotating first and then translating.
-  </p>
-
-  <div class="info-box">
-    <p><strong>Column-major storage.</strong> GLSL and WebGL store matrices <em>column by column</em> in memory, not row by row. A <code>mat3</code> passed with <code>uniformMatrix3fv</code> must therefore be laid out as column 0 first, then column 1, then column 2. The matrix readout below shows the matrix in the usual <em>mathematical</em> (row-major display) notation, so the numbers you see match what you would write on paper — but the array in memory is transposed relative to that.</p>
-    <p><strong>Read the formula right to left.</strong> When we write <code>M = T &middot; R &middot; S</code>, the rightmost factor (<strong>S</strong>) is applied <em>first</em>. This is because we compute <code>M &middot; p = T &middot; (R &middot; (S &middot; p))</code>: S acts on the point first, then R, then T.</p>
+    <div class="header-info">
+      <h1>Multimediaprogrammierung</h1>
+      <h2>Chapter 02: WebGL 2</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
+      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
   </div>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="02_multimediaprogrammierung_webgl.html">Chapter 02: WebGL 2</a>
+  <span>›</span>
+  Demo 3: 2D Transformations
+</nav>
 
-  <!-- ── Section 2: Interactive Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>
-    Move the sliders to apply translation, rotation and scale to the letter "F". The reference grid stays fixed at the identity matrix. Try switching the composition order: with a translation set, <strong>T&middot;R&middot;S</strong> makes the F spin in place, while <strong>R&middot;T&middot;S</strong> makes it orbit the origin.
-  </p>
+<main>
+
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 3 · Chapter 02</span>
+    <h1>2D Transformations</h1>
+    <p>A <strong>transformation matrix</strong> encodes translation, rotation and scale as one 3×3 object. The point is extended to homogeneous coordinates <code>(x, y, 1)</code>, and the GPU computes <code>p′ = M · p</code> for every vertex in parallel.</p>
+    <p>Move the sliders to apply translation, rotation and scale to the letter <strong>F</strong>. The reference grid stays at the identity matrix. Try the composition order: with a translation set, <strong>T·R·S</strong> makes the F spin in place, while <strong>R·T·S</strong> makes it orbit the origin.</p>
+  </section>
 
   <div id="errorSlot"></div>
 
-  <div class="demo-card">
-    <h3>2D Transformations</h3>
-
-    <div class="canvas-wrap">
-      <canvas
-        id="glcanvas"
-        class="gl-canvas square"
-        role="img"
-        aria-label="A letter F on a grid, transformed by the controls below."
-      ></canvas>
-    </div>
-
-    <!-- Translation -->
-    <div class="control-row">
-      <label for="tx">Translate X</label>
-      <input type="range" id="tx" min="-0.8" max="0.8" step="0.01" value="0" />
-      <span class="value-badge" id="txVal">0.00</span>
-    </div>
-    <div class="control-row">
-      <label for="ty">Translate Y</label>
-      <input type="range" id="ty" min="-0.8" max="0.8" step="0.01" value="0" />
-      <span class="value-badge" id="tyVal">0.00</span>
-    </div>
-
-    <!-- Rotation -->
-    <div class="control-row">
-      <label for="rot">Rotation</label>
-      <input type="range" id="rot" min="-180" max="180" step="1" value="0" />
-      <span class="value-badge" id="rotVal">0°</span>
-    </div>
-
-    <!-- Scale -->
-    <div class="control-row">
-      <label for="sx">Scale X</label>
-      <input type="range" id="sx" min="0.2" max="2.5" step="0.01" value="1" />
-      <span class="value-badge" id="sxVal">1.00</span>
-    </div>
-    <div class="control-row">
-      <label for="sy">Scale Y</label>
-      <input type="range" id="sy" min="0.2" max="2.5" step="0.01" value="1" />
-      <span class="value-badge" id="syVal">1.00</span>
-    </div>
-
-    <!-- Composition order -->
-    <div class="control-row">
-      <label for="order">Order</label>
-      <select id="order">
-        <option value="TRS">T &middot; R &middot; S</option>
-        <option value="RTS">R &middot; T &middot; S</option>
-        <option value="TSR">T &middot; S &middot; R</option>
-        <option value="SRT">S &middot; R &middot; T</option>
-      </select>
-    </div>
-    <!-- Dynamic hint that translates the formula into plain English -->
-    <p class="order-hint" id="orderHint"></p>
-
-    <!-- Animate + Reset -->
-    <div class="control-row">
-      <label for="animate">Auto-rotate</label>
-      <input type="checkbox" id="animate" />
-      <span class="hint">Continuously adds to the rotation slider value</span>
-    </div>
-    <div class="btn-row">
-      <button class="btn" id="reset">Reset all</button>
-    </div>
-
-    <!-- Live matrix readout -->
-    <div class="matrix-wrap">
-      <div>
-        <div class="matrix-label" id="matrixFormula">M = T &middot; R &middot; S</div>
-        <table class="matrix" id="matrixTable" aria-label="Current 3×3 transformation matrix">
-          <tbody>
-            <tr><td id="m00">1.000</td><td id="m01">0.000</td><td id="m02">0.000</td></tr>
-            <tr><td id="m10">0.000</td><td id="m11">1.000</td><td id="m12">0.000</td></tr>
-            <tr><td id="m20">0.000</td><td id="m21">0.000</td><td id="m22">1.000</td></tr>
-          </tbody>
-        </table>
+  <!-- Canvas -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Letter F</div>
+    <div class="gl-wrap">
+      <div class="canvas-wrap">
+        <canvas id="glcanvas" class="gl-canvas square" role="img"
+          aria-label="A letter F on a grid, transformed by the controls below."></canvas>
       </div>
+      <p class="drag-hint">The grid stays fixed at the identity matrix</p>
     </div>
-
-    <div class="stats" id="stats" aria-live="off"></div>
   </div>
 
-  <hr />
+  <!-- HUD -->
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Translate X</span>
+      <span class="hud-cell-val" id="hudTx">0.00</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Translate Y</span>
+      <span class="hud-cell-val" id="hudTy">0.00</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Rotation</span>
+      <span class="hud-cell-val purple" id="hudRot">0°</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Scale X</span>
+      <span class="hud-cell-val green" id="hudSx">1.00</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Scale Y</span>
+      <span class="hud-cell-val green" id="hudSy">1.00</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Order</span>
+      <span class="hud-cell-val orange" id="hudOrder">T·R·S</span>
+    </div>
+  </div>
 
-  <!-- ── Section 3: How It Works ── -->
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    The source is split into numbered steps. Open it in your editor alongside the running demo:
-  </p>
-  <ol>
-    <li><strong>Get the context.</strong> Same as Demo 1 — <code>getContext('webgl2')</code>, check for null, show an error banner if unavailable.</li>
-    <li><strong>Write the shaders.</strong> The vertex shader has one new line compared to Demo 1: <code>gl_Position = vec4(u_matrix * vec3(a_position, 1.0), 0.0, 1.0)</code>. The whole transformation lives in one uniform matrix upload.</li>
-    <li><strong>Compile and link.</strong> Same helpers as Demo 1.</li>
-    <li><strong>Upload geometry.</strong> Two separate VAOs: the letter "F" and the reference grid. Both use the same program; the grid is drawn with the identity matrix and a gray color.</li>
-    <li><strong>Wire the UI.</strong> Each slider updates a state variable. The matrix is re-composed from those values on every frame.</li>
-    <li><strong>Render loop.</strong> <code>requestAnimationFrame</code> accumulates time for the auto-rotate animation. The matrix is built, uploaded as a uniform, and the draw call is made.</li>
-  </ol>
+  <!-- Translation -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Translation</div>
+    <div class="panel-body">
+      <div class="slider-row">
+        <label for="tx">Translate X</label>
+        <input type="range" id="tx" min="-0.8" max="0.8" step="0.01" value="0">
+        <span class="slider-val" id="txVal">0.00</span>
+      </div>
+      <div class="slider-row">
+        <label for="ty">Translate Y</label>
+        <input type="range" id="ty" min="-0.8" max="0.8" step="0.01" value="0">
+        <span class="slider-val" id="tyVal">0.00</span>
+      </div>
+    </div>
+  </div>
 
-  <div class="info-box">
-    <p><strong>Why a letter "F"?</strong> Any symmetric shape (circle, square) looks the same after rotation, so you cannot tell rotation from the identity at a glance. The F has a clear top, a horizontal bar, and a stub — making every transformation immediately visible.</p>
-    <p><strong>Why column-major?</strong> OpenGL (and WebGL) historically stores matrices column by column in memory. The <code>mat3</code> helper in this demo therefore stores columns, and <code>uniformMatrix3fv(loc, false, m)</code> — note <code>false</code>, meaning "do not transpose" — passes the array straight to the GPU. The live readout above re-indexes into row-major display so the numbers match the textbook.</p>
+  <!-- Rotation and scale -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Rotation and scale</div>
+    <div class="panel-body">
+      <div class="slider-row">
+        <label for="rot">Rotation</label>
+        <input type="range" id="rot" min="-180" max="180" step="1" value="0">
+        <span class="slider-val" id="rotVal">0°</span>
+      </div>
+      <div class="slider-row">
+        <label for="sx">Scale X</label>
+        <input type="range" id="sx" min="0.2" max="2.5" step="0.01" value="1">
+        <span class="slider-val" id="sxVal">1.00</span>
+      </div>
+      <div class="slider-row">
+        <label for="sy">Scale Y</label>
+        <input type="range" id="sy" min="0.2" max="2.5" step="0.01" value="1">
+        <span class="slider-val" id="syVal">1.00</span>
+      </div>
+      <div class="row">
+        <label for="animate">Auto-rotate</label>
+        <input type="checkbox" id="animate">
+        <span class="hint">Adds to the rotation angle; the badge shows the total</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Composition order -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot green"></span>Composition order</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="order">Order</label>
+        <select id="order">
+          <option value="TRS">T · R · S</option>
+          <option value="RTS">R · T · S</option>
+          <option value="TSR">T · S · R</option>
+          <option value="SRT">S · R · T</option>
+        </select>
+      </div>
+      <p class="order-hint" id="orderHint"></p>
+      <div class="btn-row">
+        <button class="btn" id="reset" type="button">Reset all</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Matrix readout -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Matrix sent to the shader</div>
+    <div class="panel-body">
+      <div class="chain" id="matrixFormula">M = T &middot; R &middot; S</div>
+      <table class="matrix" id="matrixTable" aria-label="Current 3×3 transformation matrix">
+        <tbody>
+          <tr><td id="m00">1.000</td><td id="m01">0.000</td><td id="m02">0.000</td></tr>
+          <tr><td id="m10">0.000</td><td id="m11">1.000</td><td id="m12">0.000</td></tr>
+          <tr><td id="m20">0.000</td><td id="m21">0.000</td><td id="m22">1.000</td></tr>
+        </tbody>
+      </table>
+      <p class="matrix-note">Shown in row-major (mathematical) order. The array sent to the GPU is column-major.</p>
+    </div>
+  </div>
+
+  <!-- Concept -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Concept</div>
+    <div class="panel-body">
+      <p>The real power is <strong>composition</strong>: multiplying two matrices gives one matrix that does both transforms in a single step. Matrix multiplication is not commutative, so <strong>order matters</strong>. Translating first and then rotating gives a completely different result from rotating first and then translating.</p>
+      <div class="callout">
+        <p><strong>Column-major storage.</strong> GLSL and WebGL store matrices column by column. A <code>mat3</code> passed with <code>uniformMatrix3fv</code> must therefore be laid out as column 0 first, then column 1, then column 2. The readout above shows the usual mathematical notation, so the numbers match what you would write on paper, while the array in memory is transposed relative to that.</p>
+        <p><strong>Read the formula right to left.</strong> In <code>M = T · R · S</code> the rightmost factor (S) is applied first, because <code>M · p = T · (R · (S · p))</code>: S acts on the point first, then R, then T.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>How it works</div>
+    <div class="panel-body">
+      <ol>
+        <li><strong>Get the context.</strong> Same as Demo 1: <code>getContext('webgl2')</code>, a check for <code>null</code>, and an error banner if WebGL 2 is unavailable.</li>
+        <li><strong>Write the shaders.</strong> The triangle demo's vertex shader has the single line <code>gl_Position = vec4(a_position, 0.0, 1.0)</code>. Here that line becomes two: the point is extended to <code>(x, y, 1)</code>, multiplied by <code>u_matrix</code> and reduced to <code>.xy</code>, and then the result is written to <code>gl_Position</code>.</li>
+        <li><strong>Compile and link.</strong> Same helpers as Demo 1. The program caches the locations of <code>a_position</code>, <code>u_matrix</code> and <code>u_color</code>.</li>
+        <li><strong>Upload the geometry.</strong> Three VAOs: the letter F, the minor grid lines and the axes. All three use the same program. The grid is drawn with the identity matrix and in gray.</li>
+        <li><strong>Wire the UI.</strong> Each slider updates a state variable. The matrix is recomputed from that state on every frame.</li>
+        <li><strong>Render loop.</strong> <code>requestAnimationFrame</code> accumulates time for auto-rotate. The matrix is built in JavaScript, uploaded to the vertex shader as a uniform every frame, and the F is drawn.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>Why a letter F?</strong> A symmetric shape such as a circle or a square looks the same after rotation, so you cannot tell rotation from the identity at a glance. The F has a clear top, a horizontal bar and a stub, which makes each transformation visible.</p>
+        <p><strong>Why column-major?</strong> The <code>mat3</code> helper stores columns, and <code>uniformMatrix3fv(loc, false, m)</code> passes the array straight to the GPU. The <code>false</code> means "do not transpose".</p>
+      </div>
+    </div>
   </div>
 
   <details class="shader-source">
@@ -414,29 +382,29 @@
     <pre id="fsSource"></pre>
   </details>
 
-  <div class="pills">
-    <a class="pill" href="https://webgl2fundamentals.org/webgl/lessons/webgl-2d-matrices.html" target="_blank">2D Matrices — webgl2fundamentals &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniformMatrix" target="_blank">uniformMatrix — MDN &#8599;</a>
+  <div class="pill-row">
+    <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-2d-matrices.html" target="_blank" rel="noopener">2D Matrices – webgl2fundamentals &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniformMatrix" target="_blank" rel="noopener">uniformMatrix – MDN &#8599;</a>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo: 2D Transformations<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+</main>
 
-  <!-- ── JavaScript ── -->
-  <script type="module">
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo 3: 2D Transformations<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
+
+<script type="module">
     /**
      * ═══════════════════════════════════════════════════════════════════
      * Chapter 02: WebGL 2 · Demo 3: 2D Transformations
      *
      * Teaches:  mat3 transformation matrices, homogeneous 2D coordinates,
      *           column-major storage, and why composition ORDER matters.
-     * Notebook: section 8 (Transformations and Matrices).
+     * Chapter 02, section 8 (Transformations and Matrices).
      *
      * Steps in this file:
      *   STEP 0  Collect DOM references once
@@ -478,7 +446,12 @@
       rotVal:   document.querySelector('#rotVal'),
       sxVal:    document.querySelector('#sxVal'),
       syVal:    document.querySelector('#syVal'),
-      stats:    document.querySelector('#stats'),
+      hudTx:        document.querySelector('#hudTx'),
+      hudTy:        document.querySelector('#hudTy'),
+      hudRot:       document.querySelector('#hudRot'),
+      hudSx:        document.querySelector('#hudSx'),
+      hudSy:        document.querySelector('#hudSy'),
+      hudOrder:     document.querySelector('#hudOrder'),
       errorSlot: document.querySelector('#errorSlot'),
       vsSource: document.querySelector('#vsSource'),
       fsSource: document.querySelector('#fsSource'),
@@ -564,7 +537,7 @@
       banner.append(title, details);
       ui.errorSlot.replaceChildren(banner);
       // Disable every interactive element inside the demo card.
-      document.querySelectorAll('.demo-card input, .demo-card select, .demo-card button')
+      document.querySelectorAll('main input, main select, main button')
         .forEach(el => { el.disabled = true; });
     }
 
@@ -745,7 +718,7 @@ void main() {
       // The F spans x: -0.15 … +0.15, y: -0.25 … +0.25.
       // Three parts: the vertical stem, the top horizontal bar, the middle bar.
       const fVertices = new Float32Array([
-        ...rect(-0.15, -0.25,  0.15,  0.25),   // vertical stem
+        ...rect(-0.15, -0.25, -0.05,  0.25),   // vertical stem (0.10 wide)
         ...rect(-0.15,  0.10,  0.15,  0.25),   // top horizontal bar (overlap is fine)
         ...rect(-0.15,  0.00,  0.05,  0.10),   // middle horizontal bar (shorter)
       ]);
@@ -840,16 +813,26 @@ void main() {
         ui.matrixFormula.innerHTML = formula;
       }
 
-      /** Update all badge spans and the stats line. */
+      /** Update the value badges and the HUD cells from the state. */
       function updateBadges() {
+        // The rotation shown is the slider value plus the auto-rotate angle,
+        // the same total the matrix uses, wrapped into -180..180 degrees.
+        const totalDeg = state.rotDeg + state.animAngle * 180 / Math.PI;
+        const rotText  = `${((Math.round(totalDeg) + 180) % 360 + 360) % 360 - 180}\u00B0`;
+        const ORDER_SHORT = { TRS: 'T\u00B7R\u00B7S', RTS: 'R\u00B7T\u00B7S', TSR: 'T\u00B7S\u00B7R', SRT: 'S\u00B7R\u00B7T' };
+
         ui.txVal.textContent  = state.tx.toFixed(2);
         ui.tyVal.textContent  = state.ty.toFixed(2);
-        ui.rotVal.textContent = `${Math.round(state.rotDeg)}°`;
+        ui.rotVal.textContent = rotText;
         ui.sxVal.textContent  = state.sx.toFixed(2);
         ui.syVal.textContent  = state.sy.toFixed(2);
-        ui.stats.textContent  =
-          `tx: ${state.tx.toFixed(2)} · ty: ${state.ty.toFixed(2)} · ` +
-          `rot: ${Math.round(state.rotDeg)}° · sx: ${state.sx.toFixed(2)} · sy: ${state.sy.toFixed(2)}`;
+
+        ui.hudTx.textContent    = state.tx.toFixed(2);
+        ui.hudTy.textContent    = state.ty.toFixed(2);
+        ui.hudRot.textContent   = rotText;
+        ui.hudSx.textContent    = state.sx.toFixed(2);
+        ui.hudSy.textContent    = state.sy.toFixed(2);
+        ui.hudOrder.textContent = ORDER_SHORT[state.order];
       }
 
       /** Update the plain-English hint below the order selector. */
@@ -875,12 +858,14 @@ void main() {
       });
 
       ui.reset.addEventListener('click', () => {
-        // Reset all controls to their defaults and sync the state.
+        // Reset every control, including the composition order, to its default.
         ui.tx.value  = '0';   state.tx = 0;
         ui.ty.value  = '0';   state.ty = 0;
         ui.rot.value = '0';   state.rotDeg = 0;
         ui.sx.value  = '1';   state.sx = 1;
         ui.sy.value  = '1';   state.sy = 1;
+        ui.order.value = 'TRS'; state.order = 'TRS';
+        updateOrderHint();
         state.animAngle = 0;
         ui.animate.checked = false;
         state.animate = false;
@@ -985,5 +970,6 @@ void main() {
       showError(error.message);
     }
   </script>
+
 </body>
 </html>
