@@ -11,11 +11,11 @@
   chapter:   Chapter 06: MediaPipe
   institute: TU Ilmenau AMS
 
-  Two-Hand Scale Theremin (web version of Demo 06.4).
+  Two-Hand Scale Theremin (Demo 5b, web).
   Right hand = pitch, locked to a scale. Left hand = volume, on a decibel curve.
   Sound is made by an AudioWorklet. Hand tracking is MediaPipe Tasks (HandLandmarker).
-  Shared techniques with the AR Da Vinci Globe demo (06_mm_ar_globe.html): the pinned
-  MediaPipe Tasks setup and the cover-crop mapping of the camera image to the screen.
+  The MediaPipe Tasks setup and the cover-crop mapping of the camera image are the same
+  as in the AR Da Vinci Globe demo (06_mm_ar_globe.html).
 -->
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -183,7 +183,7 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
   </div>
   <div class="tb-sep"></div>
   <div class="tb-chapter">Chapter 06 · MediaPipe</div>
-  <div class="tb-badge">Demo 06.4 — Two-Hand Scale Theremin</div>
+  <div class="tb-badge">Demo 5b — Two-Hand Scale Theremin (Web)</div>
   <div class="tb-spacer"></div>
   <div class="tb-author">
     <span class="tb-muted">Demo created by</span>
@@ -366,17 +366,16 @@ details.info p { font-size: 12.5px; line-height: 1.6; color: var(--text-2); marg
 // ═══════════════════════════════════════════════════════════════════════════
 // Two-Hand Scale Theremin — Multimediaprogrammierung, Chapter 06 (MediaPipe)
 //
-// Web version of the plan 06_mm_theremin_plan.md (originally Python/PySide6).
 // Three threads: the main thread (UI, hand tracking, drawing), the AudioWorklet
 // thread (the sound), and the browser's rendering loop. The audio thread has hard
 // deadlines, so all sound is made there, and the main thread only sends it numbers.
 //
-// See also the AR Da Vinci Globe demo (06_mm_ar_globe.html): the MediaPipe Tasks
-// setup and the mapping of the cover-cropped camera image to the screen.
+// The MediaPipe Tasks setup and the cover-crop mapping are the same as in the
+// AR Da Vinci Globe demo (06_mm_ar_globe.html).
 // ═══════════════════════════════════════════════════════════════════════════
 
-// ───────────────────────────── STEP 2: constants ─────────────────────────────
-// Pinned versions. The hand model is fetched only when the student presses Start Camera.
+// ───────────────────────────── constants ─────────────────────────────
+// Library versions are pinned. The hand model is fetched only when the student presses Start Camera.
 const VISION_MODULE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const WASM_URL      = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -399,7 +398,7 @@ const WINDOW_MS = 9000;
 // Highest note allowed (MIDI 95 = B6 ≈ 1976 Hz): keeps the top of the scale below about 2 kHz.
 const MAX_NOTE_MIDI = 95;
 
-// Hand skeleton connections (21 landmarks), as in the AR Globe demo.
+// Hand skeleton connections (the standard 21-point hand model).
 const HAND_CONNECTIONS = [
   [0,1],[1,2],[2,3],[3,4],
   [0,5],[5,6],[6,7],[7,8],
@@ -422,7 +421,7 @@ const POOL_MAX = 600;
 // Camera presets: resolution (width, height). The frame rate is chosen separately.
 const CAM_RES = { '640x480': [640, 480], '960x540': [960, 540], '1280x720': [1280, 720] };
 
-// ───────────────────────────── STEP 3: musical helpers ───────────────────────
+// ───────────────────────────── musical helpers ───────────────────────
 // Sharps only: a simplification, flats are not shown.
 const PC_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const pc = (m) => ((m % 12) + 12) % 12;                       // pitch class 0..11
@@ -476,7 +475,7 @@ function fitBaseOctave(root, steps, baseOct, range) {
   return b;
 }
 
-// ───────────────────────────── STEP 4: settings and state ────────────────────
+// ───────────────────────────── settings and state ────────────────────
 const S = {
   scale: 'major', root: 0, base: 3, range: 2, portaMs: 70,
   swap: false, camBg: true, detail: 'normal',
@@ -519,13 +518,12 @@ let present = false;         // both roles active, so sound may play
 const targets = { ampTarget: 0, fadeOut: true }; // what the audio thread should move toward
 let mouse = { down: false, u: 0.5, v: 0.5 };     // mouse fallback (camera off)
 
-// ───────────────────────────── STEP 5: the audio worklet ─────────────────────
+// ───────────────────────────── the audio worklet ─────────────────────
 // CONCEPT: AudioWorklet runs on the browser's audio thread. The processor below is written as text,
 // so the whole demo stays in one HTML file (the text becomes a Blob URL). The audio thread has hard
 // deadlines: a missed one is an audible dropout. So the worklet does no DOM work, no logging and no
 // waiting, and it never throws.
-// Web audio renders in blocks of 128 frames (the render quantum). The plan's Python version used
-// 512-frame blocks; the web block size is fixed by the browser.
+// Web Audio renders in blocks of 128 frames (the render quantum). The browser fixes this size.
 const WORKLET_SRC = `
 const TAU = 2 * Math.PI;
 // Partials: the fundamental plus a few weak harmonics, all from one phase so they stay locked together.
@@ -636,7 +634,7 @@ class ThereminProcessor extends AudioWorkletProcessor {
 registerProcessor('theremin-processor', ThereminProcessor);
 `;
 
-// ───────────────────────────── STEP 5b: the synth (main-thread side) ─────────
+// ───────────────────────────── the synth (main-thread side) ─────────
 // CONCEPT: addModule() needs a URL for the worklet text. A blob: URL works on http(s) and localhost.
 // When the page is opened from disk (file://), the origin is "null" and Chrome blocks blob: URLs, so a
 // data: URL is tried next. If both are blocked, the page must be served over http.
@@ -711,7 +709,7 @@ function pushConfig() {
   });
 }
 
-// ───────────────────────────── STEP 6: DOM references ────────────────────────
+// ───────────────────────────── DOM references ────────────────────────
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), sg = stage.getContext('2d');
 const hist  = $('history'), hg = hist.getContext('2d');
@@ -719,13 +717,13 @@ const video = $('video');
 const mirror = document.createElement('canvas'), mg = mirror.getContext('2d');   // mirrored frame for MediaPipe
 const camBtn = $('camBtn'), audBtn = $('audBtn');
 
-// ───────────────────────────── STEP 7: gesture mapping ───────────────────────
+// ───────────────────────────── gesture mapping ───────────────────────
 // This group of functions is the mapping: roles, smoothing, zones, volume, hand loss, mouse fallback.
 // It runs on the main thread when hand data arrives, and its output goes to the synth.
 
 // Quantise a position (stage fraction u, 0..1) to a note index, with hysteresis.
 // Hysteresis: the note changes only after the position has moved past the boundary by HYST of a zone.
-// This is the same problem as debouncing a finger count (Demo 3), solved on a continuous signal.
+// The same idea as the two thresholds of a pinch, applied to a continuous signal.
 function quantise(u) {
   const N = notes.length, g = geom();
   const p = clamp((u - g.pitchL) / (g.pitchR - g.pitchL), 0, 1) * N;   // position in note units, 0..N
@@ -870,7 +868,7 @@ function applyMapping(pitchU, volV, pitchOK, volOK) {
   pushConfig();
 }
 
-// ───────────────────────────── STEP 8: hand tracking ─────────────────────────
+// ───────────────────────────── hand tracking ─────────────────────────
 let visionMod = null, landmarker = null, stream = null;
 let cameraOn = false, lastVideoTime = -1;
 let camStarting = false;               // true while the camera is being opened (settings stay locked)
@@ -1015,7 +1013,7 @@ function processLandmarks(res, now) {
   handsUpdate(list, now);
 }
 
-// ───────────────────────────── STEP 9: audio start and stop ──────────────────
+// ───────────────────────────── audio start and stop ──────────────────
 async function startAudio() {
   audBtn.disabled = true;
   try {
@@ -1045,7 +1043,7 @@ async function stopAudio() {
   updatePills();
 }
 
-// ───────────────────────────── STEP 10: UI wiring ────────────────────────────
+// ───────────────────────────── UI wiring ────────────────────────────
 function setStatus(msg) { $('statusText').textContent = msg; }
 
 function updateCamReadout() {
@@ -1143,7 +1141,7 @@ function setMouse(e) {
 // Shutdown: stop the camera and the audio when the page closes. No device is left running.
 window.addEventListener('pagehide', () => { stopCamera(); synth.stop(); });
 
-// ───────────────────────────── STEP 11: drawing helpers ──────────────────────
+// ───────────────────────────── drawing helpers ──────────────────────
 // Canvas size follows CSS size × device pixel ratio, so the drawing stays sharp.
 function fitCanvas(c) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1181,7 +1179,7 @@ function glow(x, y, r, rgb, alpha) {
   sg.restore();
 }
 
-// ───────────────────────────── STEP 12: the stage ────────────────────────────
+// ───────────────────────────── the stage ────────────────────────────
 // Layers, bottom to top: camera (dimmed) → scale bands → volume strip → hand skeletons → cursor
 // and marker → particles → hints.
 function drawStage(now) {
@@ -1402,7 +1400,7 @@ function drawHints(W, H) {
   sg.textBaseline = 'alphabetic';
 }
 
-// ───────────────────────────── STEP 13: note-history strip ───────────────────
+// ───────────────────────────── note-history strip ───────────────────
 // Each frame pushes one sample (time, pitch in MIDI units, output gain) into a ring buffer.
 // The buffer keeps the last WINDOW_MS. Silence is a gap, glides are slopes, vibrato makes wiggles,
 // and tremolo makes the line thick and thin.
@@ -1460,7 +1458,7 @@ function drawHistory(now) {
   hg.fillRect(W - 1, 0, 1, H);
 }
 
-// ───────────────────────────── STEP 14: LFO indicators and meter ─────────────
+// ───────────────────────────── LFO indicators and meter ─────────────
 // Each effect shows its LFO as a sine, with a dot at the phase the synth is actually using.
 // The curve's height reflects the depth.
 function drawLfo(canvas, enabled, depthNorm, phase, rgb) {
@@ -1488,7 +1486,7 @@ function drawLfos() {
   drawLfo($('lfoTrem'), S.trem.on, S.trem.depth / 100, L.tremPhase || 0, WARM_RGB);
 }
 
-// ───────────────────────────── STEP 15: readouts ─────────────────────────────
+// ───────────────────────────── readouts ─────────────────────────────
 function updateReadouts() {
   const sem = currentSemi();
   if (sem === null) {
@@ -1514,7 +1512,7 @@ function updateReadouts() {
   updateCamReadout();
 }
 
-// ───────────────────────────── STEP 16: the frame loop ───────────────────────
+// ───────────────────────────── the frame loop ───────────────────────
 // Video and hand tracking run in the browser's animation loop. Each new camera frame is mirrored
 // and sent to MediaPipe. The stage, history and readouts are then drawn from the latest state.
 let frameNo = 0, lastUi = 0;
@@ -1553,7 +1551,7 @@ function frame(now) {
   if (now - lastUi > 100) { updateReadouts(); lastUi = now; }
 }
 
-// ───────────────────────────── STEP 17: start the UI ─────────────────────────
+// ───────────────────────────── start the UI ─────────────────────────
 rebuildNotes();
 syncControlsFromSettings();
 $('pattern').textContent = `${patternText(SCALES[S.scale].steps)}  ·  ${SCALES[S.scale].steps.length} per octave`;
