@@ -483,7 +483,7 @@
     <tr><td><code>LIVE_STREAM</code></td><td>Asynchronous — you submit a frame and a result callback fires later, possibly on a different thread</td><td>A live camera feed on the browser's single UI thread, where you cannot afford to block waiting for inference</td></tr>
   </tbody>
 </table>
-<p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demo (the AR Da Vinci Globe), which use <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead, and so does the 3D drum kit (Demo 3) with its <code>HandLandmarker</code>: both make a synchronous call once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
+<p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demo (the AR Da Vinci Globe), which uses <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead, and so does the 3D drum kit (Demo 3) with its <code>HandLandmarker</code>: both make a synchronous call once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
 <p>The two <strong>Python</strong> desktop demos (Demo 4 and Demo 5) also use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
 <p>The <strong>web Theremin</strong> (introduced at the end of Section 4) is a third case, and it follows the 3D drum kit rather than the globe: it uses <code>HandLandmarker</code> in <code>VIDEO</code> mode and calls <code>detectForVideo()</code> once per animation frame, on a mirrored copy of the camera image. The call is synchronous, so the page measures the detection rate it actually achieves, in frames per second, and shows it to the student.</p>
 <p>That measured rate is the practical limit on any hand-tracking instrument. A higher camera resolution or frame rate gives finer hand positions, but it leaves less time per frame for the model, so detections become less frequent. The web Theremin lets the student choose this trade-off through its resolution and frame-rate settings. Every frame that is not detected is a gap in the control signal, and the hold setting described in Section 3 has to bridge it.</p>
@@ -587,7 +587,7 @@
 <h3>Finger state: a naive heuristic, and why it fails</h3>
 <p>A natural first idea for detecting whether a finger is extended or folded is to compare the \(y\) coordinate of its TIP landmark against its MCP landmark, since image \(y\) increases downward:</p>
 <pre><code>finger_extended = tip.y &lt; mcp.y   // naive: works only for an upright hand</code></pre>
-<p>This works reasonably well when the hand is held upright, facing the camera, fingers pointing up. It fails as soon as the hand is rotated sideways, held upside-down, or tilted toward the camera — exactly the situations a student's hand will actually be in during normal use. The failure is structural, not a bug: the test compares positions along a single fixed image axis, but "extended" is a property of the finger relative to the <em>hand's own orientation</em>, not relative to the image frame.</p>
+<p>This works reasonably well when the hand is held upright, facing the camera, fingers pointing up. It fails as soon as the hand is rotated sideways, held upside-down, or tilted toward the camera — exactly the situations a student's hand will actually be in during normal use. The failure is structural: the test compares positions along a single fixed image axis, but "extended" is a property of the finger relative to the <em>hand's own orientation</em>, not relative to the image frame.</p>
 
 <h3>The fix: a distance-based, orientation-independent test</h3>
 <p>A more robust approach, used in Demo 4 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
@@ -617,7 +617,7 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
-     SECTION 5 — INTEGRATING MEDIAPIPE WITH WEB TECHNOLOGIES
+     SECTION 4 — INTEGRATING MEDIAPIPE WITH WEB TECHNOLOGIES
      ═══════════════════════════════════════════════════════════════════════════ -->
 <div class="nb-cell">
 <hr>
@@ -658,7 +658,7 @@ requestAnimationFrame(onFrame);</code></pre>
 // coordinates must be flipped to stay aligned with what's on screen.
 const canvasX = (1 - landmark.x) * canvas.width;
 const canvasY = landmark.y * canvas.height;</code></pre>
-<p>This flip also affects <strong>handedness</strong>: MediaPipe's <code>handedness</code> label ("Left"/"Right") is computed on the unmirrored image, so a hand MediaPipe reports as "Left" visually appears on the right-hand side of the mirrored display the student is looking at. Every demo documents this explicitly rather than silently relabeling it.</p>
+<p>This flip also affects <strong>handedness</strong>: MediaPipe's <code>handedness</code> label ("Left"/"Right") refers to the image the model received, which can differ from the mirrored view the student sees. Each demo that uses the labels states which image it passes to the model.</p>
 
 <h3>Detecting on a mirrored frame</h3>
 <p>The web Theremin flips the camera image horizontally into an offscreen canvas before it calls <code>detectForVideo()</code>, and it runs detection on that flipped copy. The landmarks it receives are therefore already in the selfie orientation that the student sees, and they can be placed on the screen without the horizontal flip shown above. The flip is done once, to the image, rather than once for each drawn point.</p>
@@ -687,7 +687,7 @@ const canvasY = landmark.y * canvas.height;</code></pre>
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
 <strong>Decoupling scale from rotation by choice of measurement.</strong> The midpoint (centroid) of two points and the distance between those same two points are independent quantities — moving both hands together changes the midpoint without changing the distance; moving them apart changes the distance without changing the midpoint. Demo 1 exploits exactly this independence: distance drives scale, midpoint motion and inter-hand angle drive rotation, so a student can resize and reorient the globe with the same two hands without the two interactions interfering with each other.
 </div>
-<p>In both demos, the MediaPipe-to-Three.js mapping must also account for one axis inversion: MediaPipe's \(y\) increases downward, while Three.js's \(y\) increases upward. A downward hand movement (positive \(\Delta y\) in MediaPipe coordinates) is mapped to a positive rotation about Three.js's X axis by this sign convention, not by accident — each demo documents the specific sign choice it makes.</p>
+<p>In the Three.js demos, the MediaPipe-to-Three.js mapping must also account for one axis inversion: MediaPipe's \(y\) increases downward, while Three.js's \(y\) increases upward. A downward hand movement (positive \(\Delta y\) in MediaPipe coordinates) is mapped to a positive rotation about Three.js's X axis by this sign convention, not by accident. Wherever a demo turns a Three.js object from hand movement, the sign is chosen explicitly.</p>
 
 <h3>Smoothing noisy landmark data</h3>
 <p>Raw landmark output jitters from frame to frame, even when a hand or head is held still, because small changes in lighting and the model's own noise floor perturb the regression output slightly. The standard fix is <strong>exponential smoothing</strong> (an exponential moving average, EMA):</p>
@@ -754,14 +754,14 @@ const trem = 1 - this.tremAmt * (0.5 + 0.5 * Math.sin(TAU * this.tremPhase));</c
 <pre><code>const gain = this.amp * trem * this.master;
 const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin rather than an effect. The partial normalisation already keeps the level below one, and the tangent guarantees it.</p>
 <h3>Two threads, two kinds of message</h3>
-<p>The main thread does not call into the audio thread. It sends a complete set of parameters with each change: the target note, the target loudness, the glide and modulation settings. The worklet applies each message between blocks, so it never reads a half-written value, and no lock is needed. In the other direction, the worklet posts its current note, gain and LFO phases about 57 times a second, and the main thread uses them to draw the note history and the readouts. The Python version in Section 6 shares its values between threads through a lock; the web version avoids one because messages are handled only between blocks, never in the middle of one.</p>
+<p>The main thread does not call into the audio thread. It sends a complete set of parameters with each change: the target note, the target loudness, the glide and modulation settings. The worklet applies each message between blocks, so it never reads a half-written value, and no lock is needed. In the other direction, the worklet posts its current note, gain and LFO phases about 57 times a second, and the main thread uses them to draw the note history and the readouts. The Python version in Section 6 uses a different design, with plain shared values read once per audio block. The trade-off is described there.</p>
 <h3>Running it from the file system</h3>
 <p>The worklet is loaded from a text blob, which browsers block when a page is opened directly from disk. The demo then tries a data URL, and if that is also blocked it asks the student to serve the folder over HTTP, for example with a local server on port 8000. The camera and the audio both need a secure context, so <code>localhost</code> is the usual address during development. The Python version has no such requirement, because it runs as a desktop application.</p>
 
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
-     SECTION 4 — FACE LANDMARK DETECTION
+     SECTION 5 — FACE LANDMARK DETECTION
      ═══════════════════════════════════════════════════════════════════════════ -->
 <div class="nb-cell">
 <hr>
@@ -785,6 +785,10 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
 <strong>The same mesh topology used in production facial capture.</strong> The 478-landmark face mesh is the same topology used in Google's ARCore Face AR API and in professional facial-capture pipelines. Understanding this mesh and its blendshape coefficients here transfers directly to any other facial-capture or facial-animation system a student encounters later.
 </div>
+
+<h3>Blendshapes as instrument controls</h3>
+<p>Blendshapes are often used only to label expressions. The Python Theremin uses two of them as performance controls, which shows how the same numbers can drive sound. The first is <code>cheekPuff</code>, which rises as the student puffs out the cheeks. It is read directly from the blendshape output, not from head pose. It is mapped linearly onto the whammy range: at a rest level of 0.05 the note sits on its original pitch, and at 0.35 it reaches the top of the range. Both levels are settings the student can adjust.</p>
+<p>The second is an eyebrow lift, computed as the mean of <code>browInnerUp</code>, <code>browOuterUpLeft</code> and <code>browOuterUpRight</code>. It drives a kill switch. With the default threshold of 0.50, the sound stops when the mean rises above 0.55, and it starts again only when the mean falls below 0.45. This gap is the same two-threshold idea as the pinch gesture in Section 3, applied to a different signal, so a brow that rests near the threshold does not switch the sound on and off.</p>
 
 <h3>What Demo 2 actually is</h3>
 <p>Demo 2 extends the Chapter 05 Ambisonics scene by replacing its mouse-drag listener control with MediaPipe head tracking: turning your physical head rotates the listener's orientation in the sound field. It is worth being precise about what that scene is, since it has no room to navigate: the camera is an external orbit camera looking at a 3D head model, the listener's orientation is driven purely by the detected yaw/pitch/roll, and the five audio sources are the same named sources carried over from Chapter 05 — Speech, Beep, Alarm, Rumble, and Shimmer — not new oscillators placed around a room. There is no WASD movement and no first-person camera; only the listener's facing direction changes, driven by the student's own head.</p>
@@ -820,49 +824,109 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 <hr>
 <h2>6. Integrating MediaPipe with Python</h2>
 
-<h3>Camera capture with OpenCV</h3>
-<p><code>cv2.VideoCapture(0)</code> opens the default camera; <code>cap.read()</code> returns each frame as a numpy array of shape \((H, W, 3)\) in <strong>BGR</strong> channel order — OpenCV's historical convention, not RGB. MediaPipe expects RGB, so every frame is converted before inference:</p>
-<pre><code># CONCEPT: OpenCV reads frames as BGR numpy arrays; MediaPipe expects RGB.
-frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)</code></pre>
-<p>The Python Tasks API mirrors the JavaScript API closely — the same model files, the same result structures, the same confidence thresholds — with running mode chosen per the table in Section 2: both Python demos use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously inside a worker thread.</p>
+<p>The Python demos follow the same path as the web demos, but inside a desktop window instead of a browser tab. A camera frame is captured, MediaPipe detects the hands and face in it, the detections become control values, and those values shape a sound that is produced continuously in real time. This section follows that path through the Theremin (Demo 5). Finger Notes (Demo 4) uses the same capture, detection and synthesis structure, with its own mapping from finger count to notes.</p>
 
-<h3>OpenCV frame → Qt display</h3>
-<p>PySide6 displays images as <code>QPixmap</code>, not as numpy arrays, so every displayed camera frame goes through one more conversion:</p>
-<pre><code># CONCEPT: BGR numpy → RGB numpy → QImage → QPixmap
+<h3>Capturing frames with OpenCV</h3>
+<p><code>cv2.VideoCapture</code> delivers each frame as a numpy array in <strong>BGR</strong> order, OpenCV's historical convention. The Theremin mirrors the frame, so the student sees a selfie view, and converts it to RGB, which MediaPipe expects, before detection:</p>
+<pre><code># CONCEPT: mirror for a selfie view, then convert BGR to RGB for MediaPipe.
+ok, frame = cap.read()
+frame = cv2.flip(frame, 1)
+rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)</code></pre>
+<p>Mirroring before detection means the landmarks already match the orientation the student sees. They can be drawn directly on the stage, with no horizontal flip for each point.</p>
+
+<h3>Detection in VIDEO mode, off the UI thread</h3>
+<p>A Qt window has one event loop on the main thread, and that thread draws widgets and dispatches signals. Camera capture and MediaPipe inference must not run there, or the window stops responding. The Theremin therefore runs them in a <code>QThread</code> worker that owns the camera and both landmarkers. The worker calls <code>detect_for_video()</code> synchronously, since it has no UI thread to protect, and it sends its results back to the window through signals: <code>frame_ready</code>, <code>hands_ready</code>, <code>face_ready</code> and <code>status</code>. This is a general Qt pattern. Slow work runs on a worker thread, and signals are the only channel back to the UI thread.</p>
+<p>VIDEO mode expects a strictly increasing timestamp with each frame. The worker takes the clock in milliseconds and never repeats a value or goes back:</p>
+<pre><code># CONCEPT: VIDEO mode needs strictly increasing millisecond timestamps.
+ts = max(int(time.monotonic() * 1000), last_ts + 1)
+last_ts = ts
+result = hand.detect_for_video(mp_image, ts)</code></pre>
+
+<h3>Frames to the screen</h3>
+<p>Qt draws images through <code>QPixmap</code> objects, but a <code>QImage</code> can be passed between threads. The worker builds the <code>QImage</code> and copies it, so the image owns its own memory. The numpy buffer is reused for the next frame, so this copy is needed. The window then turns the image into a pixmap on the UI thread, where widgets are drawn:</p>
+<pre><code># CONCEPT: BGR -> RGB -> QImage on the worker thread; QPixmap on the UI thread.
 frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-h, w, ch = frame_rgb.shape
-bytes_per_line = ch * w
-qt_image = QImage(frame_rgb.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
-pixmap = QPixmap.fromImage(qt_image)
-camera_label.setPixmap(pixmap)</code></pre>
-<p>This exact conversion pattern appears, with the same comment, in both Python demos.</p>
+h, w = frame_rgb.shape[:2]
+qt_image = QImage(frame_rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
+# ...emitted as a signal; the UI thread then runs:
+pixmap = QPixmap.fromImage(qt_image)</code></pre>
 
-<h3>Qt's threading model for real-time video</h3>
-<p>A Qt application has one event loop, running on the main thread, responsible for all UI rendering and signal/slot dispatch. Camera capture and MediaPipe inference must never run there — doing so blocks the event loop and the window stops responding. Both Python demos instead run capture and inference on a dedicated <code>QThread</code> worker, which emits Qt signals (<code>frame_ready</code>, a landmark/result signal) that the main thread's slots receive and use to update widgets. This is a general Qt pattern, not specific to MediaPipe: any I/O- or compute-bound operation in a Qt application belongs on a worker thread, with signals as the only channel back to the UI thread.</p>
+<h3>From landmarks to control values</h3>
+<p>Each hand gives 21 landmarks, and the Theremin uses two of them for different jobs. The <strong>pitch</strong> hand is controlled by the index fingertip, landmark 8. The <strong>volume</strong> hand is controlled by the palm centre, the average of the wrist and the four finger bases (landmarks 0, 5, 9, 13 and 17). The palm centre moves less than a fingertip when the fingers move, so it gives a steadier loudness:</p>
+<pre><code>PALM_IDX = [0, 5, 9, 13, 17]   # wrist and the four finger bases
+TIP_IDX = 8                    # index fingertip
+palm = pts[PALM_IDX].mean(axis=0)
+tip = pts[TIP_IDX]</code></pre>
+<p>Raw positions jitter, so each control passes through exponential smoothing with a factor of 0.3 for both hands: the new value is 0.3 times the raw position plus 0.7 times the previous smoothed value. Only the horizontal position of the pitch hand and the vertical position of the volume hand are used. The horizontal position of the volume hand and the vertical position of the pitch hand have no effect on the sound.</p>
 
-<h3>Audio synthesis: from a single tone to a continuous controllable stream</h3>
-<p>The simplest possible synthesis is a one-shot sine wave, played once and discarded:</p>
-<pre><code># CONCEPT: Sine wave synthesis — a pure tone at frequency f Hz.
-# sample_rate samples per second, each sample is sin(2*pi*f*t)
-t = np.linspace(0, duration, int(sample_rate * duration), endpoint=False)
-wave = amplitude * np.sin(2 * np.pi * frequency * t).astype(np.float32)
-sounddevice.play(wave, sample_rate, blocking=False)</code></pre>
-<p>This is enough to understand the relationship between frequency, amplitude, and the sine function, but it cannot represent a parameter that changes <em>continuously</em> while a tone is sounding — which is exactly what a hand's position does. Both Finger Notes and the Theremin instead run a continuous <code>sounddevice</code> output stream backed by a real-time callback, where a block of samples is requested by the audio driver, on its own dedicated thread, many times per second:</p>
-<pre><code># CONCEPT: Phase-continuous synthesis. If each audio callback independently
-# computed sin(2*pi*f*t) for a block-relative time t starting back at zero,
-# the waveform would jump discontinuously at every block boundary whenever
-# the frequency had changed in between — audible as a click. Accumulating
-# phase sample-by-sample from the instantaneous frequency, carried over
-# from one callback to the next, eliminates the discontinuity entirely.
-def audio_callback(self, outdata, frames, time_info, status):
-    t = (self._phase + np.arange(frames)) / self.sample_rate
-    wave = self._amplitude * np.sin(2 * np.pi * self._frequency * t)
-    self._phase = (self._phase + frames) % self.sample_rate
-    outdata[:, 0] = wave.astype(np.float32)</code></pre>
-<p>A <code>threading.Lock</code> protects the frequency/amplitude values written from the Qt worker thread (where landmark results arrive) and read from the audio callback thread (where samples are generated) — without it, the audio thread could read a value that the Qt thread is only halfway through writing, a classic data race.</p>
+<h3>Roles by position, with the handedness label as a tie-break</h3>
+<p>The Theremin decides which hand plays which role from where the hands are on screen. When both hands are tracked and each has a previous position, every hand keeps the role it had on the last frame, and the pairing with the smaller total movement wins. Crossing the hands briefly therefore does not swap the roles. When no earlier positions are known, the hand farther from the volume strip becomes the pitch hand. If the two hands are almost level, within 0.05 of the stage width, the handedness label decides. The label is the model's output for the image it received, so the demo uses it only where position cannot decide. A single hand takes its role from its position alone: inside the volume strip it is the volume hand, and anywhere else it is the pitch hand.</p>
+
+<h3>Hand loss</h3>
+<p>MediaPipe reports on each frame whether a hand was found. The Python version treats a role as missing only after five consecutive frames without a detection. After that, the smoothed position is forgotten and the sound fades out over about 20 ms. There is no millisecond hold and no prediction, unlike the web version. A dropped frame therefore never cuts a note, while a hand that has really left the frame stops the sound within a fraction of a second. When the hand returns, its smoothing starts again from the new measurement, so the note does not glide from where the hand used to be.</p>
+
+<h3>Hysteresis for notes, whammy and the kill switch</h3>
+<p>The stage is divided into one zone per note of the scale. A note changes only when the fingertip has moved past a zone boundary by 18 % of one zone width, so a fingertip that trembles on a boundary holds its note. The whammy pedal uses a similar rule on its position in scale steps: it changes only when the continuous value has moved 0.65 of a step from the current one, which is half a step plus a margin of 0.15. The eyebrow kill switch uses two thresholds, described in Section 5.</p>
+
+<h3>Face control</h3>
+<p>When Face Control is on, the face model supplies blendshape values that the Theremin uses as instrument controls, described in Section 5. <code>cheekPuff</code> drives the whammy pedal, and the mean of three brow values acts as a kill switch. Face values are used only while they are fresh, meaning less than half a second old. Without the camera, the pedal slider sets the same whammy position, so every effect works without a face.</p>
+
+<h3>Sound from control values: the audio callback</h3>
+<p>The sound is produced by a <code>sounddevice</code> output stream. The audio driver calls a callback for every block of 512 frames, on its own thread, and the callback must fill the block before its deadline. The callback therefore does no drawing, no printing and no waiting. Any exception raised inside it is caught and reported to the window through a field that the UI timer reads.</p>
+<p>The UI thread and the callback share plain numbers. The UI thread writes the targets (pitch, volume, effect state and envelope gates), and the callback reads them once at the start of each block. Settings changes therefore take effect on the next block, and no message queue is needed. A block that starts while the UI thread is still writing a group of targets can see some new values and some old ones. Each target is then smoothed over the following milliseconds, so the effect is a short, slightly staggered transition rather than a click. The web version avoids this by sending a complete message between blocks. Both designs are common in real-time audio.</p>
+
+<h3>Gliding between notes: closed-form smoothing</h3>
+<p>Pitch, loudness and effect levels all move toward their targets with an exponential approach. A target is constant within one block, so the whole block can be computed at once, with no per-sample loop in Python:</p>
+<pre><code># CONCEPT: exponential approach in closed form, for a whole block of n samples.
+k = np.exp(-np.arange(1, n + 1) / (sr * tau))
+vec = target + (cur - target) * k</code></pre>
+<p>The pitch glides in semitones. Its time constant is one third of the portamento setting, so after the portamento time (70 ms by default) about 95 % of a move is complete. Gliding in semitones matters for the same reason as on the web: equal semitone steps sound like equal steps.</p>
+
+<h3>Two voices and their envelopes</h3>
+<p>The synthesizer has two voices. Voice 1 plays the chosen note at a level of 0.6, with its own waveform and its own envelope. Voice 2 has its own waveform (triangle by default), its own envelope and its own phase, and it sounds only when an effect that needs it is active. Each voice's oscillator is driven by a phase that accumulates from the instantaneous frequency:</p>
+<pre><code># CONCEPT: phase accumulates per sample from the instantaneous frequency, and is
+# carried from one block to the next.
+ph = (self.ph_main + np.cumsum(freq / sr)) % 1.0
+self.ph_main = float(ph[-1])
+voice1 = wave_shape(ph, self.wave1) * v1_env * v1_lvl</code></pre>
+<p>The envelope is an ADSR shape. It rises during the attack, falls to a sustain level during the decay, holds while the gate is open, and falls to zero during the release. A change of gate starts the next stage from the current level, so an envelope never jumps. The release is measured from wherever the envelope is when the gate closes.</p>
+
+<h3>Waveforms</h3>
+<p>The four waveforms, sine, triangle, sawtooth and square, are computed directly from the phase. They are not band-limited, so at high pitches their upper harmonics fold back into audible frequencies. The Theremin also keeps its top note below 2000 Hz. The web version avoids the problem by summing a few sine partials instead, which makes a useful comparison for students.</p>
+
+<h3>Effects</h3>
+<p>One effect runs at a time. It is chosen from a menu and switched on with a checkbox. All three effects work on the scale rather than in semitones, so an interval always lands on a note of the chosen scale. Each interval is stored as a number of scale steps, and its name is worked out from its size in semitones, so the same step count can have different names in different scales. <strong>Pitch Shift</strong> moves the played note by a number of scale steps, up or down, with seven steps as the default. <strong>Harmonizer</strong> keeps the played note in voice 1 and plays the same note shifted by its own interval in voice 2, and voice 2 sounds only while both hands are present. <strong>Whammy</strong> bends the note through the scale. Its pedal position, from 0 up to a range of 1 to 12 steps, comes from cheek puff when Face Control is on, and from the slider otherwise.</p>
+<p>The scale-step arithmetic works like this. The played note is located in a sorted list of every MIDI note that belongs to the scale, the shift moves that position by the step count, and the result is clamped at the ends of the list. Note names follow the scale too. In F major the seventh degree is B♭, not A♯, because the scale is spelled letter by letter.</p>
+
+<h3>Vibrato, tremolo and loudness</h3>
+<p>Vibrato is an LFO applied to the frequency in cents before the phase accumulates, so the pitch wobbles while the wave stays continuous. Tremolo is applied after the voices are summed, and its gain never goes negative. The depths of both approach their new values with a time constant of 50 ms, so switching them on or off does not click. Loudness follows the volume hand's height on a decibel curve, from −50 dB at the bottom of the volume strip up to 0 dB at the top, with true silence below the strip.</p>
+
+<h3>The soft clip</h3>
+<p>The voices are summed and multiplied by the envelope, tremolo, volume and master gains. The sum then passes through a hyperbolic tangent: <code>out = np.tanh(mix)</code>. In the web version, the partials are normalized and the tangent is only a safety margin. Here, voice 1 at 0.6 plus voice 2 can exceed 1 when both voices are loud, so the tangent shapes the sound as well as protecting it. The master level defaults to 0.5, a conservative setting for headphones.</p>
+
+<h3>Settings and presets</h3>
+<p>Every control is a field of one settings object, and a preset is that object saved as a JSON file. When a preset loads, each value is checked. A missing or out-of-range value falls back to its default, and the number of corrected values is counted. The window layout and the rest of the interface are described in the source code.</p>
+
+<h3>The Python and web Theremins side by side</h3>
+<p>The two Theremins make the same kind of instrument, but each was tuned for its own input and feel. The differences are design choices, and the table below sets them out.</p>
+<table>
+  <thead><tr><th>Aspect</th><th>Web Theremin</th><th>Python Theremin</th></tr></thead>
+  <tbody>
+    <tr><td>Volume range</td><td>−40 dB at the bottom of the strip</td><td>−50 dB at the bottom of the strip</td></tr>
+    <tr><td>Smoothing</td><td>0.25 for pitch, 0.6 for volume</td><td>0.3 for both hands</td></tr>
+    <tr><td>Role assignment</td><td>By position only; labels ignored</td><td>By position, with the label as tie-break when the hands are nearly level</td></tr>
+    <tr><td>Hand loss</td><td>300 ms hold for pitch, four frames for volume, optional prediction</td><td>Five frames, then fade; no hold</td></tr>
+    <tr><td>Waveforms</td><td>Four sine partials, band-limited</td><td>Sine, triangle, sawtooth and square, not band-limited</td></tr>
+    <tr><td>Voices and effects</td><td>One tone, with vibrato and tremolo</td><td>Two voices, three effects, ADSR envelopes</td></tr>
+    <tr><td>Face control</td><td>Not used</td><td>Cheek puff pedal and eyebrow kill switch</td></tr>
+    <tr><td>Sound and UI threads</td><td>Complete messages between blocks</td><td>Plain shared values read once per block</td></tr>
+  </tbody>
+</table>
+<p>Students who compare the two will see the same chain of camera, landmarks, mapping and sound, with a different choice at each step.</p>
 
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
-<strong>PySide6 and the Qt threading pattern generalize beyond this chapter.</strong> PySide6 is the official Python binding for Qt 6, maintained by The Qt Company, and the professional choice for Python desktop software — the same framework used in production by Autodesk, Blender, and VLC. The worker-thread-for-I/O, main-thread-for-UI pattern is fundamental to every Qt application, not something MediaPipe introduces. Understanding it here means understanding it for any real-time Qt application a student builds afterward.
+<strong>PySide6 and the Qt threading pattern generalize beyond this chapter.</strong> PySide6 is the official Python binding for Qt 6, maintained by The Qt Company, and a common choice for professional Python desktop software, including VLC. The worker-thread-for-I/O, main-thread-for-UI pattern is fundamental to every Qt application, not something MediaPipe introduces. Understanding it here means understanding it for any real-time Qt application a student builds afterward.
 </div>
 
 <div class="demo-box">
@@ -872,7 +936,7 @@ def audio_callback(self, outdata, frames, time_info, status):
 </div>
 
 <div class="demo-box">
-  <strong>Demo 5 — Theremin.</strong> A two-hand, scale-locked software theremin: one hand's horizontal position selects a note from a chosen scale, the other hand's height controls a decibel-curve loudness, both played through the phase-continuous callback engine above, with optional vibrato and tremolo.
+  <strong>Demo 5 — Theremin.</strong> A two-hand, scale-locked software theremin in Python. The index fingertip of one hand plays notes from a chosen scale, and the palm of the other hand sets the loudness on a decibel curve. Two voices, each with its own waveform, can be combined with a Pitch Shift, Harmonizer or Whammy effect, and Face Control adds a cheek-puff pedal and an eyebrow kill switch. Vibrato and tremolo are available throughout.
   <br>
   <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_theremin" target="_blank" rel="noopener">View Source — GitHub &#8599;</a>
 </div>
@@ -890,7 +954,7 @@ def audio_callback(self, outdata, frames, time_info, status):
 <div class="nb-cell">
 <hr>
 <h2>Demo Index</h2>
-<p>The four web demos are self-contained HTML files in the same directory as this page. The two Python demos are self-contained <code>uv</code> projects — clone the repository and run <code>uv run main.py</code> inside each project folder.</p>
+<p>The four web demos are self-contained HTML files in the same directory as this page. The two Python demos are self-contained <code>uv</code> projects. Clone the repository, then start each one with <code>uv</code> from inside its project folder; the Theremin, for example, runs with <code>uv run 06_theremin.py</code>.</p>
 <table>
   <thead><tr><th>#</th><th>Demo</th><th>File</th><th>Key concepts demonstrated</th></tr></thead>
   <tbody>
@@ -922,7 +986,7 @@ def audio_callback(self, outdata, frames, time_info, status):
       <td>5</td>
       <td><a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_theremin" target="_blank" rel="noopener">Theremin &#8599;</a></td>
       <td><code>06_mm_theremin/</code> (Python app)</td>
-      <td>Two-hand scale-locked pitch/volume control, phase-continuous synthesis, decibel-curve loudness mapping, vibrato/tremolo</td>
+      <td>Two-hand scale-locked control, two-voice phase-continuous synthesis with ADSR envelopes, scale-step effects, decibel loudness, face blendshapes as controls, vibrato/tremolo</td>
     </tr>
     <tr>
       <td>5b</td>
