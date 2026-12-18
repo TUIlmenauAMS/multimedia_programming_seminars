@@ -484,8 +484,8 @@
   </tbody>
 </table>
 <p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demo (the AR Da Vinci Globe), which uses <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead, and so does the 3D drum kit (Demo 3) with its <code>HandLandmarker</code>: both make a synchronous call once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
-<p>The two <strong>Python</strong> desktop demos (Demo 4 and Demo 5) also use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
-<p>The <strong>web Theremin</strong> (introduced at the end of Section 4) is a third case, and it follows the 3D drum kit rather than the globe: it uses <code>HandLandmarker</code> in <code>VIDEO</code> mode and calls <code>detectForVideo()</code> once per animation frame, on a mirrored copy of the camera image. The call is synchronous, so the page measures the detection rate it actually achieves, in frames per second, and shows it to the student.</p>
+<p>The <strong>Python</strong> desktop Theremin (Demo 5) also uses <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
+<p>The <strong>web Theremin</strong> (introduced at the end of Section 4) is a third case, and it follows the 3D drum kit rather than the globe: it uses <code>HandLandmarker</code> in <code>VIDEO</code> mode and calls <code>detectForVideo()</code> once per animation frame, on a mirrored copy of the camera image. The call is synchronous, so the page measures the detection rate it actually achieves, in frames per second, and shows it to the student. Finger Notes (Demo 4) uses the same per-frame pattern.</p>
 <p>That measured rate is the practical limit on any hand-tracking instrument. A higher camera resolution or frame rate gives finer hand positions, but it leaves less time per frame for the model, so detections become less frequent. The web Theremin lets the student choose this trade-off through its resolution and frame-rate settings. Every frame that is not detected is a gap in the control signal, and the hold setting described in Section 3 has to bridge it.</p>
 
 
@@ -590,13 +590,17 @@
 <p>This works reasonably well when the hand is held upright, facing the camera, fingers pointing up. It fails as soon as the hand is rotated sideways, held upside-down, or tilted toward the camera — exactly the situations a student's hand will actually be in during normal use. The failure is structural: the test compares positions along a single fixed image axis, but "extended" is a property of the finger relative to the <em>hand's own orientation</em>, not relative to the image frame.</p>
 
 <h3>The fix: a distance-based, orientation-independent test</h3>
-<p>A more robust approach, used in Demo 4 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
+<p>A more robust approach, used in Demo 4 (Finger Notes), compares distances from the wrist instead of image heights. First the hand size is measured once per frame: the distance from the WRIST (landmark 0) to the middle finger's knuckle (landmark 9). This segment scales with the hand and does not depend on which fingers are extended. The index, middle, ring and little fingers are each counted as extended when the distance from the wrist to the fingertip is greater than the distance from the wrist to the PIP joint (landmarks 6, 10, 14 and 18), plus a tolerance of 8 % of the hand size. The tolerance stops a finger that is only slightly bent from counting as extended. The thumb uses its own test: its tip (landmark 4) must be farther from the little-finger knuckle (landmark 17) than its IP joint (landmark 3) is, again with the 8 % tolerance. Both tests compare two distances, so they hold however the hand is rotated in the frame. Before any distance is measured, the x values are multiplied by the video's aspect ratio, because MediaPipe normalizes x and y separately and a 4:3 frame would otherwise distort the lengths. The test is least reliable when the fingers point toward the camera, because they are foreshortened, as the code's own notes say.</p>
 
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
 <strong>The two-stage palm-then-landmark architecture is a general pattern, not a MediaPipe-specific trick.</strong> The palm detector (BlazePalm) is a lightweight, anchor-based object detector — fast, and tuned for high recall rather than precision. The landmark model is a regression network that takes a small, known-scale crop and outputs 63 numbers: 21 landmarks × 3 coordinates. Separating detection from landmark regression lets each model specialize at what it is good at — the detector only needs to find <em>roughly</em> where a hand is, quickly; the landmark model only needs to be accurate on a crop it already knows is centered on a palm.
 </div>
 
-<p>This distance-based count is exactly what Demo 4 — Finger Notes — uses to select which note to play; see Section 6 for the full synthesizer built around it.</p>
+<p>Finger Notes (Demo 4) uses this same count to select notes. Its mapping and sound are described in Section 4.</p>
+
+<h3>Stable counts: debounce, grace and hand sides</h3>
+<p>Finger Notes turns the raw per-frame count into a stable count in two steps. <strong>Debounce:</strong> a new count takes effect only after it has been seen in three processed frames in a row (<code>DEBOUNCE_FRAMES = 3</code>), so a finger that flickers up for one frame does not change the sound. <strong>Grace:</strong> when a hand disappears, its last count is kept for six frames (<code>GRACE_FRAMES = 6</code>) before it drops to zero, so a brief dropout does not cut the notes. Both limits are counted in frames, so their real duration depends on the detection rate. At 30 detections per second, six frames last 0.2 seconds; at 10 per second, 0.6 seconds. The web Theremin's millisecond hold, described above, avoids that dependence. Finger Notes is a simpler design that accepts it.</p>
+<p>Hands are given a side, left or right, from MediaPipe's handedness labels. The labels refer to the image the model received, so a Swap hands option reverses them for a camera where they come out the wrong way round. If two hands carry the same label, the second is given the opposite side, so both hands always count. In total mode the sides are not needed, because both hands are added together.</p>
 
 <h3>Pinch: a gesture from two landmarks</h3>
 <p>A pinch, where the thumb tip meets the index tip, is measured with the same idea. The distance between landmark 4 (thumb tip) and landmark 8 (index tip) is divided by the hand-size reference from the WRIST to the middle finger's MCP, giving a ratio \(r = d_{4,8} / d_{0,9}\). Because both distances scale with the hand, \(r\) does not depend on how far the hand is from the camera.</p>
@@ -768,6 +772,28 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 <h3>Running it from the file system</h3>
 <p>The worklet is loaded from a text blob, which browsers block when a page is opened directly from disk. The demo then tries a data URL, and if that is also blocked it asks the student to serve the folder over HTTP, for example with a local server on port 8000. The camera and the audio both need a secure context, so <code>localhost</code> is the usual address during development. The Python version has no such requirement, because it runs as a desktop application.</p>
 
+<h3>Applying the count: Finger Notes</h3>
+<p>Finger Notes (Demo 4) applies the finger count of Section 3 to music. Each hand's stable count selects notes, and the demo works in one of three modes, chosen from its panel:</p>
+<ul>
+  <li><strong>Total:</strong> the fingers of both hands are added to a count from 0 to 10, and the count selects one of ten note slots.</li>
+  <li><strong>Separate:</strong> each hand counts from 0 to 5 on its own, with its own notes, so the two hands can play different notes at the same time.</li>
+  <li><strong>Chords:</strong> the left hand's count picks a chord, and the right hand plays single notes. Chords are built from the harmonic field of the scale, its seven notes, and are named by Roman numeral from I to VII. Each of five rows can take a triad or a seventh, and a chord already used on another row is not offered.</li>
+</ul>
+<p>The notes come from the chosen scale: major, natural minor, major or minor pentatonic, blues, or chromatic. Scales without seven notes take their harmonic field from a parent scale. Major pentatonic and chromatic borrow the major field, and minor pentatonic and blues borrow the minor field. Each of the ten note slots can be set to any note of the scale. Choosing a note that another slot already uses swaps the two, so the ten notes stay the same ten.</p>
+
+<h3>Sound channels in Web Audio</h3>
+<p>Each sound channel has its own source and its own effects. There are three channels: main in total mode, and left and right hands in the other modes. A source is either a built-in Web Audio oscillator (sine, triangle, sawtooth or square) or a General MIDI instrument from a soundfont. For an instrument, the demo takes the nearest sample in the soundfont and changes its pitch with <code>playbackRate</code>, which multiplies the playback speed by 2 raised to the power of the semitone difference divided by 12. Every note is a separate node, so notes overlap freely.</p>
+<p>All channels share one ADSR envelope. Attack and decay are linear ramps on the gain, scheduled ahead of time. The release starts from the current level rather than the sustain level, so a note released early does not jump. The Web Audio envelope is introduced in Chapter 01 (<code>01_webaudio_synth.html</code>).</p>
+<p>Each channel has its own tremolo, vibrato and delay. Vibrato connects the channel's LFO to the detune of each of its notes, so the pitch moves in cents. Tremolo and delay each have their own switch, and a switched-off effect keeps its settings. The wah-wah and talk box are shared settings, and a target choice (main, left, right or all) decides which channels they apply to.</p>
+<p>Unlike the web Theremin, Finger Notes does not use an AudioWorklet. It builds its notes from ordinary Web Audio nodes, which the browser schedules and band-limits itself, so the Theremin's hand-written partials and phase accumulation are not needed. The trade-off is less control over the signal path at sample level. Presets save the settings to a JSON file, and an oscilloscope on the page starts each trace at a rising zero crossing, so a steady tone looks still on the screen.</p>
+<p>The instrument samples are FluidR3_GM, distributed through the MIDI.js soundfonts project under CC BY 3.0. The MediaPipe hand model is by Google and licensed under Apache 2.0.</p>
+
+<div class="demo-box">
+  <strong>Demo 4 — Finger Notes.</strong> A web demo in which the raised fingers of one or both hands select notes, chords or both. Each channel has its own Web Audio source, envelope and effects, and the mouth can shape the sound (Section 5).
+  <br>
+  <a href="06_mm_finger_notes.html">Open Demo 4: Finger Notes &#8599;</a>
+</div>
+
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
@@ -815,6 +841,12 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 <p>A blendshape value is a number between 0 and 1 that rises and falls with one facial movement. Because it updates on every frame, it can drive an instrument in the same way as a hand position. Two properties make it usable as a control. First, the value is mapped onto a range of an instrument parameter, so a puff of the cheeks can move a pitch bend and a raised eyebrow can act as a switch. Second, a switch built on a continuous value needs two thresholds, one to turn on and one to turn off. The gap between them stops a value that rests near the threshold from switching the output on and off, which is the same idea as the pinch gesture in Section 3.</p>
 <p>Section 6 uses <code>cheekPuff</code> and the eyebrow lift as controls in the Python Theremin, and gives their exact ranges and thresholds there, next to the code that uses them.</p>
 
+<h3>Mouth control: Finger Notes as a web example</h3>
+<p>Finger Notes (Demo 4) uses the Face Landmarker's blendshapes to shape its sound. The face model loads only when the student presses Start Mouth Tracking, and it runs only while the camera is on. Each frame, the demo reads the jaw opening (<code>jawOpen</code>) and computes one lip-shape value from the mouth blendshapes: the larger of <code>mouthPucker</code> and <code>mouthFunnel</code> gives the rounding, the average of the two smile values gives the spreading, and the lip value is <code>0.5 + 0.5 × (round − spread)</code>. Pursed lips move the value toward 1, spread lips toward 0, and a neutral mouth stays at 0.5.</p>
+<p>The jaw drives the wah-wah cutoff. The cutoff sits on a logarithmic scale between a minimum and a maximum frequency, so an equal jaw movement gives an equal musical step. Its position <code>p</code> runs from 0 to 1, and the cutoff is <code>lo × (hi / lo)<sup>p</sup></code>. The default route maps the jaw range from 0.05 to 0.6 onto that position. The jaw also sets the talk box's height, and the lips set its position across, so the mouth moves the sound across a vowel map between ee, eh, ah, oh and oo. The five vowels are blended by inverse distance, and a sharpness setting controls how quickly one vowel gives way to the next.</p>
+<p>Every mapping is a route: one face source onto one parameter. A route has a smoothing time in milliseconds, an optional inversion, and a choice of what happens when the face is lost, either holding the last value or returning to a rest value. Smoothing uses a one-pole filter with a time constant, the same kind of exponential smoothing described above, but written in time rather than as a factor, so its effect does not depend on the frame rate. The jaw is smoothed over 40 ms, and the lips over 60 ms. The eyebrow raise and cheek puff are also available as sources, but the default routes use only the jaw and the lips.</p>
+
+
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════════
@@ -824,7 +856,7 @@ const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin
 <hr>
 <h2>6. Integrating MediaPipe with Python</h2>
 
-<p>The Python demos follow the same path as the web demos, but inside a desktop window instead of a browser tab. A camera frame is captured, MediaPipe detects the hands and face in it, the detections become control values, and those values shape a sound that is produced continuously in real time. This section follows that path through the Theremin (Demo 5). Finger Notes (Demo 4) uses the same capture, detection and synthesis structure, with its own mapping from finger count to notes.</p>
+<p>The Python demo follows the same path as the web demos, but inside a desktop window instead of a browser tab. A camera frame is captured, MediaPipe detects the hands and face in it, the detections become control values, and those values shape a sound that is produced continuously in real time. This section follows that path through the Theremin (Demo 5).</p>
 
 <h3>Capturing frames with OpenCV</h3>
 <p><code>cv2.VideoCapture</code> delivers each frame as a numpy array in <strong>BGR</strong> order, OpenCV's historical convention. The Theremin mirrors the frame, so the student sees a selfie view, and converts it to RGB, which MediaPipe expects, before detection:</p>
@@ -930,12 +962,6 @@ voice1 = wave_shape(ph, self.wave1) * v1_env * v1_lvl</code></pre>
 </div>
 
 <div class="demo-box">
-  <strong>Demo 4 — Finger Notes.</strong> A continuous, polyphonic <code>SynthEngine</code> with ADSR envelopes and a waveform selector, driven by the finger count described in Section 3.
-  <br>
-  <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_finger_notes" target="_blank" rel="noopener">View Source — GitHub &#8599;</a>
-</div>
-
-<div class="demo-box">
   <strong>Demo 5 — Theremin.</strong> A two-hand, scale-locked software theremin in Python. The index fingertip of one hand plays notes from a chosen scale, and the palm of the other hand sets the loudness on a decibel curve. Two voices, each with its own waveform, can be combined with a Pitch Shift, Harmonizer or Whammy effect, and Face Control adds a cheek-puff pedal and an eyebrow kill switch. Vibrato and tremolo are available throughout.
   <br>
   <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_theremin" target="_blank" rel="noopener">View Source — GitHub &#8599;</a>
@@ -954,7 +980,7 @@ voice1 = wave_shape(ph, self.wave1) * v1_env * v1_lvl</code></pre>
 <div class="nb-cell">
 <hr>
 <h2>Demo Index</h2>
-<p>The four web demos are self-contained HTML files in the same directory as this page. The two Python demos are self-contained <code>uv</code> projects. Clone the repository, then start each one with <code>uv</code> from inside its project folder; the Theremin, for example, runs with <code>uv run 06_theremin.py</code>.</p>
+<p>The five web demos are self-contained HTML files in the same directory as this page. The Python demo is a self-contained <code>uv</code> project. Clone the repository, then start it with <code>uv</code> from inside its project folder; the Theremin runs with <code>uv run 06_theremin.py</code>.</p>
 <table>
   <thead><tr><th>#</th><th>Demo</th><th>File</th><th>Key concepts demonstrated</th></tr></thead>
   <tbody>
@@ -978,9 +1004,9 @@ voice1 = wave_shape(ph, self.wave1) * v1_env * v1_lvl</code></pre>
     </tr>
     <tr>
       <td>4</td>
-      <td><a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars/tree/main/06_mm_finger_notes" target="_blank" rel="noopener">Finger Notes &#8599;</a></td>
-      <td><code>06_mm_finger_notes/</code> (Python app)</td>
-      <td>Distance-based, orientation-independent finger counting; continuous polyphonic <code>SynthEngine</code> with ADSR; Qt worker-thread video pipeline</td>
+      <td><a href="06_mm_finger_notes.html">Finger Notes &#8599;</a></td>
+      <td><code>06_mm_finger_notes.html</code></td>
+      <td>Distance-based finger counting with debounce and grace; total, separate and chord modes; Web Audio channels with oscillator or soundfont voices, ADSR, effects; mouth control with FaceLandmarker blendshapes</td>
     </tr>
     <tr>
       <td>5</td>
