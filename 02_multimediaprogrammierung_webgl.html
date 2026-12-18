@@ -8,273 +8,134 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-  :root {
-    --bg:      #0d0f14;
-    --surface: #161a22;
-    --border:  #252b38;
-    --text:    #d8dce6;
-    --muted:   #5a6175;
-    --accent:  #4f9cf9;
-    --accent2: #a78bfa;
-    --green:   #34d399;
-    --mono: 'IBM Plex Mono', monospace;
-    --sans: 'IBM Plex Sans', sans-serif;
-  }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+}
 
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    font-size: 15px;
-    line-height: 1.7;
-    min-height: 100vh;
-  }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-  /* ── header ── */
-  header {
-    border-bottom: 2px solid var(--border);
-    padding: 24px 0 20px;
-  }
-  .header-inner {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 0 32px;
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
-  .header-logo img { width: 100px; border-radius: 10px; display: block; }
-  .header-info h1 { font-size: clamp(18px,3vw,26px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
-  .header-info h2 { font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
-  .header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
-  .header-meta a { color: var(--accent); text-decoration: none; }
-  .header-meta a:hover { text-decoration: underline; }
+/* ── header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 860px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(18px,3vw,26px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.author-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.author-name { font-size: 13px; font-weight: 500; color: #f0f2f7; }
+.author-role { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: 500; text-decoration: none; background: rgba(10,102,194,0.15); color: #5aacf5; border: 1px solid rgba(10,102,194,0.35); transition: background 0.15s, border-color 0.15s; }
+.linkedin-badge:hover { background: rgba(10,102,194,0.25); border-color: rgba(10,102,194,0.55); text-decoration: none; }
+.linkedin-badge svg { width: 11px; height: 11px; fill: currentColor; flex-shrink: 0; }
 
-  /* ── breadcrumb ── */
-  .breadcrumb {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 14px 32px 0;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .breadcrumb a { color: var(--accent); text-decoration: none; }
-  .breadcrumb a:hover { text-decoration: underline; }
-  .breadcrumb span { margin: 0 6px; }
+/* ── breadcrumb ── */
+.breadcrumb { max-width: 860px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-  /* ── notebook badges ── */
-  .nb-badges {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 18px 32px 0;
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    text-decoration: none;
-    border: 1px solid transparent;
-    transition: opacity 0.15s;
-    white-space: nowrap;
-    font-family: var(--mono);
-  }
-  .badge:hover { opacity: 0.8; }
-  .badge-colab { background: rgba(242,142,33,0.1); color: #f2a23c; border-color: rgba(242,142,33,0.25); }
-  .badge-nb    { background: rgba(79,156,249,0.1); color: var(--accent); border-color: rgba(79,156,249,0.25); }
+/* ── main ── */
+main { max-width: 860px; margin: 0 auto; padding: 40px 32px 80px; }
+.nb-content { display: flex; flex-direction: column; gap: 0; }
+.nb-cell { padding: 0; }
 
-  /* ── main ── */
-  main {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 40px 32px 80px;
-  }
+/* ── prose ── */
+.nb-cell h1 { font-size: clamp(22px, 3.5vw, 32px); font-weight: 500; color: #f0f2f7; line-height: 1.25; margin: 40px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.nb-cell h2 { font-size: 20px; font-weight: 500; color: #e8eaf2; margin: 48px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); scroll-margin-top: 24px; }
+.nb-cell h3 { font-size: 15px; font-weight: 500; color: var(--accent2); margin: 28px 0 10px; font-family: var(--mono); letter-spacing: 0.02em; }
+.nb-cell p { margin-bottom: 14px; color: var(--text); }
+.nb-cell ul, .nb-cell ol { margin: 0 0 14px 22px; }
+.nb-cell li { margin-bottom: 6px; }
+.nb-cell strong { color: #eef0f6; font-weight: 500; }
+.nb-cell em { color: var(--text); }
+.nb-cell a { color: var(--accent); text-decoration: none; }
+.nb-cell a:hover { text-decoration: underline; }
+.nb-cell hr { border: none; border-top: 1px solid var(--border); margin: 8px 0 0; }
 
-  /* ── notebook content ── */
-  .nb-content { display: flex; flex-direction: column; gap: 0; }
+/* tables */
+.nb-cell table { width: 100%; border-collapse: collapse; margin: 16px 0 20px; font-size: 13.5px; }
+.nb-cell th { text-align: left; padding: 8px 12px; font-family: var(--mono); font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+.nb-cell td { padding: 9px 12px; border-bottom: 1px solid rgba(37,43,56,0.6); vertical-align: top; color: var(--text); }
+.nb-cell tr:last-child td { border-bottom: none; }
+.nb-cell tr:hover td { background: rgba(255,255,255,0.02); }
 
-  .nb-cell { padding: 0; }
+/* inline code */
+.nb-cell code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-  /* ── prose styling ── */
-  .nb-cell h1 {
-    font-size: clamp(22px, 3.5vw, 32px);
-    font-weight: 500;
-    color: #f0f2f7;
-    line-height: 1.25;
-    margin: 40px 0 16px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-  }
-  .nb-cell h2 {
-    font-size: 20px;
-    font-weight: 500;
-    color: #e8eaf2;
-    margin: 48px 0 14px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .nb-cell h3 {
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--accent2);
-    margin: 28px 0 10px;
-    font-family: var(--mono);
-    letter-spacing: 0.02em;
-  }
-  .nb-cell p { margin-bottom: 14px; color: var(--text); }
-  .nb-cell ul, .nb-cell ol { margin: 0 0 14px 22px; }
-  .nb-cell li { margin-bottom: 6px; }
-  .nb-cell strong { color: #eef0f6; font-weight: 500; }
-  .nb-cell em { color: var(--text); }
-  .nb-cell a { color: var(--accent); text-decoration: none; }
-  .nb-cell a:hover { text-decoration: underline; }
-  .nb-cell hr { border: none; border-top: 1px solid var(--border); margin: 8px 0 0; }
+/* code blocks */
+.nb-cell pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; margin: 14px 0 20px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.65; color: #c9d1e0; }
+.nb-cell pre code { background: none; color: inherit; font-size: inherit; padding: 0; border-radius: 0; }
 
-  /* tables */
-  .nb-cell table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 16px 0 20px;
-    font-size: 13.5px;
-  }
-  .nb-cell th {
-    text-align: left;
-    padding: 8px 12px;
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    border-bottom: 1px solid var(--border);
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .nb-cell td {
-    padding: 9px 12px;
-    border-bottom: 1px solid rgba(37,43,56,0.6);
-    vertical-align: top;
-    color: var(--text);
-  }
-  .nb-cell tr:last-child td { border-bottom: none; }
-  .nb-cell tr:hover td { background: rgba(255,255,255,0.02); }
+/* info box */
+.info-box { border-left: 4px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 16px 20px; margin: 20px 0; color: var(--text); }
+.info-box p:last-child { margin-bottom: 0; }
 
-  /* inline code */
-  .nb-cell code {
-    background: rgba(79,156,249,0.08);
-    color: #93c5fd;
-    font-family: var(--mono);
-    font-size: 0.88em;
-    padding: 1px 6px;
-    border-radius: 4px;
-  }
+/* diagram */
+.signal-chain { font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; margin: 14px 0 20px; overflow-x: auto; white-space: nowrap; }
+.signal-chain .node { color: #93c5fd; }
+.signal-chain .arrow { color: var(--muted); margin: 0 6px; }
 
-  /* code blocks */
-  .nb-cell pre {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 18px 20px;
-    overflow-x: auto;
-    margin: 16px 0 20px;
-  }
-  .nb-cell pre code {
-    background: none;
-    color: #c9d1d9;
-    font-size: 13px;
-    padding: 0;
-    border-radius: 0;
-    line-height: 1.6;
-  }
+/* pill links */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 8px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); text-decoration: none; }
+.pill-row { margin: 12px 0 0 0; }
 
-  /* pill links — override notebook light-theme pills */
-  .nb-cell a[style*="border:1px solid #1a73e8"],
-  .nb-cell a[style*="border: 1px solid #1a73e8"] {
-    display: inline-flex !important;
-    align-items: center;
-    padding: 5px 14px !important;
-    margin: 4px 6px 4px 0 !important;
-    border: 1px solid rgba(79,156,249,0.4) !important;
-    border-radius: 20px !important;
-    text-decoration: none !important;
-    font-weight: 500 !important;
-    font-size: 12px !important;
-    color: var(--accent) !important;
-    background: rgba(79,156,249,0.07) !important;
-    font-family: var(--mono);
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .nb-cell a[style*="border:1px solid #1a73e8"]:hover,
-  .nb-cell a[style*="border: 1px solid #1a73e8"]:hover {
-    background: rgba(79,156,249,0.14) !important;
-    border-color: rgba(79,156,249,0.7) !important;
-  }
+/* demo callout */
+.demo-callout { background: var(--surface); border: 1px solid rgba(79,156,249,0.25); border-radius: 10px; padding: 20px 22px; margin: 26px 0 8px; }
+.demo-callout-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); }
+.demo-callout-head strong { color: #f0f2f7; font-weight: 500; }
+.demo-callout p { font-size: 14px; margin-bottom: 4px; }
 
-  /* info/demo callout boxes */
-  .nb-cell div[style*="border-left:5px solid #1a73e8"],
-  .nb-cell div[style*="border-left: 5px solid #1a73e8"] {
-    border-left: 4px solid var(--accent) !important;
-    background: rgba(79,156,249,0.06) !important;
-    border-radius: 6px;
-    padding: 16px 20px !important;
-    margin: 20px 0 !important;
-    color: var(--text);
-  }
+/* tables in TOC */
+.toc-demo { font-family: var(--mono); font-size: 11px; color: var(--accent2); white-space: nowrap; }
 
-  /* images */
-  .nb-cell img {
-    max-width: 100%;
-    border-radius: 10px;
-    display: block;
-  }
+/* ── prev / next navigation ── */
+.chapter-nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); }
+.chapter-nav a { display: inline-flex; flex-direction: column; font-family: var(--mono); font-size: 12px; color: var(--accent); text-decoration: none; padding: 8px 14px; border: 1px solid rgba(79,156,249,0.3); border-radius: 6px; background: rgba(79,156,249,0.05); transition: background 0.15s, border-color 0.15s; }
+.chapter-nav a:hover { background: rgba(79,156,249,0.12); border-color: rgba(79,156,249,0.6); text-decoration: none; }
+.chapter-nav .nav-label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 1px; }
+.chapter-nav .nav-title { color: var(--accent); }
 
-  /* footer cell */
-  .nb-footer-cell {
-    margin-top: 48px;
-    padding-top: 24px;
-    border-top: 2px solid var(--border);
-    text-align: center;
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 1.7;
-  }
-  .nb-footer-cell b { color: var(--text); }
-  .nb-footer-cell a { color: var(--accent); text-decoration: none; }
-  .nb-footer-cell a:hover { text-decoration: underline; }
-  .nb-footer-cell div[style*="border-top:2px solid #e0e0e0"],
-  .nb-footer-cell div[style*="border-top: 2px solid #e0e0e0"] {
-    border-top: none !important;
-    padding-top: 0 !important;
-    margin-top: 0 !important;
-  }
+/* ── footer cell ── */
+.nb-footer-cell { margin-top: 48px; padding-top: 24px; border-top: 2px solid var(--border); text-align: center; font-size: 13px; color: var(--muted); line-height: 1.7; }
+.nb-footer-cell b { color: var(--text); }
+.nb-footer-cell a { color: var(--accent); text-decoration: none; }
+.nb-footer-cell a:hover { text-decoration: underline; }
+.footer-author-line { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
-  /* ── page footer ── */
-  footer {
-    border-top: 2px solid var(--border);
-    padding: 18px 32px 24px;
-    max-width: 860px;
-    margin: 0 auto;
-    text-align: center;
-    font-size: 13px;
-    color: var(--text);
-    line-height: 1.7;
-  }
-  footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
-  footer a { color: var(--accent); text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
+/* ── page footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 860px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
 
-  @media (max-width: 600px) {
-    .header-inner, main, footer, .breadcrumb, .nb-badges { padding-left: 20px; padding-right: 20px; }
-    .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .chapter-nav { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -289,13 +150,20 @@
       <h2>Chapter 02: WebGL 2</h2>
       <p class="header-meta">
         <strong>Institut für Medientechnik –
-          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme"
-             target="_blank" rel="noopener">AMS Group</a>
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
           – Technische Universität Ilmenau</strong><br>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller &nbsp;·&nbsp;
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
       </p>
+      <div class="author-line">
+        <span class="author-role">Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span class="author-name">Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+          </svg>
+          LinkedIn
+        </a>
+      </div>
     </div>
   </div>
 </header>
@@ -306,17 +174,10 @@
   Chapter 02: WebGL 2
 </nav>
 
-<div class="nb-badges">
-  <a class="badge badge-colab"
-     href="https://colab.research.google.com/github/TUIlmenauAMS/multimedia_programming_seminars/blob/main/02_multimediaprogrammierung_webgl.ipynb"
-     target="_blank" rel="noopener">▶ Open in Colab</a>
-  <a class="badge badge-nb"
-     href="https://nbview.org/github/TUIlmenauAMS/multimedia_programming_seminars/blob/main/02_multimediaprogrammierung_webgl.ipynb"
-     target="_blank" rel="noopener">⬡ NBView</a>
-</div>
-
 <main>
 <div class="nb-content">
+
+
 
 <div class="nb-cell">
 <h1>Chapter 02: WebGL 2</h1>
@@ -330,7 +191,7 @@
 <tr>
 <th>#</th>
 <th>Topic</th>
-<th>What you will learn</th>
+<th>What you will learn</th><th>Demo</th>
 </tr>
 </thead>
 <tbody>
@@ -338,67 +199,67 @@
 <td>1</td>
 <td>What is WebGL?</td>
 <td>Where WebGL comes from and why we use WebGL 2</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>2</td>
 <td>The Rendering Pipeline</td>
 <td>How vertices become pixels</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>3</td>
 <td>Canvas and WebGL Context</td>
 <td>Getting a <code>WebGL2RenderingContext</code> and handling resize</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>4</td>
 <td>Shaders and GLSL</td>
 <td>Writing, compiling and linking GPU programs</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>5</td>
 <td>Buffers, Attributes and VAOs</td>
 <td>Sending geometry to the GPU: the first triangle</td>
-</tr>
+<td class="toc-demo">Demo 1</td></tr>
 <tr>
 <td>6</td>
 <td>Varyings</td>
 <td>Interpolating data across a triangle</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>7</td>
 <td>Uniforms and the Animation Loop</td>
 <td>Passing values from JavaScript and animating over time</td>
-</tr>
+<td class="toc-demo">Demo 2</td></tr>
 <tr>
 <td>8</td>
 <td>Transformations and Matrices</td>
 <td>Translate, rotate and scale with matrices</td>
-</tr>
+<td class="toc-demo">Demo 3</td></tr>
 <tr>
 <td>9</td>
 <td>Going 3D</td>
 <td>Projection, depth test, face culling and index buffers</td>
-</tr>
+<td class="toc-demo">Demo 4</td></tr>
 <tr>
 <td>10</td>
 <td>Textures</td>
 <td>Mapping images and video onto geometry</td>
-</tr>
+<td class="toc-demo">Demo 5, Demo 6</td></tr>
 <tr>
 <td>11</td>
 <td>Lighting</td>
-<td>Normals and diffuse lighting (outlook)</td>
-</tr>
+<td>Normals, diffuse and ambient light, the normal matrix (optional demo)</td>
+<td class="toc-demo">Demo 7</td></tr>
 <tr>
 <td>12</td>
 <td>Demo Index</td>
 <td>Overview of all seven demos and how to open them</td>
-</tr>
+<td></td></tr>
 <tr>
 <td>13</td>
 <td>Further Resources</td>
 <td>MDN reference, specifications and tutorials</td>
-</tr>
+<td></td></tr>
 </tbody>
 </table>
 </div>
@@ -445,10 +306,10 @@
 <pre><code>WebGL 1  →  WebGL 2  →  WebGPU
 (ES 2.0)    (ES 3.0)    (modern, explicit API)
 </code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">WebGL API – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">WebGL 2 – MDN &#8599;</a>
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl2-whats-new.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">What's new in WebGL 2 &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank" rel="noopener">WebGL API – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext" target="_blank" rel="noopener">WebGL 2 – MDN &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl2-whats-new.html" target="_blank" rel="noopener">What's new in WebGL 2 &#8599;</a>
 </p>
 </div>
 
@@ -499,9 +360,9 @@
         y = −1
 </code></pre>
 <p>The <strong>viewport transform</strong> (<code>gl.viewport</code>) then maps this −1…+1 range to actual pixel coordinates on the canvas.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-how-it-works.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">How WebGL works &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_model_view_projection" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Graphics pipeline – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-how-it-works.html" target="_blank" rel="noopener">How WebGL works &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_model_view_projection" target="_blank" rel="noopener">Graphics pipeline – MDN &#8599;</a>
 </p>
 </div>
 
@@ -560,9 +421,9 @@ if (!gl) {
 gl.clearColor(0.12, 0.12, 0.18, 1.0);   // r, g, b, a  (0.0 to 1.0)
 gl.clear(gl.COLOR_BUFFER_BIT);
 </code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/getContext" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">getContext – MDN &#8599;</a>
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-resizing-the-canvas.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Resizing the canvas &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/getContext" target="_blank" rel="noopener">getContext – MDN &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-resizing-the-canvas.html" target="_blank" rel="noopener">Resizing the canvas &#8599;</a>
 </p>
 </div>
 
@@ -623,10 +484,10 @@ function createProgram(gl, vertexSource, fragmentSource) {
 }
 </code></pre>
 <p>Always check the compile and link status and print the info log. A shader error is otherwise completely silent: you just see a black canvas.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Data#shaders" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Shaders – MDN &#8599;</a>
-  <a href="https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">GLSL ES 3.00 Spec – Khronos &#8599;</a>
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-fundamentals.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Fundamentals &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Data#shaders" target="_blank" rel="noopener">Shaders – MDN &#8599;</a>
+  <a class="pill-link" href="https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf" target="_blank" rel="noopener">GLSL ES 3.00 Spec – Khronos &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-fundamentals.html" target="_blank" rel="noopener">Fundamentals &#8599;</a>
 </p>
 </div>
 
@@ -677,10 +538,10 @@ gl.drawArrays(gl.TRIANGLES, 0, 3);   // primitive type, first vertex, vertex cou
 </code></pre>
 <p>The primitive type tells WebGL how to group vertices: <code>gl.POINTS</code>, <code>gl.LINES</code>, <code>gl.LINE_STRIP</code>, <code>gl.TRIANGLES</code>, <code>gl.TRIANGLE_STRIP</code> and <code>gl.TRIANGLE_FAN</code>. Triangles are by far the most common, because every surface can be built from them.</p>
 <p><strong>Setup once, draw many times.</strong> Creating shaders, buffers and VAOs is <em>initialization</em> and happens once. Only <code>useProgram</code>, <code>bindVertexArray</code> and the draw call happen every frame.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/bufferData" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Buffers – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/createVertexArray" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">VAOs – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawArrays" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">drawArrays – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/bufferData" target="_blank" rel="noopener">Buffers – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/createVertexArray" target="_blank" rel="noopener">VAOs – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawArrays" target="_blank" rel="noopener">drawArrays – MDN &#8599;</a>
 </p>
 </div>
 
@@ -725,17 +586,17 @@ const stride = 5 * Float32Array.BYTES_PER_ELEMENT;
 gl.vertexAttribPointer(posLoc,   2, gl.FLOAT, false, stride, 0);
 gl.vertexAttribPointer(colorLoc, 3, gl.FLOAT, false, stride, 2 * Float32Array.BYTES_PER_ELEMENT);
 </code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-shaders-and-glsl.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Barycentric interpolation &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/GLSL_Shaders" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">GLSL – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-shaders-and-glsl.html" target="_blank" rel="noopener">Barycentric interpolation &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/GLSL_Shaders" target="_blank" rel="noopener">GLSL – MDN &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 1 &mdash; Triangle</b></p>
-  <p style="margin:0 0 6px 0;">Your first complete WebGL 2 program: context, shaders, an interleaved buffer, a VAO and a draw call. Each corner has its own color, and the GPU interpolates the colors across the triangle.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> Toggle the wireframe, and resize the window to compare the <i>drawing buffer</i> size with the <i>CSS</i> size in the read-out.</p>
-  <p style="margin:0 0 6px 0;">All demos are standalone HTML files; section 12 explains how to open them.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_triangle.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Triangle Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 1</span><strong>Triangle</strong></div>
+<p>Your first complete WebGL 2 program: context, shaders, an interleaved buffer, a VAO and a draw call. Each corner has its own color, and the GPU interpolates the colors across the triangle.</p>
+<p><i>What to look for:</i> Toggle the wireframe, and resize the window to compare the <i>drawing buffer</i> size with the <i>CSS</i> size in the read-out.</p>
+<p>All demos are standalone HTML files; section 12 explains how to open them.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_triangle.html" target="_blank" rel="noopener">Open Triangle Demo &#8599;</a></p>
 </div>
 </div>
 
@@ -803,16 +664,16 @@ gl.uniform3f(colorLoc, 1.0, 0.5, 0.0);
 requestAnimationFrame(render);
 </code></pre>
 <p>Using the <strong>timestamp</strong> instead of a frame counter makes animations run at the same speed on a 60 Hz and a 144 Hz display. Compared with the Web Audio API, the idea is similar: JavaScript is the <em>control</em> layer, and the real-time work happens on a separate processor — the audio thread there, the GPU here.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Uniforms – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">requestAnimationFrame – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform" target="_blank" rel="noopener">Uniforms – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank" rel="noopener">requestAnimationFrame – MDN &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 2 &mdash; Uniforms and Animation</b></p>
-  <p style="margin:0 0 6px 0;">Control shader values from JavaScript. Sliders and a color picker feed uniforms, and a <code>requestAnimationFrame</code> loop animates a glowing quad with the elapsed time.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> Pause the animation and change the speed: time does not jump, because it is <i>accumulated</i> instead of read from the raw timestamp.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_uniforms.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Uniforms Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 2</span><strong>Uniforms and Animation</strong></div>
+<p>Control shader values from JavaScript. Sliders and a color picker feed uniforms, and a <code>requestAnimationFrame</code> loop animates a glowing quad with the elapsed time.</p>
+<p><i>What to look for:</i> Pause the animation and change the speed: time does not jump, because it is <i>accumulated</i> instead of read from the raw timestamp.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_uniforms.html" target="_blank" rel="noopener">Open Uniforms Demo &#8599;</a></p>
 </div>
 </div>
 
@@ -856,17 +717,17 @@ void main() {
 gl.uniformMatrix3fv(matrixLoc, false, rotation(t));
 </code></pre>
 <p>In practice, most projects use a library such as <strong>gl-matrix</strong> for matrix math. In our demos we write a small helper ourselves, so you can see exactly what happens.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-2d-matrices.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">2D Matrices &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniformMatrix" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">uniformMatrix – MDN &#8599;</a>
-  <a href="https://glmatrix.net/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">gl-matrix &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-2d-matrices.html" target="_blank" rel="noopener">2D Matrices &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniformMatrix" target="_blank" rel="noopener">uniformMatrix – MDN &#8599;</a>
+  <a class="pill-link" href="https://glmatrix.net/" target="_blank" rel="noopener">gl-matrix &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 3 &mdash; 2D Transformations</b></p>
-  <p style="margin:0 0 6px 0;">Translate, rotate and scale an asymmetric letter &ldquo;F&rdquo; with a 3&times;3 matrix, and watch the matrix update live.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> Set a translation, then switch the order from <code>T&middot;R&middot;S</code> to <code>R&middot;T&middot;S</code> and rotate: the F spins in place in one case and orbits the origin in the other.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_transform.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Transformations Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 3</span><strong>2D Transformations</strong></div>
+<p>Translate, rotate and scale an asymmetric letter &ldquo;F&rdquo; with a 3&times;3 matrix, and watch the matrix update live.</p>
+<p><i>What to look for:</i> Set a translation, then switch the order from <code>T&middot;R&middot;S</code> to <code>R&middot;T&middot;S</code> and rotate: the F spins in place in one case and orbits the origin in the other.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_transform.html" target="_blank" rel="noopener">Open Transformations Demo &#8599;</a></p>
 </div>
 </div>
 
@@ -985,17 +846,17 @@ canvas.addEventListener('pointermove', (e) => {
 
 canvas.addEventListener('pointerup', () => { dragging = false; });
 </code></pre>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_model_view_projection" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Model View Projection – MDN &#8599;</a>
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-perspective.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Perspective &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawElements" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">drawElements – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_model_view_projection" target="_blank" rel="noopener">Model View Projection – MDN &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-perspective.html" target="_blank" rel="noopener">Perspective &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/drawElements" target="_blank" rel="noopener">drawElements – MDN &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 4 &mdash; Rotating Cube</b></p>
-  <p style="margin:0 0 6px 0;">Your first 3D scene: an indexed cube transformed by model, view and perspective matrices. Drag to rotate it, and switch the depth test and face culling on or off to see what they do.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> Switch off the <i>depth test</i> and <i>face culling</i> and watch faces get painted in the wrong order. Change the field of view and the camera distance to see how perspective works.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_cube.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Cube Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 4</span><strong>Rotating Cube</strong></div>
+<p>Your first 3D scene: an indexed cube transformed by model, view and perspective matrices. Drag to rotate it, and switch the depth test and face culling on or off to see what they do.</p>
+<p><i>What to look for:</i> Switch off the <i>depth test</i> and <i>face culling</i> and watch faces get painted in the wrong order. Change the field of view and the camera distance to see how perspective works.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_cube.html" target="_blank" rel="noopener">Open Cube Demo &#8599;</a></p>
 </div>
 </div>
 
@@ -1101,39 +962,40 @@ void main() {
 }
 </code></pre>
 <p>Filters that need neighbouring pixels, such as <strong>blur</strong> or <strong>Sobel edge detection</strong>, sample the texture several times with small offsets. In GLSL ES 3.00 the size of one texel is <code>1.0 / vec2(textureSize(u_texture, 0))</code>.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Using_textures_in_WebGL" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Using textures – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">texImage2D – MDN &#8599;</a>
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-textures.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Textures &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">HTMLVideoElement – MDN &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">getUserMedia – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Using_textures_in_WebGL" target="_blank" rel="noopener">Using textures – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/texImage2D" target="_blank" rel="noopener">texImage2D – MDN &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-textures.html" target="_blank" rel="noopener">Textures &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement" target="_blank" rel="noopener">HTMLVideoElement – MDN &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia" target="_blank" rel="noopener">getUserMedia – MDN &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 5 &mdash; Textures</b></p>
-  <p style="margin:0 0 6px 0;">Map a procedurally generated texture onto the cube. Choose the filtering, the mipmaps, the wrap mode and the UV scale.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> With the low-resolution texture, compare <code>NEAREST</code> and <code>LINEAR</code>. With the detailed texture, a high UV scale and a large distance, compare <code>NEAREST</code> with <code>LINEAR_MIPMAP_LINEAR</code>: the first shimmers, the second does not.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_texture.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Texture Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 5</span><strong>Textures</strong></div>
+<p>Map a procedurally generated texture onto the cube. Choose the filtering, the mipmaps, the wrap mode and the UV scale.</p>
+<p><i>What to look for:</i> With the low-resolution texture, compare <code>NEAREST</code> and <code>LINEAR</code>. With the detailed texture, a high UV scale and a large distance, compare <code>NEAREST</code> with <code>LINEAR_MIPMAP_LINEAR</code>: the first shimmers, the second does not.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_texture.html" target="_blank" rel="noopener">Open Texture Demo &#8599;</a></p>
 </div>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 6 &mdash; Video Filters</b></p>
-  <p style="margin:0 0 6px 0;">Use a video as a texture and process it in real time with fragment shaders: grayscale, sepia, invert, threshold, Sobel edge detection and blur. A split view shows the original next to the filtered result.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> The demo starts with an animated pattern, so it needs no file and no permission. Switch to a local video file or the webcam, and compare the filters side by side with the split slider.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_video.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Video Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 6</span><strong>Video Filters</strong></div>
+<p>Use a video as a texture and process it in real time with fragment shaders: grayscale, sepia, invert, threshold, Sobel edge detection and blur. A split view shows the original next to the filtered result.</p>
+<p><i>What to look for:</i> The demo starts with an animated pattern, so it needs no file and no permission. Switch to a local video file or the webcam, and compare the filters side by side with the split slider.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_video.html" target="_blank" rel="noopener">Open Video Demo &#8599;</a></p>
 </div>
 </div>
 
 <div class="nb-cell">
 <hr />
 <h2>11. Lighting</h2>
-<p>WebGL has <strong>no built-in lighting</strong>. The old fixed-function OpenGL had it, modern APIs do not. Lighting is simply math in your shaders. This section is an outlook for the optional demo.</p>
+<p>WebGL has <strong>no built-in lighting</strong>. The old fixed-function OpenGL had it, modern APIs do not. Lighting is simply math in your shaders. This section explains the math used in the optional lighting demo, so you can map every slider in the demo to a line of code.</p>
+
 <h3>Normals</h3>
-<p>To compute how much light hits a surface, the shader needs the surface <strong>normal</strong>: a unit vector pointing perpendicular to the surface. Normals are provided as an additional attribute, one per vertex.</p>
+<p>To compute how much light hits a surface, the shader needs the surface <strong>normal</strong>: a unit vector pointing perpendicular to the surface. Normals are provided as an additional vertex attribute, <code>a_normal</code>, next to the position.</p>
+
 <h3>Diffuse (Lambert) lighting</h3>
 <p>A matte surface is brightest when it faces the light and darkens as it turns away. This is described by the <strong>dot product</strong> of the normal <strong>N</strong> and the direction to the light <strong>L</strong>, both normalized:</p>
-<pre><code>diffuse = max( dot(N, L), 0 )
-</code></pre>
+<pre><code class="language-">diffuse = max( dot(N, L), 0 )</code></pre>
 <p>If N and L point in the same direction the dot product is 1 (full brightness). At 90° it is 0, and for surfaces facing away it is negative, so we clamp it to 0.</p>
 <pre><code class="language-glsl">#version 300 es
 precision highp float;
@@ -1153,20 +1015,65 @@ void main() {
     outColor = vec4(color, 1.0);
 }
 </code></pre>
-<h3>The normal matrix</h3>
-<p>When an object is rotated, its normals must rotate as well. For rotations the model matrix works fine. For non-uniform scaling, normals must be transformed with the <strong>inverse transpose</strong> of the upper-left 3×3 part of the model matrix (the <em>normal matrix</em>), otherwise they stop being perpendicular to the surface.</p>
+
+<h3>Vertex shader and the normal matrix</h3>
+<p>The vertex shader transforms the normal and passes it to the fragment shader as a varying:</p>
+<pre><code class="language-glsl">#version 300 es
+in vec3 a_position;
+in vec3 a_normal;
+uniform mat4 u_model;
+uniform mat4 u_view;
+uniform mat4 u_projection;
+uniform mat3 u_normalMatrix;
+out vec3 v_normal;
+
+void main() {
+    v_normal = u_normalMatrix * a_normal;
+    gl_Position = u_projection * u_view * u_model * vec4(a_position, 1.0);
+}
+</code></pre>
+<p>When an object is rotated, its normals must rotate as well. For non-uniform scaling, normals must be transformed with the <strong>inverse transpose</strong> of the upper-left 3×3 part of the model matrix (the <em>normal matrix</em>), otherwise they stop being perpendicular to the surface. The normal matrix depends only on the model, not on each vertex, so JavaScript computes it once per frame and uploads it as a <code>mat3</code> uniform:</p>
+<pre><code class="language-javascript">const normalMat = transpose(inverse(mat3(model)));   // once per frame, on the CPU
+gl.uniformMatrix3fv(uNormalMatrix, false, normalMat);</code></pre>
+<p>For a pure rotation the inverse transpose equals the upper-left 3×3 itself, so the two are identical. They differ only when the model contains non-uniform scaling.</p>
+
+<h3>Flat and smooth normals</h3>
+<p>The cube uses <strong>flat normals</strong>. Each face has four vertices, and all four store that face's normal. The brightness is therefore constant across a face, and neighbouring faces differ. The cube needs 24 vertices instead of 8, because a corner belongs to three faces with three different normals, and a vertex can carry only one normal.</p>
+<p>The sphere uses <strong>smooth normals</strong>. It is built as a UV sphere, with latitude angle φ and longitude angle θ. Its normal at each vertex points straight out from the center, so the normal equals the position on a sphere of radius 1:</p>
+<pre><code class="language-javascript">const x = Math.sin(phi) * Math.cos(theta);
+const y = Math.cos(phi);
+const z = Math.sin(phi) * Math.sin(theta);
+positions.push(x, y, z);
+normals.push(x, y, z);      // radius 1: normal = position</code></pre>
+<p>Interpolating normals across a triangle shortens them, which is why the fragment shader normalizes again before computing the light.</p>
+
+<h3>The ambient term</h3>
+<p>The formula <code>u_baseColor * (u_ambient + diffuse)</code> adds a constant base light to the diffuse term. Without it, every surface facing away from the light would be pure black. Real scenes get that light from bounced illumination, and the ambient term is a simple stand-in for it. It is not physically exact, but it keeps the dark side of an object readable.</p>
+
+<h3>Light direction and normals as colors</h3>
+<p>The demo sets the light with two sliders. Azimuth and elevation become a unit vector:</p>
+<pre><code class="language-">L = ( cos(el) · sin(az),  sin(el),  cos(el) · cos(az) )</code></pre>
+<p>Azimuth 0° points toward +Z and 90° toward +X. Elevation 90° points straight up along +Y. The light is set in <strong>world space</strong>, and the model's rotation changes the normals but not the light. So when you turn the object, the lit side moves across it.</p>
+<p>The <em>show normals</em> view maps each normal to a color with <code>N × 0.5 + 0.5</code>. Each component of a normal lies between −1 and 1, and each color channel must lie between 0 and 1. A normal along +X therefore has the color (1, 0.5, 0.5). These colors are <strong>world-space</strong> normals, so a surface's color changes as the model rotates, even though the light stays where it is.</p>
+
+<h3>Normal arrows</h3>
+<p>The arrows in the demo are the real normals, projected onto the canvas with the same view and projection matrices as the model. Each arrow starts on the surface and points along its normal. The projection runs in JavaScript, so you can follow every step. A normal that points straight at the camera projects to almost zero length, so it is drawn as a ring with a dot instead of an arrow. Arrows that point sideways look long, and arrows that point toward the viewer look short.</p>
+
+<h3>Two models, one program</h3>
+<p>The demo contains two geometries, the cube and the sphere, and each has its own VAO (section 5). Switching between them means binding the other VAO and drawing it. The shader program stays the same, because both models provide the same attributes, <code>a_position</code> and <code>a_normal</code>.</p>
+
 <h3>Beyond diffuse</h3>
 <p>Real-time shading models build on this foundation: <strong>ambient</strong> (constant base light), <strong>diffuse</strong> (this section), <strong>specular</strong> (highlights, depending on the viewer's position — the <em>Phong</em> and <em>Blinn-Phong</em> models) and, in modern engines, <strong>physically based rendering (PBR)</strong>.</p>
-<p style="margin:12px 0 0 0;">
-  <a href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-lighting-directional.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Directional lighting &#8599;</a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Lighting_in_WebGL" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Lighting – MDN &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://webgl2fundamentals.org/webgl/lessons/webgl-3d-lighting-directional.html" target="_blank" rel="noopener">Directional lighting &#8599;</a>
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Tutorial/Lighting_in_WebGL" target="_blank" rel="noopener">Lighting – MDN &#8599;</a>
 </p>
 
-<div style="border-left:5px solid #1a73e8; background:rgba(26,115,232,0.07); border-radius:6px; padding:12px 18px; margin:20px 0;">
-  <p style="margin:0 0 6px 0;"><b>Interactive Demo 7 &mdash; Lighting (optional)</b></p>
-  <p style="margin:0 0 6px 0;">Add normals and a diffuse light to a cube (flat normals) or a sphere (smooth normals). Move the light with azimuth and elevation, and change the ambient level.</p>
-  <p style="margin:0 0 6px 0;"><i>What to look for:</i> Enable <i>show normals</i> to see them as colors, compare the faceted cube with the smooth sphere, and notice that the light stays fixed while the model rotates.</p>
-  <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_lighting.html" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Open Lighting Demo &#8599;</a>
+<div class="demo-callout">
+<div class="demo-callout-head"><span class="demo-badge">Demo 7</span><strong>Lighting (optional)</strong></div>
+<p>Switch between a cube with flat normals and a sphere with smooth normals. Move the light with the azimuth and elevation sliders, change the ambient level, and turn on <i>Show normals</i> to see the normals as colors and as arrows.</p>
+<p><i>What to look for:</i> Compare the faceted cube with the smooth sphere, and notice that the light stays fixed while the model rotates, so the lit side moves across the object.</p>
+<p class="pill-row"><a class="pill-link" href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_lighting.html" target="_blank" rel="noopener">Open Lighting Demo &#8599;</a></p>
 </div>
 </div>
 
@@ -1230,14 +1137,14 @@ void main() {
 <tr>
 <td>7</td>
 <td>Lighting <em>(optional)</em></td>
-<td>Normals, diffuse lighting</td>
+<td>Flat and smooth normals, normal matrix, azimuth and elevation, normals as colors</td>
 <td>11</td>
 <td><a href="https://tuilmenauams.github.io/multimedia_programming_seminars/02_webgl_lighting.html">Open &#8599;</a></td>
 </tr>
 </tbody>
 </table>
 <p><strong>How to open them:</strong>
-- <strong>Locally:</strong> The HTML files are in the same folder as this notebook. Open them directly in your browser.
+- <strong>Locally:</strong> The HTML files are in the same folder as this chapter. Open them directly in your browser.
 - <strong>On GitHub Pages:</strong> Use the links in the table, which open the demos directly from <a href="https://tuilmenauams.github.io/multimedia_programming_seminars/">tuilmenauams.github.io</a>.</p>
 <p><strong>Requirements:</strong> a current browser with WebGL 2 enabled (Chrome, Edge, Firefox or Safari). Each demo shows a message if WebGL 2 is not available.</p>
 <p><strong>Note on the video demo:</strong> it starts with an animated pattern and needs no file and no permission. Playing a local video file works everywhere. The webcam needs your permission and may be blocked on some browsers when opened remotely; open the file locally if that happens.</p>
@@ -1281,29 +1188,42 @@ void main() {
 </tr>
 </tbody>
 </table>
-<p style="margin:12px 0 0 0;">
-  <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MDN WebGL API &#8599;</a>
-  <a href="https://webgl2fundamentals.org/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">WebGL2 Fundamentals &#8599;</a>
-  <a href="https://registry.khronos.org/webgl/specs/latest/2.0/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Khronos WebGL 2.0 Spec &#8599;</a>
-  <a href="https://thebookofshaders.com/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">The Book of Shaders &#8599;</a>
-  <a href="https://threejs.org/docs/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">Three.js &#8599;</a>
-  <a href="https://webgpufundamentals.org/" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">WebGPU Fundamentals &#8599;</a>
+<p class="pill-row">
+  <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API" target="_blank" rel="noopener">MDN WebGL API &#8599;</a>
+  <a class="pill-link" href="https://webgl2fundamentals.org/" target="_blank" rel="noopener">WebGL2 Fundamentals &#8599;</a>
+  <a class="pill-link" href="https://registry.khronos.org/webgl/specs/latest/2.0/" target="_blank" rel="noopener">Khronos WebGL 2.0 Spec &#8599;</a>
+  <a class="pill-link" href="https://thebookofshaders.com/" target="_blank" rel="noopener">The Book of Shaders &#8599;</a>
+  <a class="pill-link" href="https://threejs.org/docs/" target="_blank" rel="noopener">Three.js &#8599;</a>
+  <a class="pill-link" href="https://webgpufundamentals.org/" target="_blank" rel="noopener">WebGPU Fundamentals &#8599;</a>
 </p>
 </div>
 
 <!-- Footer cell -->
 <div class="nb-footer-cell">
-<hr />
-<div style="text-align:center; padding:18px 0 8px 0; margin-top:24px; border-top:2px solid #e0e0e0;">
-  <p style="margin:0 0 6px 0;">
-    <b>Multimediaprogrammierung</b> &middot; Chapter 02: WebGL 2<br>
-    Institut für Medientechnik &ndash; Technische Universität Ilmenau
-  </p>
-  <p style="margin:0; font-size:0.95em;">
-    Notebook created by <b>Renato Fera P.</b> &middot;
-    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-  </p>
 </div>
+
+<nav class="chapter-nav">
+  <a href="01_multimediaprogrammierung_webaudio.html">
+    <span class="nav-label">← Previous</span>
+    <span class="nav-title">Chapter 01: Web Audio API</span>
+  </a>
+  <a href="03_multimediaprogrammierung_pyside6.html">
+    <span class="nav-label">Next →</span>
+    <span class="nav-title">Chapter 03: PySide6</span>
+  </a>
+</nav>
+
+<div class="nb-footer-cell">
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <div class="footer-author-line">
+    <span>Chapter authored by</span>
+    <strong>Renato Fera P.</strong>
+    <span>&middot;</span>
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+    <span>&middot;</span>
+    <a href="https://github.com/TUIlmenauAMS/multimedia_programming_seminars" target="_blank" rel="noopener">GitHub</a>
+  </div>
 </div>
 
 </div>
