@@ -547,13 +547,12 @@ const SCALE_FIELD = {
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
-// Modes. The two chord modes of earlier versions are now one; old presets map onto it.
+// Modes
 const MODES = {
   total:    'Total fingers (one note)',
   separate: 'Each hand separately',
   chords:   'Chords (left) + notes (right)',
 };
-const LEGACY_MODES = { triads: 'chords', sevenths: 'chords' };
 
 const CHANNELS = ['main', 'left', 'right'];
 const CH_LABEL = { main: 'Main', left: 'Left hand', right: 'Right hand' };
@@ -773,49 +772,8 @@ function readRoutes(list) {
   return out;
 }
 
-// Version 5 and older: the old wah and talk settings become routes, as they worked before
-function migrateRoutes(w, t) {
-  const W = (w && typeof w === 'object') ? w : {};
-  const T = (t && typeof t === 'object') ? t : {};
-  const num = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? v : d;
-  const sens = clamp(num(T.lipSens, 1), 0, 2);
-  return [
-    { p: 'wahCut', c: null, src: 'jaw', lo: num(W.openMin, 0.05), hi: num(W.openMax, 0.6), invert: W.invert === true,
-      smooth: num(W.smooth, 40), lost: W.lost === 'min' ? 'rest' : 'hold' },
-    { p: 'talkY', c: null, src: 'jaw', lo: num(T.openMin, 0.05), hi: num(T.openMax, 0.6), invert: false,
-      smooth: num(T.smooth, 60), lost: T.lost === 'ah' ? 'rest' : 'hold' },
-    { p: 'talkX', c: null, src: 'lips', lo: sens < 0.05 ? -2 : 0.5 - 0.5 / sens, hi: sens < 0.05 ? 2 : 0.5 + 0.5 / sens,
-      invert: false, smooth: num(T.smooth, 60), lost: T.lost === 'ah' ? 'rest' : 'hold' },
-  ];
-}
-
-// Version 6: the rows of the last table. Sensor rows become routes; slider rows set the manual values.
-function routesFromRows(rows) {
-  const routes = [];
-  const manualSet = {
-    wahCut: v => { S.wah.cut = v; }, wahMix: v => { S.wah.mix = v; },
-    talkY: v => { S.talk.posY = v; }, talkX: v => { S.talk.posX = v; },
-    talkMix: v => { S.talk.mix = v; }, talkSharp: v => { S.talk.sharp = v; },
-  };
-  for (const id of Object.keys(manualSet)) {
-    const s2 = (rows || {})[id];
-    if (!s2 || typeof s2 !== 'object') continue;
-    if (s2.src === 'slider') {
-      if (typeof s2.manual === 'number' && Number.isFinite(s2.manual)) {
-        const m = paramById(id);
-        manualSet[id](clamp(s2.manual, m.min, m.max));
-      }
-      continue;
-    }
-    routes.push({ p: id, c: null, src: s2.src, lo: s2.lo, hi: s2.hi, invert: s2.invert, smooth: s2.smooth, lost: s2.lost });
-  }
-  return routes;
-}
-
 function loadMod(p) {
-  if (p.version >= 7) return { routes: readRoutes(p.mod && p.mod.routes) };
-  if (p.version === 6) return { routes: readRoutes(routesFromRows(p.mod && p.mod.rows)) };
-  return { routes: readRoutes(migrateRoutes(p.wah, p.talk)) };
+  return { routes: readRoutes(p.mod && p.mod.routes) };
 }
 
 // ── The table's controls ──
@@ -2248,9 +2206,10 @@ const FX_SLIDERS = [
 // ═══════════════════════════════════════════════════════════════════════════
 // PRESETS: save and load every setting as a JSON file
 // Files are read and written by the page itself, so this works from disk too.
-// Version 3 holds the mode, the note map, the chord rows and each channel.
-// Versions 1 and 2 still load.
+// The file records its format version. Only that version is accepted.
 // ═══════════════════════════════════════════════════════════════════════════
+const PRESET_VERSION = 1;
+
 function setPresetStatus(text) { $('presetStatus').textContent = text; }
 
 function chanData(name) {
@@ -2266,7 +2225,7 @@ function chanData(name) {
 function presetData() {
   return {
     app: 'finger-notes',
-    version: 7,
+    version: PRESET_VERSION,
     mode: S.mode,
     scale: S.scale,
     root: S.root,
@@ -2327,28 +2286,20 @@ function checkChannel(c) {
 // Check the whole file before anything changes, so a bad file cannot break the page
 function presetProblem(p) {
   if (!p || p.app !== 'finger-notes') return 'This file is not a Finger Notes preset.';
+  if (p.version !== PRESET_VERSION) return 'Unknown preset version.';
   if (!p.adsr || ['a', 'd', 's', 'r'].some(k => !Number.isFinite(p.adsr[k]))) return 'ADSR values are missing.';
-  if (p.version === 1) {
-    return checkCommon(p.scale, p.root, p.map) || checkChannel({ source: p.source, wave: p.wave, instrument: p.instrument, effects: p.effects });
+  if (!MODES[p.mode]) return 'Unknown mode.';
+  if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
+  const common = checkCommon(p.scale, p.root, p.slots);
+  if (common) return common;
+  const chords = checkChordRows(p.chordRows);
+  if (chords) return chords;
+  if (!p.channels) return 'Channels are missing.';
+  for (const n of CHANNELS) {
+    const e = checkChannel(p.channels[n]);
+    if (e) return e;
   }
-  if (p.version === 2 || p.version === 3 || p.version === 4 || p.version === 5 || p.version === 6 || p.version === 7) {
-    const mode = LEGACY_MODES[p.mode] || p.mode;
-    if (!MODES[mode]) return 'Unknown mode.';
-    if (p.swapHands !== undefined && typeof p.swapHands !== 'boolean') return 'Swap setting is not valid.';
-    const common = checkCommon(p.scale, p.root, p.slots);
-    if (common) return common;
-    if (p.version >= 3) {
-      const chords = checkChordRows(p.chordRows);
-      if (chords) return chords;
-    }
-    if (!p.channels) return 'Channels are missing.';
-    for (const n of CHANNELS) {
-      const e = checkChannel(p.channels[n]);
-      if (e) return e;
-    }
-    return null;
-  }
-  return 'Unknown preset version.';
+  return null;
 }
 
 // Build a channel from a file's values, with defaults for anything missing
@@ -2376,27 +2327,13 @@ async function loadPreset(file) {
   const problem = presetProblem(p);
   if (problem) { setPresetStatus(problem); return; }
 
-  if (p.version === 1) {
-    S.mode = 'total';
-    S.slots = p.map.slice();
-    S.chordRows = defaultChordRows();
-    S.swapHands = false;
-    S.ch.main = readChannel(p.source, p.wave, p.instrument, p.effects);
-    S.ch.left = defaultChannel('left');
-    S.ch.right = defaultChannel('right');
-  } else {
-    // Version 2 had separate triad and seventh modes: keep the seventh rows if it was that mode
-    const legacy = p.mode;
-    S.mode = LEGACY_MODES[legacy] || legacy;
-    S.slots = p.slots.slice();
-    S.chordRows = p.version >= 3
-      ? p.chordRows.map(r => ({ d: r.degree, seventh: r.seventh }))
-      : defaultChordRows(legacy === 'sevenths');
-    S.swapHands = p.swapHands === true;
-    for (const n of CHANNELS) {
-      const c = p.channels[n];
-      S.ch[n] = readChannel(c.source, c.wave, c.instrument, c.effects);
-    }
+  S.mode = p.mode;
+  S.slots = p.slots.slice();
+  S.chordRows = p.chordRows.map(r => ({ d: r.degree, seventh: r.seventh }));
+  S.swapHands = p.swapHands === true;
+  for (const n of CHANNELS) {
+    const c = p.channels[n];
+    S.ch[n] = readChannel(c.source, c.wave, c.instrument, c.effects);
   }
   S.scale = p.scale;
   S.root = p.root;
