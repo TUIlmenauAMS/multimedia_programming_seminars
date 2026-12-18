@@ -1,348 +1,335 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebGL 2 – Uniforms and Animation Demo</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 2: Uniforms and Animation — Multimediaprogrammierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    /* Design tokens: the values are the same as in the Chapter 01 template. */
-    :root {
-      --accent: #1a73e8;
-      --danger: #e53935;
-      --border: #e0e0e0;
-      --canvas-bg: #1e1e2e;
-    }
+:root {
+  --bg:      #0d0f14;
+  --surface: #161a22;
+  --border:  #252b38;
+  --text:    #d8dce6;
+  --muted:   #5a6175;
+  --accent:  #4f9cf9;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --orange:  #fb923c;
+  --red:     #f87171;
+  --mono:    'IBM Plex Mono', monospace;
+  --jb:      'JetBrains Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: #212121;
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
-    }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
 
-    /* The hidden attribute must win over any display rule below. */
-    [hidden] { display: none !important; }
+/* ── Header ── */
+header { border-bottom: 2px solid var(--border); padding: 24px 0 20px; }
+.header-inner { max-width: 960px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-logo img { width: 100px; border-radius: 10px; display: block; }
+.header-info h1 { font-size: clamp(16px, 2.5vw, 22px); font-weight: 500; color: #f0f2f7; line-height: 1.2; margin-bottom: 4px; }
+.header-info h2 { font-size: 13px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+.header-meta { font-size: 13px; color: var(--text); line-height: 1.6; }
+.header-meta a { color: var(--accent); text-decoration: none; }
+.header-meta a:hover { text-decoration: underline; }
+.header-author { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.header-author span { color: var(--text); font-weight: 500; }
+.linkedin-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(79,156,249,0.1); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(79,156,249,0.25); text-decoration: none; transition: background 0.15s; }
+.linkedin-badge:hover { background: rgba(79,156,249,0.2); }
 
-    /* ── Header ── */
-    .nb-header {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      border-bottom: 2px solid #e0e0e0;
-      padding: 16px 0;
-      margin-bottom: 32px;
-    }
-    .nb-header img {
-      width: 120px;
-      border-radius: 12px;
-      flex-shrink: 0;
-    }
-    .nb-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
-    .nb-header h2 { font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; color: #444; }
-    .nb-header p  { font-size: 0.92rem; margin-bottom: 2px; }
-    .nb-header a  { color: #1a73e8; text-decoration: none; }
-    .nb-header a:hover { text-decoration: underline; }
+/* ── Breadcrumb ── */
+.breadcrumb { max-width: 960px; margin: 0 auto; padding: 14px 32px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb span { margin: 0 6px; }
 
-    /* ── Pill buttons ── */
-    .pills { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .pill {
-      display: inline-block;
-      padding: 6px 14px;
-      border: 1px solid #1a73e8;
-      border-radius: 20px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1a73e8;
-      transition: background 0.15s, color 0.15s;
-    }
-    .pill:hover { background: #1a73e8; color: #fff; }
+/* ── Main ── */
+main { max-width: 960px; margin: 0 auto; padding: 36px 32px 80px; }
 
-    /* ── Section headings ── */
-    h2.section { font-size: 1.3rem; margin: 40px 0 12px; }
-    hr { border: none; border-top: 1px solid #e0e0e0; margin: 36px 0; }
-    p  { margin-bottom: 12px; }
-    ol, ul.list { margin: 0 0 12px 24px; }
-    li { margin-bottom: 6px; }
+.demo-intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 28px; margin-bottom: 32px; }
+.demo-intro h1 { font-size: clamp(18px, 2.5vw, 26px); font-weight: 500; color: #f0f2f7; margin-bottom: 8px; }
+.demo-badge { display: inline-block; background: rgba(167,139,250,0.12); color: var(--accent2); font-family: var(--mono); font-size: 11px; padding: 2px 10px; border-radius: 20px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 12px; }
+.demo-intro p { color: var(--text); margin-bottom: 10px; }
+.demo-intro p:last-child { margin-bottom: 0; }
+.demo-intro code, .panel-body code { background: rgba(79,156,249,0.08); color: #93c5fd; font-family: var(--mono); font-size: 0.88em; padding: 1px 6px; border-radius: 4px; }
 
-    /* ── Comparison table ── */
-    table.compare { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.95rem; }
-    table.compare th, table.compare td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
-    table.compare th { background: #f8f9fa; font-weight: 600; }
+/* ── Panels ── */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+.panel-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.panel-header .dot.green  { background: var(--green); }
+.panel-header .dot.blue   { background: var(--accent); }
+.panel-header .dot.orange { background: var(--orange); }
+.panel-header .dot.purple { background: var(--accent2); }
+.panel-body { padding: 18px; }
+.panel-body p { color: var(--text); font-size: 14px; margin-bottom: 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+.panel-body ol { margin: 0 0 0 22px; font-size: 14px; }
+.panel-body li { margin-bottom: 8px; }
+.panel-body li:last-child { margin-bottom: 0; }
+.panel-body strong { color: #eef0f6; font-weight: 500; }
 
-    /* ── Demo card ── */
-    .demo-card {
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 28px 32px;
-      margin: 24px 0;
-    }
-    .demo-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-      color: #444;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
+/* ── Sliders ── */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.slider-row:first-child { margin-top: 0; }
+.slider-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; }
+.slider-row input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.slider-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; }
+.slider-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent2); cursor: pointer; border: none; }
+.slider-val { font-family: var(--jb); font-size: 12px; color: var(--accent2); min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    /* ── Controls ── */
-    .control-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-    .control-row label {
-      min-width: 120px;
-      font-weight: 500;
-      font-size: 0.95rem;
-    }
-    .control-row input[type=range] {
-      flex: 1;
-      min-width: 160px;
-      accent-color: #1a73e8;
-    }
-    .control-row input[type=checkbox] {
-      accent-color: var(--accent);
-      width: 18px;
-      height: 18px;
-    }
-    .control-row input[type=color] {
-      width: 44px;
-      height: 32px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      padding: 2px;
-      background: #fff;
-    }
-    .value-badge {
-      min-width: 64px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 0.92rem;
-      color: #555;
-    }
-    .hint { font-size: 0.9rem; color: #555; }
+/* ── Toggles, select, colour picker ── */
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.row:first-child { margin-top: 0; }
+.row > label { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 120px; cursor: pointer; }
+.row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); cursor: pointer; }
+.row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+.row input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.row .hint { font-size: 13px; color: var(--muted); }
 
-    /* Visible keyboard focus for every control */
-    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+/* keyboard focus */
+input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
-    /* ── Canvas ──
-       The template uses a fixed 120px height. A WebGL canvas gets an aspect
-       ratio instead, and the page controls the size through CSS only. */
-    canvas {
-      display: block;
-      width: 100%;
-      height: 120px;
-      border-radius: 8px;
-      background: var(--canvas-bg);
-      margin-top: 20px;
-    }
-    canvas.gl-canvas { height: auto; aspect-ratio: 16 / 10; margin-top: 0; touch-action: none; }
+/* ── Canvas ── */
+.gl-wrap { padding: 18px; }
+.canvas-wrap { position: relative; }
+canvas.gl-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 10px; background: #07080d; border: 1px solid var(--border);
+  touch-action: none; cursor: grab;
+}
+canvas.gl-canvas:active { cursor: grabbing; }
+.drag-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin-top: 12px; }
 
-    .canvas-wrap { margin-bottom: 20px; }
 
-    /* Read-out under the controls */
-    .stats {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 0.82rem;
-      color: #555;
-      white-space: pre-line;
-      margin-top: 10px;
-    }
+/* ── HUD strip ── */
+.hud-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.hud-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-right: 1px solid var(--border); min-width: 100px; flex: 1; }
+.hud-cell:last-child { border-right: none; }
+.hud-cell-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+.hud-cell-val { font-family: var(--jb); font-size: 15px; color: var(--accent); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.hud-cell-val.purple { color: var(--accent2); }
+.hud-cell-val.green  { color: var(--green); }
+.hud-cell-val.orange { color: var(--orange); }
 
-    .error-banner {
-      background: #fdecea;
-      border-left: 5px solid var(--danger);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      color: #7f1d1d;
-    }
-    .error-banner pre { white-space: pre-wrap; font-size: 0.85rem; margin-top: 8px; }
+/* ── Signal chain / formula box ── */
+.chain { font-family: var(--jb); font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+.chain .node { color: var(--accent); }
+.chain .arrow { color: var(--muted); margin: 0 6px; }
 
-    /* ── Live shader source ── */
-    details.shader-source {
-      margin: 16px 0;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 14px;
-      background: #fafafa;
-    }
-    details.shader-source summary { cursor: pointer; font-weight: 600; }
-    details.shader-source h4 { font-size: 0.92rem; margin: 14px 0 0; color: #444; }
-    details.shader-source pre {
-      overflow-x: auto;
-      font-size: 0.82rem;
-      line-height: 1.5;
-      margin-top: 6px;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Info callout ── */
+.callout { border-left: 3px solid var(--accent); background: rgba(79,156,249,0.06); border-radius: 6px; padding: 14px 18px; margin-top: 14px; }
+.callout p { font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.callout p:last-child { margin-bottom: 0; }
 
-    /* ── Footer ── */
-    .nb-footer {
-      text-align: center;
-      padding: 18px 0 8px;
-      margin-top: 48px;
-      border-top: 2px solid #e0e0e0;
-      font-size: 0.92rem;
-      color: #444;
-      line-height: 1.7;
-    }
-    .nb-footer a { color: #1a73e8; text-decoration: none; }
-    .nb-footer a:hover { text-decoration: underline; }
+/* ── Shader source ── */
+details.shader-source { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 16px; }
+details.shader-source summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+details.shader-source h4 { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; font-weight: 500; }
+details.shader-source pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: #c9d1d9; }
 
-    /* ── Info box ── */
-    .info-box {
-      border-left: 5px solid #1a73e8;
-      background: rgba(26,115,232,0.07);
-      border-radius: 6px;
-      padding: 12px 18px;
-      margin: 20px 0;
-      font-size: 0.95rem;
-    }
-    .info-box p:last-child { margin-bottom: 0; }
+/* ── Error banner ── */
+.error-banner { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); border-left: 4px solid var(--red); border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; color: var(--text); }
+.error-banner strong { color: var(--red); font-weight: 500; }
+.error-banner pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--text); }
 
-    code {
-      background: #f1f3f4;
-      border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 0.9em;
-      font-family: "SFMono-Regular", Consolas, monospace;
-    }
+/* ── Pill links ── */
+.pill-link { display: inline-flex; align-items: center; padding: 5px 14px; margin: 4px 6px 4px 0; border: 1px solid rgba(79,156,249,0.4); border-radius: 20px; text-decoration: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); background: rgba(79,156,249,0.07); transition: background 0.15s, border-color 0.15s; }
+.pill-link:hover { background: rgba(79,156,249,0.14); border-color: rgba(79,156,249,0.7); }
 
-    @media (max-width: 600px) {
-      .nb-header { flex-direction: column; align-items: flex-start; }
-      .demo-card { padding: 20px 16px; }
-    }
-  </style>
+/* ── Footer ── */
+footer { border-top: 2px solid var(--border); padding: 18px 32px 24px; max-width: 960px; margin: 0 auto; text-align: center; font-size: 13px; color: var(--text); line-height: 1.7; }
+footer p + p { margin-top: 4px; font-size: 12px; color: var(--muted); }
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .header-inner, main, footer, .breadcrumb { padding-left: 20px; padding-right: 20px; }
+  .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .slider-row label, .row > label { min-width: 90px; }
+  .hud-strip { flex-direction: column; }
+  .hud-cell { border-right: none; border-bottom: 1px solid var(--border); width: 100%; }
+  .hud-cell:last-child { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Uniforms-demo additions ── */
+.pill-row { display: flex; flex-wrap: wrap; margin-top: 20px; }
+table.compare { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.compare th, table.compare td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
+table.compare th { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; }
+table.compare td:first-child { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+</style>
 </head>
 <body>
 
-  <!-- ── Header ── -->
-  <header class="nb-header">
-    <img
-      src="https://raw.githubusercontent.com/TUIlmenauAMS/multimedia_programming_seminars/main/ams_group_tui.png"
-      alt="AMS Group – TU Ilmenau"
-    />
-    <div>
-      <h1>Multimediaprogrammierung</h1>
-      <h2>Chapter 02: WebGL 2 &mdash; Demo: Uniforms and Animation</h2>
-      <p><strong>Institut für Medientechnik &ndash; Technische Universität Ilmenau</strong><br>
-        <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank">
-          Institut für Medientechnik &ndash; AMS Group
-        </a>
-      </p>
-      <p>
-        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller<br>
-        <strong>Wissenschaftlicher Mitarbeiter:</strong> Renato Fera P.
-        <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-      </p>
+<header>
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="ams_group_tui.png" alt="AMS Group – TU Ilmenau">
     </div>
-  </header>
-
-  <!-- ── Concept ── -->
-  <h2 class="section">1. Uniforms and the Animation Loop</h2>
-  <p>
-    In the previous demo, all data came from a buffer: every vertex had its own position and color. A <strong>uniform</strong> is different. It has <strong>one value for the whole draw call</strong>, and every vertex and every pixel sees the same value. Uniforms are how JavaScript talks to the shaders: the elapsed time, a color from a color picker, a number from a slider.
-  </p>
-  <table class="compare">
-    <thead>
-      <tr><th></th><th>Attribute</th><th>Uniform</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>Value changes</td><td>for every vertex</td><td>once per draw call</td></tr>
-      <tr><td>Comes from</td><td>a buffer</td><td>a JavaScript call, <code>gl.uniform*</code></td></tr>
-      <tr><td>Declared in GLSL with</td><td><code>in</code> (vertex shader only)</td><td><code>uniform</code> (either shader)</td></tr>
-      <tr><td>In this demo</td><td>position, texture coordinate</td><td>time, color, pulse, aspect ratio</td></tr>
-    </tbody>
-  </table>
-  <p>
-    To animate, the scene is redrawn about 60 times per second with a new time value. The browser calls <code>requestAnimationFrame</code> callbacks right before each screen refresh, and passes a timestamp.
-  </p>
-  <div class="info-box">
-    <code>JavaScript state</code> &rarr; <code>gl.uniform*</code> &rarr; <code>Vertex + fragment shader</code> &rarr; <code>Canvas</code> &nbsp;&nbsp;(repeated every frame)
+    <div class="header-info">
+      <h1>Multimediaprogrammierung</h1>
+      <h2>Chapter 02: WebGL 2</h2>
+      <p class="header-meta">
+        <strong>Institut für Medientechnik –
+          <a href="https://www.tu-ilmenau.de/universitaet/fakultaeten/fakultaet-elektrotechnik-und-informationstechnik/profil/institute-und-fachgebiete/fachgebiet-angewandte-mediensysteme" target="_blank" rel="noopener">AMS Group</a>
+          – Technische Universität Ilmenau</strong><br>
+        <strong>Fachgebietsleiter:</strong> Prof. Dr.-Ing. Gerald Schuller
+      </p>
+      <div class="header-author">
+        <span>Wissenschaftlicher Mitarbeiter &amp; Author</span>
+        <span>Renato Fera P.</span>
+        <a class="linkedin-badge" href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
   </div>
+</header>
 
-  <hr />
+<nav class="breadcrumb">
+  <a href="index.html">Seminar Materials</a>
+  <span>›</span>
+  <a href="02_multimediaprogrammierung_webgl.html">Chapter 02: WebGL 2</a>
+  <span>›</span>
+  Demo 2: Uniforms and Animation
+</nav>
 
-  <!-- ── Demo ── -->
-  <h2 class="section">2. Interactive Demo</h2>
-  <p>Move the sliders while the animation runs. Then pause it, change the speed and resume: time continues exactly where it stopped.</p>
+<main>
 
-  <!-- Filled by JavaScript if WebGL 2 or a shader is not available -->
+  <section class="demo-intro">
+    <span class="demo-badge">Demo 2 · Chapter 02</span>
+    <h1>Uniforms and Animation</h1>
+    <p>In the previous demo, all data came from a buffer: every vertex had its own position and color. A <strong>uniform</strong> is different. It has <strong>one value for the whole draw call</strong>, and every vertex and every pixel sees the same value. Uniforms are how JavaScript talks to the shaders: the elapsed time, a color from a color picker, a number from a slider.</p>
+    <p>Move the sliders while the animation runs. Then pause it, change the speed and resume: time continues exactly where it stopped.</p>
+  </section>
+
   <div id="errorSlot"></div>
 
-  <div class="demo-card">
-    <h3>Glow</h3>
-
-    <div class="canvas-wrap">
-      <canvas
-        id="glcanvas"
-        class="gl-canvas"
-        role="img"
-        aria-label="A soft glowing circle that pulses in size and brightness."
-      ></canvas>
+  <!-- Canvas -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>Glow</div>
+    <div class="gl-wrap">
+      <div class="canvas-wrap">
+        <canvas id="glcanvas" class="gl-canvas" role="img"
+          aria-label="A soft glowing circle that pulses in size and brightness."></canvas>
+      </div>
+      <p class="drag-hint">The circle stays round at any canvas width</p>
     </div>
-
-    <div class="control-row">
-      <label for="speed">Speed</label>
-      <input type="range" id="speed" min="0" max="3" step="0.05" value="1" />
-      <span class="value-badge" id="speedVal">1.00&times;</span>
-    </div>
-
-    <div class="control-row">
-      <label for="pulse">Pulse</label>
-      <input type="range" id="pulse" min="0" max="0.5" step="0.01" value="0.15" />
-      <span class="value-badge" id="pulseVal">0.15</span>
-    </div>
-
-    <div class="control-row">
-      <label for="color">Glow color</label>
-      <input type="color" id="color" value="#1a73e8" />
-    </div>
-
-    <div class="control-row">
-      <label for="paused">Pause</label>
-      <input type="checkbox" id="paused" />
-      <span class="hint">Freezes the time uniform</span>
-    </div>
-
-    <div class="stats" id="stats" aria-live="off"></div>
   </div>
 
-  <hr />
+  <!-- HUD -->
+  <div class="hud-strip">
+    <div class="hud-cell">
+      <span class="hud-cell-label">Time</span>
+      <span class="hud-cell-val" id="hudTime">0.00 s</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Speed</span>
+      <span class="hud-cell-val purple" id="hudSpeed">1.00×</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">Pulse</span>
+      <span class="hud-cell-val green" id="hudPulse">0.15</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-cell-label">FPS</span>
+      <span class="hud-cell-val orange" id="hudFps">–</span>
+    </div>
+  </div>
 
-  <!-- ── Explanation ── -->
-  <h2 class="section">3. How It Works</h2>
-  <p>
-    The source of this page uses the same six steps as the Triangle demo. Only what is <strong>new</strong> is marked in the code with <code>NEW in this demo</code>:
-  </p>
-  <ol>
-    <li><strong>Get the context.</strong> Same as before.</li>
-    <li><strong>Write the shaders.</strong> <em>New:</em> four <code>uniform</code> declarations. The vertex shader scales the quad with <code>u_time</code> and <code>u_pulse</code>; the fragment shader draws the glow.</li>
-    <li><strong>Compile and link.</strong> <em>New:</em> <code>getUniformLocation</code> looks up where each uniform lives. This happens once, not every frame.</li>
-    <li><strong>Upload the vertex data.</strong> A quad with four vertices (position and texture coordinate each).</li>
-    <li><strong>Describe the layout and record a VAO.</strong> Same idea as before, with <code>a_uv</code> instead of a color.</li>
-    <li><strong>Animate.</strong> <em>New:</em> a <code>requestAnimationFrame</code> loop. Every frame it advances the time, sets the uniforms and draws.</li>
-  </ol>
+  <!-- Animation -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot orange"></span>Animation</div>
+    <div class="panel-body">
+      <div class="slider-row">
+        <label for="speed">Speed</label>
+        <input type="range" id="speed" min="0" max="3" step="0.05" value="1">
+        <span class="slider-val" id="speedVal">1.00×</span>
+      </div>
+      <div class="slider-row">
+        <label for="pulse">Pulse</label>
+        <input type="range" id="pulse" min="0" max="0.5" step="0.01" value="0.15">
+        <span class="slider-val" id="pulseVal">0.15</span>
+      </div>
+      <div class="row">
+        <label for="paused">Pause</label>
+        <input type="checkbox" id="paused">
+        <span class="hint">Freezes the time uniform. Starts paused if your system asks for reduced motion.</span>
+      </div>
+    </div>
+  </div>
 
-  <div class="info-box">
-    <p><strong>Why is time accumulated?</strong> The loop adds a small step to <code>time</code> every frame (the time since the last frame, multiplied by the speed). If it used the raw timestamp multiplied by the speed instead, then changing the speed after one minute would make the animation jump to another point in time. Pausing works the same way: no step is added.</p>
-    <p><strong>Why is x divided by the aspect ratio?</strong> This canvas is wider than it is tall, but clip space still runs from &minus;1 to +1 on both axes. The shader divides x by <code>u_aspect</code> (width divided by height), so the circle stays a circle when the canvas is resized. This fixes the stretching of the first demo.</p>
-    <p><strong>Why is the step limited?</strong> The browser stops calling <code>requestAnimationFrame</code> while the tab is hidden. When you come back, one frame would see a huge time step. The code caps the step at 100 ms.</p>
+  <!-- Surface -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot green"></span>Glow color</div>
+    <div class="panel-body">
+      <div class="row">
+        <label for="color">Glow color</label>
+        <input type="color" id="color" value="#1a73e8">
+      </div>
+    </div>
+  </div>
+
+  <!-- Loop -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot blue"></span>The loop</div>
+    <div class="panel-body">
+      <div class="chain"><span class="node">JavaScript state</span><span class="arrow">→</span><span class="node">gl.uniform*</span><span class="arrow">→</span><span class="node">Vertex + fragment shader</span><span class="arrow">→</span><span class="node">Canvas</span></div>
+      <p style="margin-top:14px;">This chain runs every frame. The values are read from the JavaScript state, sent to the shaders as uniforms, and the quad is drawn again.</p>
+    </div>
+  </div>
+
+  <!-- Comparison -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>Attributes and uniforms</div>
+    <div class="panel-body">
+      <table class="compare">
+        <thead>
+          <tr><th></th><th>Attribute</th><th>Uniform</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Value changes</td><td>for every vertex</td><td>once per draw call</td></tr>
+          <tr><td>Comes from</td><td>a buffer</td><td>a JavaScript call, <code>gl.uniform*</code></td></tr>
+          <tr><td>Declared in GLSL with</td><td><code>in</code> (vertex shader only)</td><td><code>uniform</code> (either shader)</td></tr>
+          <tr><td>In this demo</td><td>position, texture coordinate</td><td>time, pulse, aspect ratio, color, background</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel">
+    <div class="panel-header"><span class="dot purple"></span>How it works</div>
+    <div class="panel-body">
+      <p>The source of this page uses the same six steps as the Triangle demo. Only what is <strong>new</strong> is marked in the code with <code>NEW in this demo</code>.</p>
+      <ol>
+        <li><strong>Get the context.</strong> Same as before.</li>
+        <li><strong>Write the shaders.</strong> <em>New:</em> five distinct uniforms. The vertex shader declares <code>u_time</code>, <code>u_pulse</code> and <code>u_aspect</code>, and the fragment shader declares <code>u_color</code> and <code>u_background</code>. <code>u_time</code> is declared in both shaders but is one uniform. The vertex shader scales the quad with <code>u_time</code> and <code>u_pulse</code>; the fragment shader draws the glow.</li>
+        <li><strong>Compile and link.</strong> <em>New:</em> <code>getUniformLocation</code> looks up where each uniform lives. This happens once, not every frame.</li>
+        <li><strong>Upload the vertex data.</strong> A quad with four vertices (position and texture coordinate each).</li>
+        <li><strong>Describe the layout and record a VAO.</strong> Same idea as before, with <code>a_uv</code> instead of a color.</li>
+        <li><strong>Animate.</strong> <em>New:</em> a <code>requestAnimationFrame</code> loop. Every frame it advances the time, sets the uniforms and draws.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>Why is time accumulated?</strong> The loop adds a small step to <code>time</code> every frame (the time since the last frame, multiplied by the speed). If it used the raw timestamp multiplied by the speed instead, then changing the speed after one minute would make the animation jump to another point in time. Pausing works the same way: no step is added.</p>
+        <p><strong>Why is x divided by the aspect ratio?</strong> This canvas is wider than it is tall, but clip space still runs from &minus;1 to +1 on both axes. The shader divides x by <code>u_aspect</code> (width divided by height), so the circle stays a circle when the canvas is resized. This fixes the stretching of the first demo.</p>
+        <p><strong>Why is the step limited?</strong> The browser stops calling <code>requestAnimationFrame</code> while the tab is hidden. When you come back, one frame would see a huge time step. The code caps the step at 100 ms.</p>
+      </div>
+    </div>
   </div>
 
   <details class="shader-source">
@@ -353,29 +340,29 @@
     <pre id="fsSource"></pre>
   </details>
 
-  <div class="pills">
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform" target="_blank">Uniforms — MDN &#8599;</a>
-    <a class="pill" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank">requestAnimationFrame — MDN &#8599;</a>
+  <div class="pill-row">
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform" target="_blank" rel="noopener">Uniforms – MDN &#8599;</a>
+    <a class="pill-link" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame" target="_blank" rel="noopener">requestAnimationFrame – MDN &#8599;</a>
   </div>
 
-  <!-- ── Footer ── -->
-  <footer class="nb-footer">
-    <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo: Uniforms and Animation<br>
-      Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
-    <p>Demo created by <strong>Renato Fera P.</strong> &middot;
-      <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank">LinkedIn</a>
-    </p>
-  </footer>
+</main>
 
-  <!-- ── JavaScript ── -->
-  <script type="module">
+<footer>
+  <p><strong>Multimediaprogrammierung</strong> &middot; Chapter 02: WebGL 2 &middot; Demo 2: Uniforms and Animation<br>
+  Institut für Medientechnik &ndash; Technische Universität Ilmenau</p>
+  <p>Demo by <strong>Renato Fera P.</strong> &middot;
+    <a href="https://www.linkedin.com/in/renato-profeta/" target="_blank" rel="noopener">LinkedIn</a>
+  </p>
+</footer>
+
+<script type="module">
     /**
      * ═══════════════════════════════════════════════════════════════════
      * Chapter 02: WebGL 2 · Demo: Uniforms and Animation
      *
      * Teaches:  uniforms (values sent from JavaScript to the shaders) and the
      *           animation loop with requestAnimationFrame.
-     * Notebook: section 7.
+     * Chapter 02, section 7.
      *
      * The six steps (the same structure as in the Triangle demo):
      *   STEP 1  Get the WebGL 2 context                       (same as before)
@@ -398,7 +385,10 @@
       pulseVal:  document.querySelector('#pulseVal'),
       color:     document.querySelector('#color'),
       paused:    document.querySelector('#paused'),
-      stats:     document.querySelector('#stats'),
+      hudTime:   document.querySelector('#hudTime'),
+      hudSpeed:  document.querySelector('#hudSpeed'),
+      hudPulse:  document.querySelector('#hudPulse'),
+      hudFps:    document.querySelector('#hudFps'),
       errorSlot: document.querySelector('#errorSlot'),
       vsSource:  document.querySelector('#vsSource'),
       fsSource:  document.querySelector('#fsSource'),
@@ -429,8 +419,8 @@
     // ══════════════════════════════════════════════════════════════════
     // PREPARATION B — Helper functions
     // ══════════════════════════════════════════════════════════════════
-    // createShader, createProgram and resizeCanvasToDisplaySize are the same
-    // helpers as in 02_webgl_triangle.html.
+    // createShader, createProgram, resizeCanvasToDisplaySize and showError are the
+    // same helpers as in 02_webgl_triangle.html.
 
     /** Compile one shader stage; throws with the driver's log on failure. */
     function createShader(gl, type, source) {
@@ -739,7 +729,11 @@ void main() {
 
         // ── 5. Update the read-out and schedule the next frame ─────────
         trackFps(now);
-        ui.stats.textContent = `time: ${state.time.toFixed(2)} s \u00B7 FPS: ${fps || '\u2013'}`;
+        // HUD: the animation time (with the pause state), the controls, and the FPS.
+        ui.hudTime.textContent  = `${state.time.toFixed(2)} s${state.paused ? ' · paused' : ''}`;
+        ui.hudSpeed.textContent = `${state.speed.toFixed(2)}×`;
+        ui.hudPulse.textContent = state.pulse.toFixed(2);
+        ui.hudFps.textContent   = fps ? String(fps) : '–';
 
         // requestAnimationFrame runs the callback ONCE, so every frame has to
         // ask for the next one.
@@ -780,5 +774,6 @@ void main() {
       showError(error.message);
     }
   </script>
+
 </body>
 </html>
