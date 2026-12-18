@@ -1,5 +1,5 @@
 # =============================================================================
-# 06_theremin.py — Demo 06.4: Two-Hand Scale Theremin (revised)
+# 06_theremin.py — Two-Hand Scale Theremin
 # =============================================================================
 # Author   : Renato Fera P.
 # LinkedIn : https://www.linkedin.com/in/renato-profeta/
@@ -77,7 +77,7 @@ from PySide6.QtWidgets import (
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(APP_DIR, "models")
 PRESET_DIR = os.path.join(APP_DIR, "presets")
-LOGO_PATH = os.path.join(os.path.dirname(APP_DIR), "ams_group_tui.png")   # repo root, as in the other demos
+LOGO_PATH = os.path.join(os.path.dirname(APP_DIR), "ams_group_tui.png")   # the logo sits in the repository root
 HAND_MODEL = os.path.join(MODEL_DIR, "hand_landmarker.task")
 FACE_MODEL = os.path.join(MODEL_DIR, "face_landmarker.task")
 HAND_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -1541,7 +1541,7 @@ class MainWindow(QMainWindow):
 
 
     def _tab(self, *frames):
-        # Each tab is a scroll area as a safety net; the compact layout normally fits.
+        # Each tab is a scroll area, so long panels stay reachable on small screens.
         host = QWidget()
         lay = QVBoxLayout(host)
         lay.setContentsMargins(4, 4, 4, 4)
@@ -2128,7 +2128,7 @@ class MainWindow(QMainWindow):
         self.mapper.recompute()          # face freshness, kill switch and targets, every tick
         gain = self.synth.pub_gain
         self.history.push(self.synth.pub_semi, gain, self.mapper.out.get("harm"))
-        self.history.update()            # the strip must be redrawn, or it keeps its first picture
+        self.history.update()            # redraw the history strip on every tick so it stays current
         self._update_readouts()
         self.stage.state = self._stage_state()
         self.stage.update()

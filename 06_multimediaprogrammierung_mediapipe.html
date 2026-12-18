@@ -484,13 +484,13 @@
   </tbody>
 </table>
 <p>It is tempting to assume every live-camera demo in this chapter uses <code>LIVE_STREAM</code> — a browser tab has exactly one UI thread, so blocking it while a model runs would freeze the page. That reasoning is correct for the <strong>hand-tracking</strong> web demo (the AR Da Vinci Globe), which use <code>HandLandmarker</code> in <code>LIVE_STREAM</code> mode with an asynchronous result callback, driven by <code>requestAnimationFrame</code>. But the <strong>face-tracking</strong> web demo (Head-Tracked Ambisonics) calls <code>FaceLandmarker</code> with <code>runningMode: "VIDEO"</code> and <code>detectForVideo()</code> instead, and so does the 3D drum kit (Demo 3) with its <code>HandLandmarker</code>: both make a synchronous call once per animation frame. The two modes are not interchangeable (<code>detectForVideo</code> is never paired with a <code>LIVE_STREAM</code> runner), but both are legitimate ways of avoiding a frozen UI thread, because both are driven by the browser's own per-frame animation callback rather than by blocking the thread outright.</p>
-<p>The two <strong>Python</strong> desktop demos (Finger Notes, Theremin) also use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
+<p>The two <strong>Python</strong> desktop demos (Demo 4 and Demo 5) also use <code>VIDEO</code> mode with <code>detect_for_video()</code>, called synchronously — but here the reasoning is different again: the camera capture and inference already run inside a dedicated Qt worker thread (see Section 6), separate from the UI thread. Since that worker thread has nothing else to do between frames, a synchronous call costs nothing extra; there is no UI to freeze and no benefit to the added complexity of an asynchronous callback.</p>
 <p>The <strong>web Theremin</strong> (introduced at the end of Section 4) is a third case, and it follows the 3D drum kit rather than the globe: it uses <code>HandLandmarker</code> in <code>VIDEO</code> mode and calls <code>detectForVideo()</code> once per animation frame, on a mirrored copy of the camera image. The call is synchronous, so the page measures the detection rate it actually achieves, in frames per second, and shows it to the student.</p>
 <p>That measured rate is the practical limit on any hand-tracking instrument. A higher camera resolution or frame rate gives finer hand positions, but it leaves less time per frame for the model, so detections become less frequent. The web Theremin lets the student choose this trade-off through its resolution and frame-rate settings. Every frame that is not detected is a gap in the control signal, and the hold setting described in Section 3 has to bridge it.</p>
 
 
 <h3>WebAssembly and the browser</h3>
-<p>MediaPipe's web build runs via <strong>WebAssembly (WASM)</strong> — a binary instruction format that executes inside the browser's sandbox at close to native speed. The trained model weights and the C++ inference engine are compiled to WASM and fetched at page load. This is the mechanism that lets a browser tab run a real convolutional neural network at 30 frames per second with no server and no required GPU, though GPU acceleration via WebGL is used automatically when the browser supports it (<code>delegate: "GPU"</code>, with a transparent CPU fallback).</p>
+<p>MediaPipe's web build runs via <strong>WebAssembly (WASM)</strong> — a binary instruction format that executes inside the browser's sandbox at close to native speed. The trained model weights and the C++ inference engine are compiled to WASM and fetched when the page first needs them. The web Theremin defers this until the student presses Start Camera, shows the download progress while the model arrives, and pins the library version so the same code always loads the same build. This is the mechanism that lets a browser tab run a real convolutional neural network at 30 frames per second with no server and no required GPU, though GPU acceleration via WebGL is used automatically when the browser supports it (<code>delegate: "GPU"</code>, with a transparent CPU fallback).</p>
 
 <h3>Coordinate system</h3>
 <p>Every MediaPipe landmark result is returned in <strong>normalized image coordinates</strong>: \(x \in [0, 1]\) from left to right, \(y \in [0, 1]\) from top to bottom, and \(z\) as a depth value relative to a reference point (the wrist for hands, the nose for the face), in roughly the same normalized scale as \(x\) and \(y\). To convert to pixel coordinates for drawing: \( \text{px} = x \cdot \text{imageWidth} \), \( \text{py} = y \cdot \text{imageHeight} \).</p>
@@ -590,7 +590,7 @@
 <p>This works reasonably well when the hand is held upright, facing the camera, fingers pointing up. It fails as soon as the hand is rotated sideways, held upside-down, or tilted toward the camera — exactly the situations a student's hand will actually be in during normal use. The failure is structural, not a bug: the test compares positions along a single fixed image axis, but "extended" is a property of the finger relative to the <em>hand's own orientation</em>, not relative to the image frame.</p>
 
 <h3>The fix: a distance-based, orientation-independent test</h3>
-<p>The corrected approach, used in Demo 4 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
+<p>A more robust approach, used in Demo 4 (Finger Notes), replaces the single-axis comparison with a measurement relative to the hand's own geometry. First, a hand-size reference is computed once per frame: the distance from the WRIST (landmark 0) to the MIDDLE finger's MCP (landmark 9) — a segment whose length scales with the hand but does not depend on which fingers happen to be extended. A finger (index, middle, ring, or pinky) is then classified as extended when the distance from its TIP to the WRIST exceeds this hand-size reference by a given margin — a comparison of two 3D distances, not of a single image axis, so it holds regardless of how the hand is rotated in the camera frame. The thumb is handled separately, because it extends sideways from the palm rather than away from the wrist along the same geometry as the other four fingers, and is classified as extended using its own distance relative to the palm.</p>
 
 <div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
 <strong>The two-stage palm-then-landmark architecture is a general pattern, not a MediaPipe-specific trick.</strong> The palm detector (BlazePalm) is a lightweight, anchor-based object detector — fast, and tuned for high recall rather than precision. The landmark model is a regression network that takes a small, known-scale crop and outputs 63 numbers: 21 landmarks × 3 coordinates. Separating detection from landmark regression lets each model specialize at what it is good at — the detector only needs to find <em>roughly</em> where a hand is, quickly; the landmark model only needs to be accurate on a crop it already knows is centered on a palm.
@@ -601,6 +601,7 @@
 <h3>Pinch: a gesture from two landmarks</h3>
 <p>A pinch, where the thumb tip meets the index tip, is measured with the same idea. The distance between landmark 4 (thumb tip) and landmark 8 (index tip) is divided by the hand-size reference from the WRIST to the middle finger's MCP, giving a ratio \(r = d_{4,8} / d_{0,9}\). Because both distances scale with the hand, \(r\) does not depend on how far the hand is from the camera.</p>
 <p>A single threshold is not enough. If a pinch were recognised when \(r\) falls below one value and released when it rises above that same value, tremor near the threshold would make the gesture flicker, and each flicker would trigger a sound. The drum kit (Demo 3) therefore uses two thresholds: a closing threshold of 0.35 and an opening threshold of 0.55. The gap between them is <em>hysteresis</em>. The state changes only when \(r\) moves clearly across a boundary, so one closing triggers one sound, and the fingers must open before the next pinch.</p>
+<p>The web Theremin uses the same two-threshold idea on a continuous signal rather than on a gesture. Its note changes only when the fingertip has moved past a zone boundary by 18 % of one zone width, so a fingertip trembling on a boundary does not flicker between two notes. Because the margin is a fraction of a zone, the feel stays the same whatever the number of notes on the scale.</p>
 
 <p style="margin:12px 0 0 0;">
   <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker" target="_blank" style="display:inline-block; padding:6px 14px; margin:4px 8px 4px 0; border:1px solid #1a73e8; border-radius:20px; text-decoration:none; font-weight:600; font-size:0.95em;">MediaPipe Hand Landmarker &#8599;</a>
@@ -624,24 +625,32 @@
 
 <h3>Camera access</h3>
 <p>The standard browser API for camera access is <code>getUserMedia</code>:</p>
-<pre><code>// STEP N: Request camera access and attach the stream to a &lt;video&gt; element
+<pre><code>// Request camera access and attach the stream to a &lt;video&gt; element
 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
 videoElement.srcObject = stream;
 await new Promise(resolve =&gt; { videoElement.onloadedmetadata = resolve; });</code></pre>
 <p><code>getUserMedia</code> requires explicit, per-session user permission and a secure context (HTTPS, or <code>localhost</code> during development). The <code>&lt;video&gt;</code> element becomes the frame source handed to MediaPipe on every inference call.</p>
+<h3>Camera settings: requested and actual</h3>
+<p>Constraints are requests, not guarantees. The <code>ideal</code> keyword tells the browser to choose the closest mode the camera supports, and many webcams cannot run 60 fps at high resolution. The web Theremin therefore reads back the settings the camera actually delivered and shows them beside its detection rate, so the student can see the trade-off described in Section 2:</p>
+<pre><code>const stream = await navigator.mediaDevices.getUserMedia({
+  video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+  audio: false
+});
+// Read back what the camera actually delivered
+const settings = stream.getVideoTracks()[0].getSettings();
+console.log(settings.width, settings.height, settings.frameRate);</code></pre>
 
 <h3>The inference loop</h3>
-<p>A <code>LIVE_STREAM</code> pipeline is driven by <code>requestAnimationFrame</code>, with results arriving asynchronously in a callback:</p>
-<pre><code>// STEP N: Inference loop — driven by requestAnimationFrame
+<p>A <code>VIDEO</code> mode loop is driven by <code>requestAnimationFrame</code>. The detection call returns its result directly, so no callback is needed:</p>
+<pre><code>// One synchronous detection per animation frame
 function onFrame() {
     const timestamp = performance.now();
-    handLandmarker.detectForVideo
-        ? handLandmarker.detectForVideo(videoElement, timestamp)   // VIDEO mode
-        : handLandmarker.detectForVideo(videoElement, timestamp);  // (same call site; mode is set at creation)
+    const result = handLandmarker.detectForVideo(videoElement, timestamp);
+    drawResults(result);   // application code: draw the landmarks
     requestAnimationFrame(onFrame);
 }
 requestAnimationFrame(onFrame);</code></pre>
-<p>In practice each demo picks one mode at creation time (Section 2) and calls the single matching method every frame — either an asynchronous <code>LIVE_STREAM</code> submission with a <code>resultCallback</code>, or a synchronous <code>detectForVideo()</code> call whose return value is the result directly.</p>
+<p>A <code>LIVE_STREAM</code> pipeline differs only in how the result arrives: the frame is submitted with a timestamp, and the result comes back later through a <code>resultCallback</code>. Each demo picks one mode at creation time (Section 2) and makes the matching calls every frame.</p>
 
 <h3>Drawing landmarks, and the mirrored-video coordinate flip</h3>
 <p>A <code>&lt;canvas&gt;</code> element, sized and positioned to exactly overlay the video, is cleared and redrawn every frame with the detected landmarks and their skeleton connections. Because the camera feed is displayed mirrored (so it behaves like a mirror, which feels natural to the student watching themselves), the drawing coordinates must also be flipped horizontally:</p>
@@ -704,14 +713,50 @@ const canvasY = landmark.y * canvas.height;</code></pre>
 </div>
 
 <h3>Applying the mapping: the web Theremin</h3>
-<p>The Theremin (Web) takes the two-hand mapping in a different direction. Here the two hands are not used for geometry. Each contributes one continuous value: the index fingertip's horizontal position, as a fraction of the stage, is the pitch input, and the palm's height is the volume input. These two numbers are everything the MediaPipe side passes to the audio side. How a horizontal fraction becomes a note, and how a height becomes a loudness, belong to the audio theory, not to this chapter.</p>
+<p>The Theremin (Web) takes the two-hand mapping in a different direction. Here the two hands are not used for geometry. Each contributes one continuous value: the index fingertip's horizontal position, as a fraction of the stage, is the pitch input, and the height of the palm is the volume input. The palm centre is the average of landmarks 0, 5, 9, 13 and 17 (the wrist and the four knuckle bases), which is steadier than a fingertip and does not move when the fingers move. The horizontal position of the volume hand and the vertical position of the pitch hand are not used. These two numbers are everything the MediaPipe side passes to the audio side; the sound engine that turns them into music is described below.</p>
 <p>The two inputs are smoothed differently, which applies the rule set out above. The pitch is smoothed strongly, with a smoothing factor of 0.25, because a jittering note is far more noticeable than a slightly delayed one. The volume is smoothed more lightly, with a factor of 0.6, so that it responds quickly when the student raises or lowers the hand. The two values are updated from the same stream of detections, but they behave differently because the student notices pitch errors and volume errors differently.</p>
 
 <div class="demo-box">
-  <strong>Theremin (Web).</strong> A two-hand software theremin in the browser, built on the same MediaPipe <code>HandLandmarker</code> setup and cover-crop mapping as the AR Da Vinci Globe. The index fingertip of one hand chooses the note, and the palm height of the other hand sets the volume. The hold, prediction and role-assignment behaviour described in this section all apply.
+  <strong>Demo 5b — Theremin (Web).</strong> A two-hand software theremin in the browser, built on the same MediaPipe <code>HandLandmarker</code> setup and cover-crop mapping as the AR Da Vinci Globe. The index fingertip of one hand chooses the note, and the palm height of the other hand sets the volume. The hold, prediction and role-assignment behaviour described in this section all apply.
   <br>
-  <a href="06_mm_theremin.html">Open Theremin (Web) &#8599;</a>
+  <a href="06_mm_theremin.html">Open Demo 5b: Theremin (Web) &#8599;</a>
 </div>
+<h3>Sound synthesis in the web Theremin</h3>
+<p>Each frame, the mapping produces two targets: a pitch, in MIDI note units, and a loudness. Sound has to be generated continuously, between frames, on a thread that the browser schedules itself. The web Theremin does this in an <strong>AudioWorklet</strong>, a processor that the browser calls once for every block of 128 audio samples. The audio thread has hard deadlines, since a late block is heard as a click, so the processor does no drawing, no logging and no waiting.</p>
+<h3>From zone to note</h3>
+<p>The stage is divided into one zone per note of the chosen scale, evenly spaced across the pitch area, and the top note of the range is included. A scale is a list of semitone steps from its root. The major scale has the pattern W W H W W W H, where H is a half step and W a whole step. Notes are numbered in MIDI, where 60 is middle C, and a note's frequency follows equal temperament:</p>
+\[ f = 440 \cdot 2^{(m-69)/12} \]
+<p>The zone boundaries use the hysteresis described in Section 3, so the note holds steady at the edges of a zone.</p>
+<h3>Gliding between notes</h3>
+<p>A move from one note to the next is not drawn as a step. The synth glides in the semitone domain with an exponential approach: on every sample it closes a fixed fraction of the remaining distance to the target. The glide time is the portamento setting, 70 ms by default. Working in semitones rather than hertz matters because equal steps in pitch are equal steps to the ear, while equal steps in frequency are not.</p>
+<h3>Oscillator and partials</h3>
+<p>The tone is a fundamental plus three weaker harmonics, at relative levels of 1, 0.30, 0.12 and 0.05. All four partials come from one phase, so they stay locked together. The phase advances sample by sample from the instantaneous frequency:</p>
+<pre><code>this.phase += f / sr; if (this.phase &gt;= 1) this.phase -= 1;
+const th = TAU * this.phase;
+const osc = (Math.sin(th) + HARM[1] * Math.sin(2 * th) + HARM[2] * Math.sin(3 * th) + HARM[3] * Math.sin(4 * th)) / HARM_SUM;</code></pre><p>Dividing by the sum of the levels keeps the partials within full scale, so the oscillator does not exceed 1 before the soft clip.</p>
+<div style="border-left:5px solid #1a73e8; padding:16px 20px; margin:20px 0;">
+<strong>Carry the phase, do not recompute it.</strong> If each block computed its own sine from a time that restarts at zero, the wave would jump whenever the frequency had changed since the last block, and the jump is heard as a click. Accumulating the phase sample by sample, and carrying it from one block to the next, removes the jump. The Python synth in Section 6 relies on the same argument.
+</div>
+<h3>Vibrato: frequency modulation before the phase</h3>
+<p>Vibrato is a sine-shaped LFO at 2 to 10 Hz, with a depth of up to 100 cents, where a cent is one hundredth of a semitone. It is applied to the frequency before the phase accumulates, so it is true frequency modulation: the pitch wobbles and the wave stays continuous. The depth ramps over 20 ms when vibrato is switched on or off, so the change does not click.</p>
+<pre><code>this.vibPhase += vibInc; if (this.vibPhase &gt;= 1) this.vibPhase -= 1;
+this.vibAmt = vibTarget + (this.vibAmt - vibTarget) * rampK;
+const vibCents = this.vibAmt * Math.sin(TAU * this.vibPhase);
+const note = this.semi + vibCents / 100;
+const f = 440 * Math.pow(2, (note - 69) / 12);</code></pre><h3>Tremolo: amplitude after the oscillator</h3>
+<p>Tremolo is a second LFO, at 0.5 to 12 Hz, that multiplies the amplitude after the oscillator. The LFO is mapped to run from 0 to 1, so the gain never goes negative. At 100 % depth the gain falls to zero on every cycle:</p>
+<pre><code>this.tremPhase += tremInc; if (this.tremPhase &gt;= 1) this.tremPhase -= 1;
+this.tremAmt = tremTarget + (this.tremAmt - tremTarget) * rampK;
+const trem = 1 - this.tremAmt * (0.5 + 0.5 * Math.sin(TAU * this.tremPhase));</code></pre><h3>Loudness: height as decibels</h3>
+<p>The volume hand's height is converted to decibels before it becomes an amplitude, because loudness is heard on a logarithmic scale. Within the usable band of the volume strip, the level rises linearly in decibels from −40 dB at the bottom edge to 0 dB at the top edge, and it stays at 0 dB above the top edge. Below the bottom edge the sound is true silence, so a resting hand gives clean silence rather than a faint hiss. The amplitude is then 10 to the power of the decibel value divided by 20.</p>
+<h3>Soft clipping</h3>
+<p>The last stage limits the output with a hyperbolic tangent. The tangent is nearly linear for small values and bends smoothly toward ±1 for large ones, so a loud peak is rounded rather than cut off:</p>
+<pre><code>const gain = this.amp * trem * this.master;
+const y = Math.tanh(osc * gain);</code></pre><p>The soft clip is a safety margin rather than an effect. The partial normalisation already keeps the level below one, and the tangent guarantees it.</p>
+<h3>Two threads, two kinds of message</h3>
+<p>The main thread does not call into the audio thread. It sends a complete set of parameters with each change: the target note, the target loudness, the glide and modulation settings. The worklet applies each message between blocks, so it never reads a half-written value, and no lock is needed. In the other direction, the worklet posts its current note, gain and LFO phases about 57 times a second, and the main thread uses them to draw the note history and the readouts. The Python version in Section 6 shares its values between threads through a lock; the web version avoids one because messages are handled only between blocks, never in the middle of one.</p>
+<h3>Running it from the file system</h3>
+<p>The worklet is loaded from a text blob, which browsers block when a page is opened directly from disk. The demo then tries a data URL, and if that is also blocked it asks the student to serve the folder over HTTP, for example with a local server on port 8000. The camera and the audio both need a secure context, so <code>localhost</code> is the usual address during development. The Python version has no such requirement, because it runs as a desktop application.</p>
 
 </div>
 
